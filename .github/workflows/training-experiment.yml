@@ -192,7 +192,7 @@ jobs:
           $sampleBytes = [long]$env:TOKENIZER_SAMPLE_BYTES
           $memoryBudget = [int]$env:MEMORY_BUDGET_GB
           $threads = [int]$env:THREADS
-          $seed = [long]$env:SEED
+          $seed = [int]$env:SEED
           $logInterval = [int]$env:LOG_INTERVAL
           $validationBatches = [int]$env:VALIDATION_BATCHES
           $validationInterval = [int]$env:VALIDATION_INTERVAL
@@ -214,7 +214,7 @@ jobs:
           if ($sampleBytes -lt 4096 -or $sampleBytes -gt 4194304) { throw "tokenizer_sample_bytes must be between 4096 and 4194304." }
           if ($memoryBudget -lt 0 -or $memoryBudget -gt 64) { throw "memory_budget_gb must be between 0 and 64." }
           if ($threads -lt 0 -or $threads -gt 256) { throw "threads must be between 0 and 256." }
-          if ($seed -lt 0) { throw "seed must be non-negative." }
+          if ($seed -lt 0 -or $seed -gt 2147483647) { throw "seed must be between 0 and 2147483647 on Windows." }
           if ($logInterval -lt 1 -or $logInterval -gt 20000) { throw "log_interval must be between 1 and 20000." }
           if ($validationBatches -lt 1 -or $validationBatches -gt 4096) { throw "validation_batches must be between 1 and 4096." }
           if ($validationInterval -lt 1 -or $validationInterval -gt 20000) { throw "validation_interval must be between 1 and 20000." }
