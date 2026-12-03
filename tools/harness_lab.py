@@ -324,6 +324,13 @@ def command_run(args):
         "executable": str(args.exe.resolve()),
         "workdir": str(workdir.resolve()),
         "dataset": str(args.dataset.resolve()),
+        "model_config": {
+            "vocab_size": args.vocab_size, "dim": args.dim,
+            "layers": args.layers, "heads": args.heads,
+            "ffn_dim": args.ffn_dim, "max_seq": args.max_seq,
+        },
+        "memory_budget_gb": args.memory_budget_gb,
+        "profile_timeout_seconds": args.timeout,
         "profiles": {}, "status": "running",
     }
     expected_ids = load_dataset_ids(args.dataset)
