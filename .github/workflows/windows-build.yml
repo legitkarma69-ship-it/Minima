@@ -52,6 +52,8 @@ jobs:
         run: python tools/test_evaluate_logic.py
       - name: Test controlled runtime Harness Lab
         run: python tools/test_harness_lab.py
+      - name: Smoke-test Harness Lab profile planner
+        run: python tools/harness_lab.py plan
 
       - name: Test training-run comparison utility
         run: python tools/test_compare_runs.py
