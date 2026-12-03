@@ -1,0 +1,57 @@
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+
+MODULE_PATH = Path(__file__).with_name("harness_lab.py")
+SPEC = importlib.util.spec_from_file_location("harness_lab", MODULE_PATH)
+harness_lab = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(harness_lab)
+
+
+class HarnessLabTests(unittest.TestCase):
+    def test_builtin_profiles_are_valid_and_distinct(self):
+        profiles = {name: harness_lab.validate_profile(profile)
+                    for name, profile in harness_lab.PROFILES.items()}
+        self.assertEqual(set(profiles), {"baseline", "repeat_guard", "sampling", "concise"})
+        self.assertEqual(profiles["baseline"]["top_k"], 1)
+        self.assertEqual(profiles["repeat_guard"]["no_repeat_ngram"], 3)
+        self.assertNotEqual(profiles["sampling"]["temperature"], profiles["baseline"]["temperature"])
+        self.assertLess(profiles["concise"]["max_new_tokens"], profiles["baseline"]["max_new_tokens"])
+
+    def test_profile_rejects_invalid_ranges_and_minimum_length(self):
+        with self.assertRaises(ValueError):
+            harness_lab.validate_profile({"temperature": 9.0})
+        with self.assertRaises(ValueError):
+            harness_lab.validate_profile({"min_new_tokens": 80, "max_new_tokens": 64})
+
+    def test_score_reader_calculates_totals_and_categories(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "scores.csv"
+            path.write_text(
+                "id,category,conclusion_score,reasoning_score,unsupported_assumptions,confident_insufficient_info,notes\n"
+                "L001,deduction,2,2,0,0,\n"
+                "L002,deduction,1,2,1,0,\n"
+                "L003,uncertainty,2,1,0,1,\n", encoding="utf-8")
+            result = harness_lab.read_scores(path)
+            self.assertEqual(result["total"], 10)
+            self.assertEqual(result["maximum"], 12)
+            self.assertAlmostEqual(result["mean"], 10 / 3)
+            self.assertEqual(result["unsupported"], 1)
+            self.assertEqual(result["overconfident"], 1)
+            self.assertEqual(result["categories"]["deduction"], 3.5)
+
+    def test_score_template_does_not_copy_reference_material(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            results, scores = root / "results.jsonl", root / "scores.csv"
+            results.write_text('{"id":"L001","category":"deduction","reference_answer":"secret"}\n',
+                               encoding="utf-8")
+            self.assertEqual(harness_lab.score_template(results, scores), 1)
+            content = scores.read_text(encoding="utf-8-sig")
+            self.assertIn("conclusion_score", content)
+            self.assertNotIn("secret", content)
+
+
+if __name__ == "__main__":
+    unittest.main()
