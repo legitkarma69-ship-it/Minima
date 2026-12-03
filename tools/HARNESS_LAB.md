@@ -2,7 +2,8 @@
 
 The Harness Lab adapts selected ideas from Google's Harness² to Minima's
 text-only, CPU-first architecture. It is a separate Python-standard-library
-experiment runner, not a new inference engine or an agent framework.
+experiment runner, not a new inference engine or an agent framework. Use
+Python 3.10 or newer.
 
 ## What it borrows
 
@@ -86,6 +87,9 @@ Human review is intentional for this first small benchmark.
 
 A candidate can be recorded as approved only when:
 
+- Both score sheets come from the same run directory and therefore the same
+  checkpoint, tokenizer, and dataset fingerprints.
+- Both sheets contain every case in the original, unchanged evaluation dataset.
 - It uses exactly the same case IDs as the baseline.
 - Its mean combined conclusion/reasoning score improves by at least 0.10
   points per case by default.
