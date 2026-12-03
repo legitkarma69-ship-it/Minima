@@ -278,13 +278,14 @@ jobs:
           BATCH_SIZE: ${{ inputs.batch_size }}
           SEQUENCE_LENGTH: ${{ inputs.sequence_length }}
           TOKENIZER_SAMPLE_BYTES: ${{ inputs.tokenizer_sample_bytes }}
+          MEMORY_BUDGET_GB: ${{ inputs.memory_budget_gb }}
         run: |
           $corpora = @()
           foreach ($path in @(".\data\books.txt", ".\data\chatlogs.txt", ".\data\britannica.txt")) {
             if ((Test-Path $path) -and (Get-Item $path).Length -gt 0) { $corpora += $path }
           }
           $exe = ".\x64\Release\Minima.exe"
-          $output = & $exe --retrain-tokenizer-only --vocab-size ([int]$env:VOCAB_SIZE) --tokenizer-sample-bytes ([long]$env:TOKENIZER_SAMPLE_BYTES) --tokenizer-sampling spread --batch-size ([int]$env:BATCH_SIZE) --sequence-length ([int]$env:SEQUENCE_LENGTH) --dim ([int]$env:DIM) --layers ([int]$env:LAYERS) --heads ([int]$env:HEADS) --ffn-dim ([int]$env:FFN_DIM) --max-seq ([int]$env:MAX_SEQ) @corpora 2>&1
+          $output = & $exe --retrain-tokenizer-only --memory-budget-gb ([int]$env:MEMORY_BUDGET_GB) --vocab-size ([int]$env:VOCAB_SIZE) --tokenizer-sample-bytes ([long]$env:TOKENIZER_SAMPLE_BYTES) --tokenizer-sampling spread --batch-size ([int]$env:BATCH_SIZE) --sequence-length ([int]$env:SEQUENCE_LENGTH) --dim ([int]$env:DIM) --layers ([int]$env:LAYERS) --heads ([int]$env:HEADS) --ffn-dim ([int]$env:FFN_DIM) --max-seq ([int]$env:MAX_SEQ) @corpora 2>&1
           $output | ForEach-Object { Write-Host $_ }
           $output | Set-Content -Path ".\tokenizer_rebuild.log" -Encoding utf8
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
