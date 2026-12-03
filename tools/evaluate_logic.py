@@ -101,9 +101,20 @@ def run(args: argparse.Namespace) -> int:
     cases = load_cases(dataset)
     command = [
         str(executable), "--chat", "--resume",
-        "--temperature", "1.0", "--top-k", "1", "--top-p", "1.0",
-        "--repetition-penalty", "1.0", "--max-new-tokens", str(args.max_new_tokens),
+        "--temperature", str(args.temperature),
+        "--top-k", str(args.top_k),
+        "--top-p", str(args.top_p),
+        "--min-p", str(args.min_p),
+        "--repetition-penalty", str(args.repetition_penalty),
+        "--frequency-penalty", str(args.frequency_penalty),
+        "--presence-penalty", str(args.presence_penalty),
+        "--no-repeat-ngram", str(args.no_repeat_ngram),
+        "--min-new-tokens", str(args.min_new_tokens),
+        "--sampling-seed", str(args.sampling_seed),
+        "--max-new-tokens", str(args.max_new_tokens),
     ]
+    if args.stop_sequence is not None:
+        command.extend(("--stop-sequence", args.stop_sequence))
     if args.memory_budget_gb > 0:
         command.extend(("--memory-budget-gb", str(args.memory_budget_gb)))
     model_options = (
@@ -121,9 +132,20 @@ def run(args: argparse.Namespace) -> int:
 
     timestamp = datetime.now(timezone.utc).isoformat()
     decoding = {
-        "temperature": 1.0, "top_k": 1, "top_p": 1.0,
-        "repetition_penalty": 1.0, "max_new_tokens": args.max_new_tokens,
-        "strategy": "greedy (top-k 1)",
+        "temperature": args.temperature,
+        "top_k": args.top_k,
+        "top_p": args.top_p,
+        "min_p": args.min_p,
+        "repetition_penalty": args.repetition_penalty,
+        "frequency_penalty": args.frequency_penalty,
+        "presence_penalty": args.presence_penalty,
+        "no_repeat_ngram": args.no_repeat_ngram,
+        "min_new_tokens": args.min_new_tokens,
+        "sampling_seed": args.sampling_seed,
+        "stop_sequence": args.stop_sequence,
+        "max_new_tokens": args.max_new_tokens,
+        "profile_name": args.profile_name,
+        "strategy": "greedy" if args.top_k == 1 else "sampling",
     }
     model_hash = sha256_file(model_path)
     tokenizer_hash = sha256_file(tokenizer_path)
@@ -200,7 +222,7 @@ def run(args: argparse.Namespace) -> int:
             raise
 
     print(f"Completed: {completed_count - failed}/{len(cases)} usable responses", flush=True)
-    print("Decoding: greedy, top-k=1, max_new_tokens=" + str(args.max_new_tokens), flush=True)
+    print("Decoding: " + json.dumps(decoding, ensure_ascii=False, sort_keys=True), flush=True)
     print("Checkpoint SHA-256: " + model_hash, flush=True)
     print("Tokenizer SHA-256:  " + tokenizer_hash, flush=True)
     print("Results: " + str(output), flush=True)
@@ -224,6 +246,19 @@ def parse_args() -> argparse.Namespace:
                         help="Aggregate committed arena budget in GiB; 0 disables it")
     parser.add_argument("--max-new-tokens", type=int, default=64,
                         help="Maximum generated tokens per case (default: 64)")
+    parser.add_argument("--profile-name", default="baseline",
+                        help="Name of the harness profile recorded in each result")
+    parser.add_argument("--temperature", type=float, default=1.0)
+    parser.add_argument("--top-k", type=int, default=1)
+    parser.add_argument("--top-p", type=float, default=1.0)
+    parser.add_argument("--min-p", type=float, default=0.0)
+    parser.add_argument("--repetition-penalty", type=float, default=1.0)
+    parser.add_argument("--frequency-penalty", type=float, default=0.0)
+    parser.add_argument("--presence-penalty", type=float, default=0.0)
+    parser.add_argument("--no-repeat-ngram", type=int, default=0)
+    parser.add_argument("--min-new-tokens", type=int, default=0)
+    parser.add_argument("--sampling-seed", type=int, default=0)
+    parser.add_argument("--stop-sequence", default=None)
     parser.add_argument("--vocab-size", type=int, default=None,
                         help="Checkpoint vocabulary size, if it differs from the engine default")
     parser.add_argument("--dim", type=int, default=None,
@@ -243,6 +278,26 @@ def parse_args() -> argparse.Namespace:
         parser.error("--memory-budget-gb must be between 0 and 64")
     if not 1 <= args.max_new_tokens <= 512:
         parser.error("--max-new-tokens must be between 1 and 512")
+    if not 0.05 <= args.temperature <= 5.0:
+        parser.error("--temperature must be between 0.05 and 5")
+    if not 1 <= args.top_k <= 256:
+        parser.error("--top-k must be between 1 and 256")
+    if not 0.01 <= args.top_p <= 1.0:
+        parser.error("--top-p must be between 0.01 and 1")
+    if not 0.0 <= args.min_p <= 1.0:
+        parser.error("--min-p must be between 0 and 1")
+    if not 1.0 <= args.repetition_penalty <= 3.0:
+        parser.error("--repetition-penalty must be between 1 and 3")
+    if not -2.0 <= args.frequency_penalty <= 2.0:
+        parser.error("--frequency-penalty must be between -2 and 2")
+    if not -2.0 <= args.presence_penalty <= 2.0:
+        parser.error("--presence-penalty must be between -2 and 2")
+    if not 0 <= args.no_repeat_ngram <= 16:
+        parser.error("--no-repeat-ngram must be between 0 and 16")
+    if not 0 <= args.min_new_tokens <= args.max_new_tokens:
+        parser.error("--min-new-tokens must be between 0 and max-new-tokens")
+    if not 0 <= args.sampling_seed <= 9223372036854775807:
+        parser.error("--sampling-seed must be between 0 and 2^63-1")
     bounds = {
         "vocab_size": (260, 32768), "dim": (1, 512), "layers": (1, 16),
         "heads": (1, 32), "ffn_dim": (1, 1024), "max_seq": (32, 512),
