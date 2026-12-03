@@ -1,3 +1,4 @@
+import argparse
 import importlib.util
 import tempfile
 import unittest
@@ -40,6 +41,30 @@ class HarnessLabTests(unittest.TestCase):
             self.assertEqual(result["unsupported"], 1)
             self.assertEqual(result["overconfident"], 1)
             self.assertEqual(result["categories"]["deduction"], 3.5)
+
+    def test_custom_profile_file_extends_builtins(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "profiles.json"
+            path.write_text('{"careful":{"temperature":0.8,"top_k":20}}', encoding="utf-8")
+            profiles = harness_lab.load_profiles(path)
+            self.assertIn("baseline", profiles)
+            self.assertEqual(profiles["careful"]["top_k"], 20)
+            self.assertEqual(profiles["careful"]["max_new_tokens"], 64)
+
+    def test_evaluator_command_passes_generation_and_model_options(self):
+        args = argparse.Namespace(
+            exe=Path("Minima.exe"), dataset=Path("logic.jsonl"), output=Path("out.jsonl"),
+            timeout=900, workdir=Path("checkpoint"), memory_budget_gb=2,
+            vocab_size=2048, dim=128, layers=8, heads=4, ffn_dim=512, max_seq=128,
+        )
+        command = harness_lab.build_evaluator_command(
+            "careful", {"temperature": 0.8, "top_k": 20}, args, Path("out.jsonl")
+        )
+        self.assertIn("--temperature", command)
+        self.assertIn("0.8", command)
+        self.assertIn("--vocab-size", command)
+        self.assertIn("2048", command)
+        self.assertIn("--memory-budget-gb", command)
 
     def test_score_template_does_not_copy_reference_material(self):
         with tempfile.TemporaryDirectory() as directory:
