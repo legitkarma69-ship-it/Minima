@@ -82,6 +82,21 @@ class HarnessLabTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 harness_lab.load_dataset_ids(path)
 
+    def test_result_validation_requires_same_checkpoint_and_complete_case_set(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "results.jsonl"
+            path.write_text(
+                '{"id":"L001","checkpoint_sha256":"model","tokenizer_sha256":"tokenizer"}' + chr(10),
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                harness_lab.validate_results(path, {"L001"}, "model", "tokenizer"), 1
+            )
+            with self.assertRaises(ValueError):
+                harness_lab.validate_results(path, {"L001", "L002"}, "model", "tokenizer")
+            with self.assertRaises(ValueError):
+                harness_lab.validate_results(path, {"L001"}, "different", "tokenizer")
+
     def test_score_template_does_not_copy_reference_material(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
