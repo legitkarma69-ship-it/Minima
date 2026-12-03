@@ -108,6 +108,30 @@ def validate_profile(profile: dict[str, Any]) -> dict[str, Any]:
     return merged
 
 
+def validate_results(
+    results_path: Path, expected_ids: set[str],
+    checkpoint_hash: str, tokenizer_hash: str,
+) -> int:
+    seen: set[str] = set()
+    with results_path.open("r", encoding="utf-8") as stream:
+        for line_number, line in enumerate(stream, 1):
+            if not line.strip():
+                continue
+            item = json.loads(line)
+            case_id = item.get("id")
+            if not isinstance(case_id, str) or case_id not in expected_ids or case_id in seen:
+                raise ValueError(f"{results_path}:{line_number}: unexpected or duplicate case ID")
+            if item.get("checkpoint_sha256") != checkpoint_hash:
+                raise ValueError(f"{results_path}:{line_number}: checkpoint changed during experiment")
+            if item.get("tokenizer_sha256") != tokenizer_hash:
+                raise ValueError(f"{results_path}:{line_number}: tokenizer changed during experiment")
+            seen.add(case_id)
+    if seen != expected_ids:
+        missing = sorted(expected_ids - seen)
+        raise ValueError(f"{results_path}: missing evaluation cases: {', '.join(missing)}")
+    return len(seen)
+
+
 def score_template(results_path: Path, output_path: Path) -> int:
     rows = []
     with results_path.open("r", encoding="utf-8") as stream:
@@ -302,6 +326,7 @@ def command_run(args):
         "dataset": str(args.dataset.resolve()),
         "profiles": {}, "status": "running",
     }
+    expected_ids = load_dataset_ids(args.dataset)
     manifest_path = run_dir / "manifest.json"
 
     def save_manifest():
@@ -312,6 +337,12 @@ def command_run(args):
     print("All profiles use the same checkpoint, tokenizer, and held-out prompts.")
     try:
         for name in names:
+            if sha256_file(model) != manifest["checkpoint_sha256"]:
+                raise ValueError("checkpoint changed during experiment; refusing to compare mixed runs")
+            if sha256_file(tokenizer) != manifest["tokenizer_sha256"]:
+                raise ValueError("tokenizer changed during experiment; refusing to compare mixed runs")
+            if sha256_file(args.dataset) != manifest["dataset_sha256"]:
+                raise ValueError("evaluation dataset changed during experiment; refusing to compare mixed runs")
             profile = validate_profile(profiles[name])
             output = run_dir / f"{name}.results.jsonl"
             (run_dir / f"{name}.profile.json").write_text(
@@ -322,7 +353,10 @@ def command_run(args):
             completed = subprocess.run(command, cwd=ROOT, check=False)
             if completed.returncode != 0:
                 raise RuntimeError(f"profile {name!r} failed with exit code {completed.returncode}")
-            count = score_template(output, run_dir / f"{name}.scores.csv")
+            count = validate_results(
+                output, expected_ids, manifest["checkpoint_sha256"], manifest["tokenizer_sha256"]
+            )
+            score_template(output, run_dir / f"{name}.scores.csv")
             manifest["profiles"][name] = {
                 "results": output.name, "score_template": f"{name}.scores.csv",
                 "cases": count, "status": "awaiting_manual_scores",
