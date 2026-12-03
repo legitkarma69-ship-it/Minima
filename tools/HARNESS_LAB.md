@@ -55,6 +55,19 @@ To run a subset:
 
     python tools/harness_lab.py run --workdir "path\to\checkpoint-folder" --profiles baseline,repeat_guard
 
+Custom proposals can be supplied as a JSON object mapping profile names to
+generation-setting overrides. Built-in profiles remain available alongside
+the custom ones:
+
+    python tools/harness_lab.py plan --profiles careful --profiles-file experiments.json
+    python tools/harness_lab.py run --workdir "path\to\checkpoint-folder" --profiles baseline,careful --profiles-file experiments.json
+
+For a checkpoint trained with non-default dimensions, pass the matching
+architecture values to run, for example --vocab-size 2048 --dim 128 --layers 8
+--heads 4 --ffn-dim 512 --max-seq 128. These describe the existing checkpoint;
+they do not modify it.
+
+
 ## Score and compare
 
 Review each result beside the rubric in data/evaluation/README.md. Score
