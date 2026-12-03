@@ -1,5 +1,6 @@
 import importlib.util
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 MODULE_PATH = Path(__file__).with_name("evaluate_logic.py")
@@ -35,6 +36,26 @@ class EvaluationHarnessTests(unittest.TestCase):
             "The answer is no.\nThe two conditions do not overlap.",
             "Cannot be determined.",
         ])
+
+    def test_generation_configuration_can_be_overridden(self):
+        with patch("sys.argv", [
+            "evaluate_logic.py", "--profile-name", "repeat_guard",
+            "--temperature", "0.8", "--top-k", "32",
+            "--repetition-penalty", "1.2", "--no-repeat-ngram", "3",
+            "--sampling-seed", "1234",
+        ]):
+            args = evaluate_logic.parse_args()
+        self.assertEqual(args.profile_name, "repeat_guard")
+        self.assertEqual(args.temperature, 0.8)
+        self.assertEqual(args.top_k, 32)
+        self.assertEqual(args.repetition_penalty, 1.2)
+        self.assertEqual(args.no_repeat_ngram, 3)
+        self.assertEqual(args.sampling_seed, 1234)
+
+    def test_generation_configuration_rejects_invalid_top_k(self):
+        with patch("sys.argv", ["evaluate_logic.py", "--top-k", "0"]):
+            with self.assertRaises(SystemExit):
+                evaluate_logic.parse_args()
 
     def test_response_parser_rejects_incomplete_response(self):
         with self.assertRaises(ValueError):
