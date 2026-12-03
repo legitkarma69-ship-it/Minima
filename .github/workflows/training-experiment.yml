@@ -11,12 +11,63 @@ on:
       total_steps:
         description: Full learning-rate schedule horizon
         type: number
-        default: 2000
+        default: 100000
         required: true
       warmup_steps:
         description: Linear warmup steps
         type: number
-        default: 100
+        default: 300
+        required: true
+      learning_rate:
+        description: Base learning rate
+        type: number
+        default: 0.0002
+        required: true
+      optimizer:
+        description: Optimizer implementation
+        type: choice
+        options:
+          - adamw
+          - lion
+        default: adamw
+        required: true
+      lr_schedule:
+        description: Learning-rate schedule
+        type: choice
+        options:
+          - cosine
+          - constant
+        default: cosine
+        required: true
+      vocab_size:
+        description: Tokenizer and model vocabulary size
+        type: number
+        default: 30000
+        required: true
+      dim:
+        description: Model width
+        type: number
+        default: 128
+        required: true
+      layers:
+        description: Transformer layer count
+        type: number
+        default: 8
+        required: true
+      heads:
+        description: Query attention head count
+        type: number
+        default: 4
+        required: true
+      ffn_dim:
+        description: Feed-forward width
+        type: number
+        default: 512
+        required: true
+      max_seq:
+        description: Model context length
+        type: number
+        default: 128
         required: true
       batch_size:
         description: Training batch size
@@ -24,9 +75,63 @@ on:
         default: 4
         required: true
       sequence_length:
-        description: Training sequence length
+        description: Tokens per training sequence
         type: number
-        default: 32
+        default: 128
+        required: true
+      tokenizer_sample_bytes:
+        description: Spread sample size used to rebuild the tokenizer
+        type: number
+        default: 4194304
+        required: true
+      corpus_mix:
+        description: How training sequences are sampled across corpus files
+        type: choice
+        options:
+          - sqrt
+          - proportional
+          - equal
+        default: sqrt
+        required: true
+      memory_budget_gb:
+        description: Aggregate committed engine memory budget (0 disables the cap)
+        type: number
+        default: 6
+        required: true
+      threads:
+        description: OpenMP threads (0 selects the runtime default)
+        type: number
+        default: 0
+        required: true
+      seed:
+        description: Training random seed
+        type: number
+        default: 1234
+        required: true
+      log_interval:
+        description: Console and metrics logging interval
+        type: number
+        default: 100
+        required: true
+      validation_batches:
+        description: Number of batches used for each validation pass
+        type: number
+        default: 16
+        required: true
+      validation_interval:
+        description: Optimizer steps between validation passes
+        type: number
+        default: 100
+        required: true
+      checkpoint_interval:
+        description: Optimizer steps between checkpoint saves
+        type: number
+        default: 100
+        required: true
+      checkpoint_retention:
+        description: Number of previous checkpoints to retain (0-20)
+        type: number
+        default: 3
         required: true
 
 permissions:
@@ -34,9 +139,9 @@ permissions:
 
 jobs:
   train:
-    name: Train and evaluate Minima
+    name: Build, train, diagnose, and package Minima
     runs-on: windows-latest
-    timeout-minutes: 180
+    timeout-minutes: 360
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -47,75 +152,146 @@ jobs:
       - name: Build Minima
         run: msbuild Minima.sln /m /p:Configuration=Release /p:Platform=x64 /p:RestoreIgnoreFailedSources=true
 
-      - name: Validate experiment settings and select corpus
-        id: settings
+      - name: Validate settings, estimate activation memory, and record experiment
         shell: pwsh
         env:
           STEPS: ${{ inputs.steps }}
           TOTAL_STEPS: ${{ inputs.total_steps }}
           WARMUP_STEPS: ${{ inputs.warmup_steps }}
+          LEARNING_RATE: ${{ inputs.learning_rate }}
+          VOCAB_SIZE: ${{ inputs.vocab_size }}
+          DIM: ${{ inputs.dim }}
+          LAYERS: ${{ inputs.layers }}
+          HEADS: ${{ inputs.heads }}
+          FFN_DIM: ${{ inputs.ffn_dim }}
+          MAX_SEQ: ${{ inputs.max_seq }}
           BATCH_SIZE: ${{ inputs.batch_size }}
           SEQUENCE_LENGTH: ${{ inputs.sequence_length }}
+          TOKENIZER_SAMPLE_BYTES: ${{ inputs.tokenizer_sample_bytes }}
+          MEMORY_BUDGET_GB: ${{ inputs.memory_budget_gb }}
+          THREADS: ${{ inputs.threads }}
+          SEED: ${{ inputs.seed }}
+          LOG_INTERVAL: ${{ inputs.log_interval }}
+          VALIDATION_BATCHES: ${{ inputs.validation_batches }}
+          VALIDATION_INTERVAL: ${{ inputs.validation_interval }}
+          CHECKPOINT_INTERVAL: ${{ inputs.checkpoint_interval }}
+          CHECKPOINT_RETENTION: ${{ inputs.checkpoint_retention }}
         run: |
           $steps = [int]$env:STEPS
           $total = [int]$env:TOTAL_STEPS
           $warmup = [int]$env:WARMUP_STEPS
+          $lr = [double]$env:LEARNING_RATE
+          $vocab = [int]$env:VOCAB_SIZE
+          $dim = [int]$env:DIM
+          $layers = [int]$env:LAYERS
+          $heads = [int]$env:HEADS
+          $ffn = [int]$env:FFN_DIM
+          $maxSeq = [int]$env:MAX_SEQ
           $batch = [int]$env:BATCH_SIZE
           $sequence = [int]$env:SEQUENCE_LENGTH
+          $sampleBytes = [long]$env:TOKENIZER_SAMPLE_BYTES
+          $memoryBudget = [int]$env:MEMORY_BUDGET_GB
+          $threads = [int]$env:THREADS
+          $seed = [long]$env:SEED
+          $logInterval = [int]$env:LOG_INTERVAL
+          $validationBatches = [int]$env:VALIDATION_BATCHES
+          $validationInterval = [int]$env:VALIDATION_INTERVAL
+          $checkpointInterval = [int]$env:CHECKPOINT_INTERVAL
+          $checkpointRetention = [int]$env:CHECKPOINT_RETENTION
 
           if ($steps -lt 1 -or $steps -gt 20000) { throw "steps must be between 1 and 20000." }
-          if ($total -lt $steps -or $total -gt 20000) { throw "total_steps must be at least steps and no more than 20000." }
-          if ($warmup -lt 1 -or $warmup -ge $total) { throw "warmup_steps must be non-negative and less than total_steps." }
+          if ($total -lt $steps -or $total -gt 1000000) { throw "total_steps must be at least steps and no more than 1000000." }
+          if ($warmup -lt 1 -or $warmup -ge $total) { throw "warmup_steps must be at least 1 and less than total_steps." }
+          if ($lr -lt 0.0000001 -or $lr -gt 1.0) { throw "learning_rate must be between 0.0000001 and 1." }
+          if ($vocab -lt 260 -or $vocab -gt 32768) { throw "vocab_size must be between 260 and 32768." }
+          if ($dim -lt 1 -or $dim -gt 512) { throw "dim must be between 1 and 512." }
+          if ($layers -lt 1 -or $layers -gt 16) { throw "layers must be between 1 and 16." }
+          if ($heads -lt 1 -or $heads -gt 32 -or ($dim % $heads) -ne 0 -or ($dim / $heads) -lt 2) { throw "heads must divide dim, and each head must have at least two dimensions." }
+          if ($ffn -lt 1 -or $ffn -gt 1024) { throw "ffn_dim must be between 1 and 1024." }
+          if ($maxSeq -lt 32 -or $maxSeq -gt 512) { throw "max_seq must be between 32 and 512." }
+          if ($sequence -lt 8 -or $sequence -gt 512 -or $sequence -gt $maxSeq) { throw "sequence_length must be between 8 and max_seq." }
           if ($batch -lt 1 -or $batch -gt 16) { throw "batch_size must be between 1 and 16." }
-          if ($sequence -lt 8 -or $sequence -gt 512) { throw "sequence_length must be between 8 and 512." }
+          if ($sampleBytes -lt 4096 -or $sampleBytes -gt 4194304) { throw "tokenizer_sample_bytes must be between 4096 and 4194304." }
+          if ($memoryBudget -lt 0 -or $memoryBudget -gt 64) { throw "memory_budget_gb must be between 0 and 64." }
+          if ($threads -lt 0 -or $threads -gt 256) { throw "threads must be between 0 and 256." }
+          if ($seed -lt 0) { throw "seed must be non-negative." }
+          if ($logInterval -lt 1 -or $logInterval -gt 20000) { throw "log_interval must be between 1 and 20000." }
+          if ($validationBatches -lt 1 -or $validationBatches -gt 4096) { throw "validation_batches must be between 1 and 4096." }
+          if ($validationInterval -lt 1 -or $validationInterval -gt 20000) { throw "validation_interval must be between 1 and 20000." }
+          if ($checkpointInterval -lt 1 -or $checkpointInterval -gt 20000) { throw "checkpoint_interval must be between 1 and 20000." }
+          if ($checkpointRetention -lt 0 -or $checkpointRetention -gt 20) { throw "checkpoint_retention must be between 0 and 20." }
 
-          $trainingTokens = [long]$batch * [long]$sequence
-          $activationFloats = $trainingTokens * ((9 + 6 * 2) * 64 + (3 * 2 + 3) * 128 + 2 * 2048) + $sequence
+          $trainingTokens = [double]$batch * [double]$sequence
+          $activationFloats = $trainingTokens * ((9 + 6 * $layers) * $dim + (3 * $layers + 3) * $ffn + $vocab) + $sequence
           $activationMiB = ($activationFloats * 4.0) / (1024.0 * 1024.0)
           if ($activationMiB -gt 192.0) {
-            throw ("Selected batch/sequence settings require {0:N1} MiB of activation scratch, above the 192 MiB safety limit." -f $activationMiB)
+            throw ("Selected model/batch/sequence settings require {0:N1} MiB of activation scratch, above the engine's 192 MiB safety limit." -f $activationMiB)
           }
 
           $corpora = @()
-          if ((Test-Path ".\data\books.txt") -and (Get-Item ".\data\books.txt").Length -gt 0) {
-            $corpora += ".\data\books.txt"
-          }
-          if ((Test-Path ".\data\chatlogs.txt") -and (Get-Item ".\data\chatlogs.txt").Length -gt 0) {
-            $corpora += ".\data\chatlogs.txt"
-          }
-          if ((Test-Path ".\data\britannica.txt") -and (Get-Item ".\data\britannica.txt").Length -gt 0) {
-            $corpora += ".\data\britannica.txt"
+          foreach ($path in @(".\data\books.txt", ".\data\chatlogs.txt", ".\data\britannica.txt")) {
+            if ((Test-Path $path) -and (Get-Item $path).Length -gt 0) {
+              $corpora += $path
+            }
           }
           if ($corpora.Count -eq 0) { throw "No non-empty checked-in corpus files were found." }
+          $corpusBytes = 0L
+          foreach ($path in $corpora) { $corpusBytes += (Get-Item $path).Length }
+
+          $config = [ordered]@{
+            schema_version = 1
+            commit = $env:GITHUB_SHA
+            optimizer_steps = $steps
+            schedule_total_steps = $total
+            warmup_steps = $warmup
+            learning_rate = $lr
+            optimizer = "${{ inputs.optimizer }}"
+            lr_schedule = "${{ inputs.lr_schedule }}"
+            model = [ordered]@{ vocab_size = $vocab; dim = $dim; layers = $layers; heads = $heads; ffn_dim = $ffn; max_seq = $maxSeq }
+            training = [ordered]@{ batch_size = $batch; sequence_length = $sequence; corpus_mix = "${{ inputs.corpus_mix }}"; seed = $seed; threads = $threads; memory_budget_gb = $memoryBudget; tokenizer_sample_bytes = $sampleBytes; log_interval = $logInterval; validation_batches = $validationBatches; validation_interval = $validationInterval; checkpoint_interval = $checkpointInterval; checkpoint_retention = $checkpointRetention }
+            activation_scratch_mib = [math]::Round($activationMiB, 2)
+            corpus_files = $corpora
+            corpus_bytes = $corpusBytes
+          }
+          $config | ConvertTo-Json -Depth 8 | Set-Content -Path ".\experiment_config.json" -Encoding utf8
 
           "### Minima training experiment" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
-          "- Optimizer steps: $steps" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
-          "- LR schedule horizon: $total" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
-          "- Warmup steps: $warmup" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
-          "- Batch size: $batch" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
-          "- Sequence length: $sequence" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
-          "- Corpus: $($corpora -join ', ')" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "- Commit: $env:GITHUB_SHA" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "- Optimizer steps / schedule horizon: $steps / $total" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "- Warmup / learning rate: $warmup / $lr" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "- Optimizer / schedule: ${{ inputs.optimizer }} / ${{ inputs.lr_schedule }}" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "- Model: vocab=$vocab, dim=$dim, layers=$layers, heads=$heads, ffn=$ffn, max_seq=$maxSeq" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "- Batch / sequence: $batch / $sequence" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "- Activation scratch estimate: $([math]::Round($activationMiB, 2)) MiB (192 MiB engine limit)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "- Corpus: $($corpora -join ', ') ($corpusBytes bytes)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "- Memory budget / threads: $memoryBudget GiB / $threads" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
 
       - name: Rebuild tokenizer from the selected corpus
         shell: pwsh
         env:
+          VOCAB_SIZE: ${{ inputs.vocab_size }}
+          DIM: ${{ inputs.dim }}
+          LAYERS: ${{ inputs.layers }}
+          HEADS: ${{ inputs.heads }}
+          FFN_DIM: ${{ inputs.ffn_dim }}
+          MAX_SEQ: ${{ inputs.max_seq }}
           BATCH_SIZE: ${{ inputs.batch_size }}
           SEQUENCE_LENGTH: ${{ inputs.sequence_length }}
+          TOKENIZER_SAMPLE_BYTES: ${{ inputs.tokenizer_sample_bytes }}
         run: |
           $corpora = @()
-          if ((Test-Path ".\data\books.txt") -and (Get-Item ".\data\books.txt").Length -gt 0) {
-            $corpora += ".\data\books.txt"
+          foreach ($path in @(".\data\books.txt", ".\data\chatlogs.txt", ".\data\britannica.txt")) {
+            if ((Test-Path $path) -and (Get-Item $path).Length -gt 0) { $corpora += $path }
           }
-          if ((Test-Path ".\data\chatlogs.txt") -and (Get-Item ".\data\chatlogs.txt").Length -gt 0) {
-            $corpora += ".\data\chatlogs.txt"
-          }
-          if ((Test-Path ".\data\britannica.txt") -and (Get-Item ".\data\britannica.txt").Length -gt 0) {
-            $corpora += ".\data\britannica.txt"
-          }
-
-          & ".\x64\Release\Minima.exe" --retrain-tokenizer-only --vocab-size 2048 --tokenizer-sample-bytes 262144 --tokenizer-sampling spread --batch-size ([int]$env:BATCH_SIZE) --sequence-length ([int]$env:SEQUENCE_LENGTH) --dim 64 --layers 2 --heads 2 --ffn-dim 128 --max-seq 512 $corpora
+          $exe = ".\x64\Release\Minima.exe"
+          $output = & $exe --retrain-tokenizer-only --vocab-size ([int]$env:VOCAB_SIZE) --tokenizer-sample-bytes ([long]$env:TOKENIZER_SAMPLE_BYTES) --tokenizer-sampling spread --batch-size ([int]$env:BATCH_SIZE) --sequence-length ([int]$env:SEQUENCE_LENGTH) --dim ([int]$env:DIM) --layers ([int]$env:LAYERS) --heads ([int]$env:HEADS) --ffn-dim ([int]$env:FFN_DIM) --max-seq ([int]$env:MAX_SEQ) @corpora 2>&1
+          $output | ForEach-Object { Write-Host $_ }
+          $output | Set-Content -Path ".\tokenizer_rebuild.log" -Encoding utf8
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (!(Test-Path ".\minima.bpe")) { throw "Tokenizer rebuild did not produce minima.bpe." }
+          $text = $output -join "`n"
+          $expected = "valid tokenizer produced $([int]$env:VOCAB_SIZE) / $([int]$env:VOCAB_SIZE)"
+          if ($text -notmatch [regex]::Escape($expected)) { throw "Tokenizer did not reach the exact requested vocabulary size." }
 
       - name: Run fresh training experiment
         shell: pwsh
@@ -123,70 +299,96 @@ jobs:
           STEPS: ${{ inputs.steps }}
           TOTAL_STEPS: ${{ inputs.total_steps }}
           WARMUP_STEPS: ${{ inputs.warmup_steps }}
+          LEARNING_RATE: ${{ inputs.learning_rate }}
+          VOCAB_SIZE: ${{ inputs.vocab_size }}
+          DIM: ${{ inputs.dim }}
+          LAYERS: ${{ inputs.layers }}
+          HEADS: ${{ inputs.heads }}
+          FFN_DIM: ${{ inputs.ffn_dim }}
+          MAX_SEQ: ${{ inputs.max_seq }}
           BATCH_SIZE: ${{ inputs.batch_size }}
           SEQUENCE_LENGTH: ${{ inputs.sequence_length }}
+          TOKENIZER_SAMPLE_BYTES: ${{ inputs.tokenizer_sample_bytes }}
+          MEMORY_BUDGET_GB: ${{ inputs.memory_budget_gb }}
+          THREADS: ${{ inputs.threads }}
+          SEED: ${{ inputs.seed }}
+          LOG_INTERVAL: ${{ inputs.log_interval }}
+          VALIDATION_BATCHES: ${{ inputs.validation_batches }}
+          VALIDATION_INTERVAL: ${{ inputs.validation_interval }}
+          CHECKPOINT_INTERVAL: ${{ inputs.checkpoint_interval }}
+          CHECKPOINT_RETENTION: ${{ inputs.checkpoint_retention }}
         run: |
           $corpora = @()
-          if ((Test-Path ".\data\books.txt") -and (Get-Item ".\data\books.txt").Length -gt 0) {
-            $corpora += ".\data\books.txt"
+          foreach ($path in @(".\data\books.txt", ".\data\chatlogs.txt", ".\data\britannica.txt")) {
+            if ((Test-Path $path) -and (Get-Item $path).Length -gt 0) { $corpora += $path }
           }
-          if ((Test-Path ".\data\chatlogs.txt") -and (Get-Item ".\data\chatlogs.txt").Length -gt 0) {
-            $corpora += ".\data\chatlogs.txt"
-          }
-          if ((Test-Path ".\data\britannica.txt") -and (Get-Item ".\data\britannica.txt").Length -gt 0) {
-            $corpora += ".\data\britannica.txt"
-          }
-
-          & ".\x64\Release\Minima.exe" --use-existing-tokenizer --steps ([int]$env:STEPS) --total-steps ([int]$env:TOTAL_STEPS) --warmup ([int]$env:WARMUP_STEPS) --log-interval 100 --validation-batches 16 --validation-interval 100 --checkpoint-interval 100 --seed 1234 --vocab-size 2048 --dim 64 --layers 2 --heads 2 --ffn-dim 128 --batch-size ([int]$env:BATCH_SIZE) --sequence-length ([int]$env:SEQUENCE_LENGTH) --max-seq 512 --metrics ".\minima_training_metrics.csv" $corpora
+          $exe = ".\x64\Release\Minima.exe"
+          $output = & $exe --use-existing-tokenizer --steps ([int]$env:STEPS) --total-steps ([int]$env:TOTAL_STEPS) --warmup ([int]$env:WARMUP_STEPS) --lr ([double]$env:LEARNING_RATE) --lr-schedule "${{ inputs.lr_schedule }}" --optimizer "${{ inputs.optimizer }}" --corpus-mix "${{ inputs.corpus_mix }}" --log-interval ([int]$env:LOG_INTERVAL) --validation-batches ([int]$env:VALIDATION_BATCHES) --validation-interval ([int]$env:VALIDATION_INTERVAL) --checkpoint-interval ([int]$env:CHECKPOINT_INTERVAL) --checkpoint-retention ([int]$env:CHECKPOINT_RETENTION) --seed ([long]$env:SEED) --threads ([int]$env:THREADS) --memory-budget-gb ([int]$env:MEMORY_BUDGET_GB) --tokenizer-sample-bytes ([long]$env:TOKENIZER_SAMPLE_BYTES) --vocab-size ([int]$env:VOCAB_SIZE) --dim ([int]$env:DIM) --layers ([int]$env:LAYERS) --heads ([int]$env:HEADS) --ffn-dim ([int]$env:FFN_DIM) --batch-size ([int]$env:BATCH_SIZE) --sequence-length ([int]$env:SEQUENCE_LENGTH) --max-seq ([int]$env:MAX_SEQ) --metrics ".\minima_training_metrics.csv" @corpora 2>&1
+          $output | ForEach-Object { Write-Host $_ }
+          $output | Set-Content -Path ".\training.log" -Encoding utf8
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (!(Test-Path ".\minima.model")) { throw "Training did not produce minima.model." }
-          if (!(Test-Path ".\minima_training_metrics.csv")) { throw "Training did not produce its metrics CSV." }
+          $text = $output -join "`n"
+          if ($text -notmatch "Gradient allocation layout: PASS") { throw "Runtime gradient allocation layout check did not pass." }
+          if ($text -notmatch "Gradient checks passed: 9 / 9") { throw "Numerical forward/backward gradient checks did not pass." }
+          foreach ($path in @(".\minima.model", ".\minima.bpe", ".\minima_training_metrics.csv", ".\minima_training_metrics.csv.meta.json")) {
+            if (!(Test-Path $path) -or (Get-Item $path).Length -eq 0) { throw "Training output missing or empty: $path" }
+          }
+          $metadata = Get-Content ".\minima_training_metrics.csv.meta.json" -Raw | ConvertFrom-Json
+          if ($metadata.model.vocab_size -ne [int]$env:VOCAB_SIZE -or
+              $metadata.model.dim -ne [int]$env:DIM -or
+              $metadata.model.layers -ne [int]$env:LAYERS -or
+              $metadata.training.requested_steps -ne [int]$env:STEPS) {
+            throw "Training metadata does not match the requested experiment settings."
+          }
 
       - name: Run checkpoint diagnostics
         shell: pwsh
         env:
+          VOCAB_SIZE: ${{ inputs.vocab_size }}
+          DIM: ${{ inputs.dim }}
+          LAYERS: ${{ inputs.layers }}
+          HEADS: ${{ inputs.heads }}
+          FFN_DIM: ${{ inputs.ffn_dim }}
+          MAX_SEQ: ${{ inputs.max_seq }}
           BATCH_SIZE: ${{ inputs.batch_size }}
           SEQUENCE_LENGTH: ${{ inputs.sequence_length }}
+          MEMORY_BUDGET_GB: ${{ inputs.memory_budget_gb }}
+          VALIDATION_BATCHES: ${{ inputs.validation_batches }}
         run: |
           $corpora = @()
-          if ((Test-Path ".\data\books.txt") -and (Get-Item ".\data\books.txt").Length -gt 0) {
-            $corpora += ".\data\books.txt"
+          foreach ($path in @(".\data\books.txt", ".\data\chatlogs.txt", ".\data\britannica.txt")) {
+            if ((Test-Path $path) -and (Get-Item $path).Length -gt 0) { $corpora += $path }
           }
-          if ((Test-Path ".\data\chatlogs.txt") -and (Get-Item ".\data\chatlogs.txt").Length -gt 0) {
-            $corpora += ".\data\chatlogs.txt"
-          }
-          if ((Test-Path ".\data\britannica.txt") -and (Get-Item ".\data\britannica.txt").Length -gt 0) {
-            $corpora += ".\data\britannica.txt"
-          }
-
-          $output = & ".\x64\Release\Minima.exe" --resume --diagnostics-only --validation-batches 16 --vocab-size 2048 --dim 64 --layers 2 --heads 2 --ffn-dim 128 --batch-size ([int]$env:BATCH_SIZE) --sequence-length ([int]$env:SEQUENCE_LENGTH) --max-seq 512 --metrics ".\minima_diagnostics_metrics.csv" $corpora 2>&1
+          $exe = ".\x64\Release\Minima.exe"
+          $output = & $exe --resume --diagnostics-only --validation-batches ([int]$env:VALIDATION_BATCHES) --memory-budget-gb ([int]$env:MEMORY_BUDGET_GB) --vocab-size ([int]$env:VOCAB_SIZE) --dim ([int]$env:DIM) --layers ([int]$env:LAYERS) --heads ([int]$env:HEADS) --ffn-dim ([int]$env:FFN_DIM) --batch-size ([int]$env:BATCH_SIZE) --sequence-length ([int]$env:SEQUENCE_LENGTH) --max-seq ([int]$env:MAX_SEQ) --metrics ".\minima_diagnostics_metrics.csv" @corpora 2>&1
           $output | ForEach-Object { Write-Host $_ }
+          $output | Set-Content -Path ".\diagnostics.log" -Encoding utf8
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $text = $output -join "\`n"
-          if ($text -notmatch "Model-quality diagnostics complete") {
-            throw "Model-quality diagnostics did not complete."
-          }
-          if (@(Import-Csv ".\minima_token_frequency.csv").Count -ne 2048) {
-            throw "Tokenizer frequency report should contain all 2,048 vocabulary IDs."
-          }
-          if (@(Import-Csv ".\minima_frequency_loss.csv").Count -ne 10) {
-            throw "Frequency-loss report should contain 10 split/bucket rows."
-          }
-          if (@(Import-Csv ".\minima_generation_diagnostics.csv").Count -ne 40) {
-            throw "Generation report should contain 8 prompts x 5 deterministic modes."
-          }
+          $text = $output -join "`n"
+          if ($text -notmatch "Model-quality diagnostics complete") { throw "Model-quality diagnostics did not complete." }
+          if (@(Import-Csv ".\minima_token_frequency.csv").Count -ne [int]$env:VOCAB_SIZE) { throw "Tokenizer frequency report should contain all configured vocabulary IDs." }
+          if (@(Import-Csv ".\minima_frequency_loss.csv").Count -ne 10) { throw "Frequency-loss report should contain 10 split/bucket rows." }
+          if (@(Import-Csv ".\minima_generation_diagnostics.csv").Count -ne 40) { throw "Generation report should contain 8 prompts x 5 deterministic modes." }
+          if (!(Test-Path ".\minima_diagnostics_metrics.csv.meta.json")) { throw "Diagnostics run metadata sidecar is missing." }
 
       - name: Publish training outputs
         uses: actions/upload-artifact@v4
         with:
-          name: Minima-training-experiment
+          name: Minima-training-experiment-${{ github.run_number }}
           retention-days: 14
           if-no-files-found: error
           path: |
+            experiment_config.json
+            tokenizer_rebuild.log
+            training.log
+            diagnostics.log
             minima.model
             minima.bpe
             minima_training_metrics.csv
+            minima_training_metrics.csv.meta.json
             minima_diagnostics_metrics.csv
+            minima_diagnostics_metrics.csv.meta.json
             minima_token_frequency.csv
             minima_frequency_loss.csv
             minima_generation_diagnostics.csv
+            minima.segment_best.model
