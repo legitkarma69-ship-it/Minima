@@ -437,6 +437,12 @@ Keep the model/inference engine independent from the GUI, persistence, retrieval
 
 ---
 
+### 6.11 Harness-driven runtime experiments
+
+**[~] Initial Harness Lab implemented:** adapt the Propose–Probe–Compose discipline from Harness² without importing its agent framework. The Python-standard-library runner tests generation configurations against the same held-out reasoning prompts and fixed checkpoint/tokenizer pair. It preserves run manifests, raw outputs, and human score sheets. A candidate can be recorded as approved only after conclusion/reasoning scores improve without increasing unsupported assumptions, overconfident answers on insufficient-information cases, or material category regressions.
+
+Version 1 is intentionally limited to generation controls already supported by the CLI. It does not edit model weights, training corpora, evaluation prompts, or engine defaults. See `tools/HARNESS_LAB.md`. Do not treat a better runtime score as evidence of improved model weights.
+
 ## 7. Practical implementation roadmap
 
 ### Phase 0 — Safety net
