@@ -45,6 +45,12 @@ SCORE_FIELDS = (
 )
 
 
+def validate_profile_name(name: str) -> str:
+    if not name or not name.isascii() or not all(ch.isalnum() or ch in "_-" for ch in name):
+        raise ValueError("profile names may contain only ASCII letters, digits, underscores, and hyphens")
+    return name
+
+
 def load_profiles(path: Path | None) -> dict[str, dict[str, Any]]:
     profiles = {name: dict(config) for name, config in PROFILES.items()}
     if path is None:
@@ -53,8 +59,9 @@ def load_profiles(path: Path | None) -> dict[str, dict[str, Any]]:
     if not isinstance(raw, dict) or not raw:
         raise ValueError("profiles file must be a non-empty JSON object keyed by profile name")
     for name, config in raw.items():
-        if not isinstance(name, str) or not name or not isinstance(config, dict):
-            raise ValueError("each custom profile must have a non-empty name and an object configuration")
+        if not isinstance(name, str) or not isinstance(config, dict):
+            raise ValueError("each custom profile must have a name and an object configuration")
+        validate_profile_name(name)
         if name in profiles:
             raise ValueError(f"custom profile {name!r} conflicts with a built-in profile")
         profiles[name] = validate_profile(config)
@@ -236,7 +243,10 @@ def command_plan(args):
     names = [name.strip() for name in args.profiles.split(",") if name.strip()]
     if not names:
         raise ValueError("select at least one profile")
+    if len(names) != len(set(names)):
+        raise ValueError("profile list contains duplicates")
     for name in names:
+        validate_profile_name(name)
         if name not in profiles:
             raise ValueError(f"unknown profile {name!r}; available: {', '.join(profiles)}")
         print(f"\n{name}")
@@ -271,7 +281,12 @@ def command_run(args):
     names = [name.strip() for name in args.profiles.split(",") if name.strip()]
     if not names:
         raise ValueError("select at least one profile")
+    if len(names) != len(set(names)):
+        raise ValueError("profile list contains duplicates")
+    if "baseline" not in names:
+        raise ValueError("every experiment run must include the baseline profile")
     for name in names:
+        validate_profile_name(name)
         if name not in profiles:
             raise ValueError(f"unknown profile {name!r}; available: {', '.join(profiles)}")
 
@@ -342,12 +357,17 @@ def command_report(args):
 
 
 def command_adopt(args):
+    validate_profile_name(args.profile)
     run_dir = args.run_dir.resolve()
     candidate_path = args.candidate_scores.resolve()
     baseline_path = args.baseline_scores.resolve()
-    if candidate_path.parent != run_dir or baseline_path.parent != run_dir:
-        raise ValueError("candidate and baseline score sheets must belong to the same run directory")
+    if candidate_path != run_dir / f"{args.profile}.scores.csv":
+        raise ValueError("candidate score sheet must match the selected profile in this run")
+    if baseline_path != run_dir / "baseline.scores.csv":
+        raise ValueError("baseline score sheet must be baseline.scores.csv from this run")
     manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+    if "baseline" not in manifest.get("profiles", {}) or args.profile not in manifest.get("profiles", {}):
+        raise ValueError("selected candidate and baseline were not both completed in this run")
     dataset_path = Path(manifest["dataset"])
     if not dataset_path.is_file() or sha256_file(dataset_path) != manifest["dataset_sha256"]:
         raise ValueError("the original held-out dataset is missing or has changed since this run")
