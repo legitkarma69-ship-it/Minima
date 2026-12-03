@@ -69,7 +69,7 @@ class HarnessLabTests(unittest.TestCase):
     def test_dataset_id_loader_rejects_duplicates(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "logic.jsonl"
-            path.write_text('{"id":"L001"}\\n{"id":"L001"}\\n', encoding="utf-8")
+            path.write_text('{"id":"L001"}' + chr(10) + '{"id":"L001"}' + chr(10), encoding="utf-8")
             with self.assertRaises(ValueError):
                 harness_lab.load_dataset_ids(path)
 
