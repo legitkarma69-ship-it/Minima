@@ -70,8 +70,12 @@ def sha256_file(path: Path) -> str:
 
 
 def validate_profile(profile: dict[str, Any]) -> dict[str, Any]:
+    unknown = set(profile) - set(BASELINE)
+    if unknown:
+        raise ValueError(f"unknown profile field(s): {', '.join(sorted(unknown))}")
     merged = dict(BASELINE)
     merged.update(profile)
+    integer_fields = {"top_k", "no_repeat_ngram", "min_new_tokens", "max_new_tokens", "sampling_seed"}
     bounds = {
         "temperature": (0.05, 5.0), "top_k": (1, 256),
         "top_p": (0.01, 1.0), "min_p": (0.0, 1.0),
@@ -84,12 +88,16 @@ def validate_profile(profile: dict[str, Any]) -> dict[str, Any]:
         value = merged[key]
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ValueError(f"profile field {key!r} must be numeric")
+        if key in integer_fields and not isinstance(value, int):
+            raise ValueError(f"profile field {key!r} must be an integer")
         if not low <= value <= high:
             raise ValueError(f"profile field {key!r} must be between {low} and {high}")
     if merged["min_new_tokens"] > merged["max_new_tokens"]:
         raise ValueError("min_new_tokens cannot exceed max_new_tokens")
-    if merged["stop_sequence"] is not None and not isinstance(merged["stop_sequence"], str):
-        raise ValueError("stop_sequence must be a string or null")
+    if merged["stop_sequence"] is not None and (
+        not isinstance(merged["stop_sequence"], str) or not merged["stop_sequence"]
+    ):
+        raise ValueError("stop_sequence must be a non-empty string or null")
     return merged
 
 
