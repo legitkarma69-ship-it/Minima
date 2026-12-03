@@ -45,6 +45,22 @@ SCORE_FIELDS = (
 )
 
 
+def load_profiles(path: Path | None) -> dict[str, dict[str, Any]]:
+    profiles = {name: dict(config) for name, config in PROFILES.items()}
+    if path is None:
+        return profiles
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict) or not raw:
+        raise ValueError("profiles file must be a non-empty JSON object keyed by profile name")
+    for name, config in raw.items():
+        if not isinstance(name, str) or not name or not isinstance(config, dict):
+            raise ValueError("each custom profile must have a non-empty name and an object configuration")
+        if name in profiles:
+            raise ValueError(f"custom profile {name!r} conflicts with a built-in profile")
+        profiles[name] = validate_profile(config)
+    return profiles
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -165,6 +181,13 @@ def build_evaluator_command(profile_name, profile, args, output_path):
     ]
     if args.workdir is not None:
         command.extend(("--workdir", str(args.workdir.resolve())))
+    for option, value in (
+        ("--vocab-size", args.vocab_size), ("--dim", args.dim),
+        ("--layers", args.layers), ("--heads", args.heads),
+        ("--ffn-dim", args.ffn_dim), ("--max-seq", args.max_seq),
+    ):
+        if value is not None:
+            command.extend((option, str(value)))
     if args.memory_budget_gb:
         command.extend(("--memory-budget-gb", str(args.memory_budget_gb)))
     if config["stop_sequence"] is not None:
@@ -185,15 +208,16 @@ def create_run_directory(base: Path) -> Path:
 
 
 def command_plan(args):
+    profiles = load_profiles(args.profiles_file)
     names = [name.strip() for name in args.profiles.split(",") if name.strip()]
     if not names:
         raise ValueError("select at least one profile")
     for name in names:
-        if name not in PROFILES:
-            raise ValueError(f"unknown profile {name!r}; available: {', '.join(PROFILES)}")
+        if name not in profiles:
+            raise ValueError(f"unknown profile {name!r}; available: {', '.join(profiles)}")
         print(f"\n{name}")
         changed = False
-        for key, value in validate_profile(PROFILES[name]).items():
+        for key, value in validate_profile(profiles[name]).items():
             if value != BASELINE[key]:
                 print(f"  {key}: {BASELINE[key]!r} -> {value!r}")
                 changed = True
@@ -219,12 +243,13 @@ def command_run(args):
     model, tokenizer = workdir / "minima.model", workdir / "minima.bpe"
     if not model.is_file() or not tokenizer.is_file():
         raise FileNotFoundError(f"checkpoint/tokenizer pair not found in {workdir}; pass --workdir")
+    profiles = load_profiles(args.profiles_file)
     names = [name.strip() for name in args.profiles.split(",") if name.strip()]
     if not names:
         raise ValueError("select at least one profile")
     for name in names:
-        if name not in PROFILES:
-            raise ValueError(f"unknown profile {name!r}; available: {', '.join(PROFILES)}")
+        if name not in profiles:
+            raise ValueError(f"unknown profile {name!r}; available: {', '.join(profiles)}")
 
     run_dir = create_run_directory(args.runs_dir)
     manifest = {
@@ -248,7 +273,7 @@ def command_run(args):
     print("All profiles use the same checkpoint, tokenizer, and held-out prompts.")
     try:
         for name in names:
-            profile = validate_profile(PROFILES[name])
+            profile = validate_profile(profiles[name])
             output = run_dir / f"{name}.results.jsonl"
             (run_dir / f"{name}.profile.json").write_text(
                 json.dumps(profile, indent=2) + "\n", encoding="utf-8"
@@ -298,6 +323,9 @@ def command_adopt(args):
         raise ValueError("candidate and baseline score files must contain identical case IDs")
     if candidate["count"] != baseline["count"]:
         raise ValueError("candidate and baseline score counts differ")
+    for case_id in candidate["rows"]:
+        if candidate["rows"][case_id]["category"] != baseline["rows"][case_id]["category"]:
+            raise ValueError(f"candidate and baseline category differ for {case_id!r}")
     if candidate["unsupported"] > baseline["unsupported"]:
         raise ValueError("rejected: unsupported assumptions increased")
     if candidate["overconfident"] > baseline["overconfident"]:
@@ -343,6 +371,8 @@ def build_parser():
     sub = parser.add_subparsers(dest="action", required=True)
     plan = sub.add_parser("plan", help="show the built-in experiment profiles")
     plan.add_argument("--profiles", default="baseline,repeat_guard,sampling,concise")
+    plan.add_argument("--profiles-file", type=Path, default=None,
+                      help="optional JSON object containing additional named generation profiles")
     plan.set_defaults(func=command_plan)
     run = sub.add_parser("run", help="run profiles against the held-out logic benchmark")
     run.add_argument("--exe", type=Path, default=DEFAULT_EXE)
@@ -350,6 +380,14 @@ def build_parser():
     run.add_argument("--workdir", type=Path, default=None)
     run.add_argument("--runs-dir", type=Path, default=DEFAULT_RUNS)
     run.add_argument("--profiles", default="baseline,repeat_guard,sampling,concise")
+    run.add_argument("--profiles-file", type=Path, default=None,
+                     help="optional JSON object containing additional named generation profiles")
+    run.add_argument("--vocab-size", type=int, default=None)
+    run.add_argument("--dim", type=int, default=None)
+    run.add_argument("--layers", type=int, default=None)
+    run.add_argument("--heads", type=int, default=None)
+    run.add_argument("--ffn-dim", type=int, default=None)
+    run.add_argument("--max-seq", type=int, default=None)
     run.add_argument("--memory-budget-gb", type=int, default=0)
     run.add_argument("--timeout", type=int, default=900)
     run.set_defaults(func=command_run)
