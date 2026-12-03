@@ -114,6 +114,22 @@ def score_template(results_path: Path, output_path: Path) -> int:
     return len(rows)
 
 
+def load_dataset_ids(path: Path) -> set[str]:
+    ids: set[str] = set()
+    with path.open("r", encoding="utf-8-sig") as stream:
+        for line_number, line in enumerate(stream, 1):
+            if not line.strip():
+                continue
+            item = json.loads(line)
+            case_id = item.get("id")
+            if not isinstance(case_id, str) or not case_id or case_id in ids:
+                raise ValueError(f"{path}:{line_number}: missing or duplicate evaluation case ID")
+            ids.add(case_id)
+    if not ids:
+        raise ValueError(f"{path}: no evaluation case IDs found")
+    return ids
+
+
 def read_scores(path: Path) -> dict[str, Any]:
     rows: dict[str, dict[str, Any]] = {}
     with path.open("r", encoding="utf-8-sig", newline="") as stream:
@@ -318,9 +334,21 @@ def command_report(args):
 
 
 def command_adopt(args):
-    candidate, baseline = read_scores(args.candidate_scores), read_scores(args.baseline_scores)
+    run_dir = args.run_dir.resolve()
+    candidate_path = args.candidate_scores.resolve()
+    baseline_path = args.baseline_scores.resolve()
+    if candidate_path.parent != run_dir or baseline_path.parent != run_dir:
+        raise ValueError("candidate and baseline score sheets must belong to the same run directory")
+    manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+    dataset_path = Path(manifest["dataset"])
+    if not dataset_path.is_file() or sha256_file(dataset_path) != manifest["dataset_sha256"]:
+        raise ValueError("the original held-out dataset is missing or has changed since this run")
+    expected_ids = load_dataset_ids(dataset_path)
+    candidate, baseline = read_scores(candidate_path), read_scores(baseline_path)
     if set(candidate["rows"]) != set(baseline["rows"]):
         raise ValueError("candidate and baseline score files must contain identical case IDs")
+    if set(candidate["rows"]) != expected_ids:
+        raise ValueError("score sheets must contain every original held-out case exactly once")
     if candidate["count"] != baseline["count"]:
         raise ValueError("candidate and baseline score counts differ")
     for case_id in candidate["rows"]:
@@ -345,7 +373,6 @@ def command_adopt(args):
     if not profile_path.is_file():
         raise FileNotFoundError(f"profile configuration not found: {profile_path}")
     profile = validate_profile(json.loads(profile_path.read_text(encoding="utf-8")))
-    manifest = json.loads((args.run_dir / "manifest.json").read_text(encoding="utf-8"))
     adopted = {
         "schema_version": 1, "profile_name": args.profile,
         "adopted_utc": datetime.now(timezone.utc).isoformat(),
