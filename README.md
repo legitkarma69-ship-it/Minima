@@ -2,6 +2,11 @@
 
 A lightweight, CPU-first language-model project written in C.
 
+## Developer workflows
+
+- [Reproducible training experiment](TRAINING_EXPERIMENT.md): manually build, train, diagnose, and download a fully recorded Windows x64 experiment.
+- [Held-out reasoning evaluation](data/evaluation/RUNNING.md): run the deterministic logic benchmark against a checkpoint.
+
 ## Project roadmap
 
 This is the central working backlog for Minima: planned features, known issues, technical debt, experiments, and longer-term research directions. It is intentionally broader than the immediate next release. Items are not release promises.
