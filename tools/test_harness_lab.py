@@ -20,6 +20,11 @@ class HarnessLabTests(unittest.TestCase):
         self.assertNotEqual(profiles["sampling"]["temperature"], profiles["baseline"]["temperature"])
         self.assertLess(profiles["concise"]["max_new_tokens"], profiles["baseline"]["max_new_tokens"])
 
+    def test_profile_names_are_safe_for_output_paths(self):
+        self.assertEqual(harness_lab.validate_profile_name("careful-v2"), "careful-v2")
+        with self.assertRaises(ValueError):
+            harness_lab.validate_profile_name("../outside")
+
     def test_profile_rejects_invalid_ranges_and_minimum_length(self):
         with self.assertRaises(ValueError):
             harness_lab.validate_profile({"temperature": 9.0})
