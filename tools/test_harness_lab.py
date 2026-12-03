@@ -25,6 +25,10 @@ class HarnessLabTests(unittest.TestCase):
             harness_lab.validate_profile({"temperature": 9.0})
         with self.assertRaises(ValueError):
             harness_lab.validate_profile({"min_new_tokens": 80, "max_new_tokens": 64})
+        with self.assertRaises(ValueError):
+            harness_lab.validate_profile({"top_k": 2.5})
+        with self.assertRaises(ValueError):
+            harness_lab.validate_profile({"temperatur": 0.8})
 
     def test_score_reader_calculates_totals_and_categories(self):
         with tempfile.TemporaryDirectory() as directory:
