@@ -66,6 +66,13 @@ class HarnessLabTests(unittest.TestCase):
         self.assertIn("2048", command)
         self.assertIn("--memory-budget-gb", command)
 
+    def test_dataset_id_loader_rejects_duplicates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "logic.jsonl"
+            path.write_text('{"id":"L001"}\\n{"id":"L001"}\\n', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                harness_lab.load_dataset_ids(path)
+
     def test_score_template_does_not_copy_reference_material(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
