@@ -6,6 +6,12 @@
 # Local training corpora and generated checkpoints (keep private text and model weights out of public commits)
 data/*.txt
 minima*.model
+# Track only the active, matching checkpoint/tokenizer pair in Git.
+!checkpoints/minima.model
+!checkpoints/minima.bpe
+checkpoints/*.prev.*
+checkpoints/minima.segment_best.model
+checkpoints/minima.bpe.previous
 minima_metrics.csv
 minima_chat.txt
 minima_gui.ini
