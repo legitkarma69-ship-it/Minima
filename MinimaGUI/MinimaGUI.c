@@ -1085,7 +1085,7 @@ static BOOL prebuilt_tokenizer_settings_match(void) {
     int index = (int)SendMessageW(g_tokenizer_sampling, CB_GETCURSEL, 0, 0);
     if (index >= 0)
         SendMessageW(g_tokenizer_sampling, CB_GETLBTEXT, (WPARAM)index, (LPARAM)sampling);
-    const BOOL tokenizer_exists = engine_sidecar_exists(L"checkpoints\minima.bpe");
+    const BOOL tokenizer_exists = engine_sidecar_exists(L"checkpoints\\minima.bpe");
     const BOOL vocab_match = wcscmp(vocab, g_prebuilt_vocab) == 0;
     const BOOL bytes_match = wcscmp(bytes, g_prebuilt_tokenizer_bytes) == 0;
     const BOOL sampling_match = index >= 0 && wcscmp(sampling, g_prebuilt_sampling) == 0;
@@ -1164,8 +1164,8 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
         MessageBoxW(g_window,L"The tokenizer was rebuilt, but the model checkpoint still uses the old tokenizer. Start a fresh training run before chatting.",L"ProjectMinima",MB_ICONWARNING);
         return;
     }
-    if(chat_mode && (!engine_sidecar_exists(L"checkpoints\minima.model") ||
-                     !engine_sidecar_exists(L"checkpoints\minima.bpe"))){
+    if(chat_mode && (!engine_sidecar_exists(L"checkpoints\\minima.model") ||
+                     !engine_sidecar_exists(L"checkpoints\\minima.bpe"))){
         MessageBoxW(g_window,L"No checkpoint/tokenizer found. Train a model first, then start chat.",
             L"ProjectMinima",MB_ICONWARNING);
         return;
@@ -1425,7 +1425,7 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
 
 static void start_logic_evaluation(void) {
     if (InterlockedCompareExchange(&g_running, 0, 0)) return;
-    if (!engine_sidecar_exists(L"checkpoints\minima.model") || !engine_sidecar_exists(L"checkpoints\minima.bpe")) {
+    if (!engine_sidecar_exists(L"checkpoints\\minima.model") || !engine_sidecar_exists(L"checkpoints\\minima.bpe")) {
         MessageBoxW(g_window, L"Train a model and create minima.bpe before running the evaluation.", L"24-question evaluation", MB_ICONWARNING);
         return;
     }
@@ -1628,7 +1628,7 @@ static void rebuild_tokenizer(void) {
     wchar_t source[MAX_PATH],backup[MAX_PATH];
     wcscpy_s(source,_countof(source),g_engine_path);
     wchar_t* slash=wcsrchr(source,L'\\'); if(!slash)return;
-    wcscpy_s(slash+1,_countof(source)-(size_t)(slash+1-source),L"checkpoints\minima.bpe");
+    wcscpy_s(slash+1,_countof(source)-(size_t)(slash+1-source),L"checkpoints\\minima.bpe");
     wcscpy_s(backup,_countof(backup),source);
     wchar_t* backup_name=wcsrchr(backup,L'\\'); if(!backup_name)return;
     wcscpy_s(backup_name+1,_countof(backup)-(size_t)(backup_name+1-backup),L"minima.bpe.previous");
