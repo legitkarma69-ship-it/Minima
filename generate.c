@@ -319,7 +319,7 @@ bool generation_inspect_next_tokens(Model* model, const Tokenizer* tok,
 
     float max_logit = -INFINITY;
     for (int i = 0; i < model->vocab_size; i++) {
-        if (i < TOK_SPECIAL_COUNT) {
+        if (i == TOK_BOS_ID || i == TOK_PAD_ID || i == TOK_UNK_ID) {
             logits[i] = -INFINITY;
             continue;
         }
@@ -328,14 +328,17 @@ bool generation_inspect_next_tokens(Model* model, const Tokenizer* tok,
     }
 
     double denom = 0.0;
-    for (int i = TOK_SPECIAL_COUNT; i < model->vocab_size; i++)
-        denom += exp((double)logits[i] - (double)max_logit);
+    for (int i = 0; i < model->vocab_size; i++)
+        if (i != TOK_BOS_ID && i != TOK_PAD_ID && i != TOK_UNK_ID)
+            denom += exp((double)logits[i] - (double)max_logit);
     if (!(denom > 0.0) || !isfinite(denom)) return false;
 
     int best_ids[20];
     float best_logits[20];
     int found = 0;
-    for (int id = TOK_SPECIAL_COUNT; id < model->vocab_size; id++) {
+    for (int id = 0; id < model->vocab_size; id++) {
+        if (id == TOK_BOS_ID || id == TOK_PAD_ID || id == TOK_UNK_ID)
+            continue;
         int at = found;
         if (at > top_n) at = top_n;
         while (at > 0 && logits[id] > best_logits[at - 1]) {
@@ -353,7 +356,9 @@ bool generation_inspect_next_tokens(Model* model, const Tokenizer* tok,
     }
 
     double entropy_bits = 0.0;
-    for (int i = TOK_SPECIAL_COUNT; i < model->vocab_size; ++i) {
+    for (int i = 0; i < model->vocab_size; ++i) {
+        if (i == TOK_BOS_ID || i == TOK_PAD_ID || i == TOK_UNK_ID)
+            continue;
         const double probability =
             exp((double)logits[i] - (double)max_logit) / denom;
         if (probability > 0.0)
@@ -577,14 +582,18 @@ int generate_with_options(Model* model, Tokenizer* tok, KVCache* cache,
         forward_one(model, cache, prompt_ids[i], x, logits);
     }
     for (int i = 0; i < n_new; ++i) {
-        for (int special = 0; special < TOK_SPECIAL_COUNT; ++special)
-            logits[special] = -INFINITY;
+        for (int special = 0; special < TOK_SPECIAL_COUNT; ++special) {
+            if (special != TOK_EOS_ID || i < options->min_new_tokens)
+                logits[special] = -INFINITY;
+        }
         const int next = sample_top_k_top_p(logits, model->vocab_size,
             options->temperature, top_k, options->top_p,
             options->repetition_penalty, options->min_p,
             options->frequency_penalty, options->presence_penalty,
             options->no_repeat_ngram_size, out_ids, prompt_len + i, rng);
         if (next < 0 || next >= tok->vocab_size) return 0;
+        /* EOS ends the reply and is not part of the returned text tokens. */
+        if (next == TOK_EOS_ID) return prompt_len + i;
         out_ids[prompt_len + i] = (uint16_t)next;
         const int generated_count = i + 1;
         if (options->stop_sequence_len > 0 &&
