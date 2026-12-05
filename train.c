@@ -314,7 +314,14 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
            vocabulary-sized temporary buffer is needed during training. */
         const float loss = loss_cross_entropy(logits, batch_targets, logits,
             options.batch_size, options.sequence_length, model->vocab_size);
-        if (!isfinite(loss)) die("training loss became non-finite");
+        if (!isfinite(loss)) {
+            if (checkpoint_save(checkpoint_path, model, opt, rng, tokenizer_hash))
+                printf("Recovery checkpoint saved at optimizer step %lld before abort.\\n",
+                    (long long)opt->step);
+            else
+                printf("WARNING: recovery checkpoint rejected; the previous checkpoint was preserved.\\n");
+            die("training loss became non-finite");
+        }
 
         gradients_zero(grads, model);
         model_backward(model, grads, &act, logits,
@@ -322,8 +329,14 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         bool gradient_was_clipped = false;
         const double gradient_norm = gradients_clip_global_norm(grads, model,
             options.grad_clip_norm, &gradient_was_clipped);
-        if (!isfinite(gradient_norm))
+        if (!isfinite(gradient_norm)) {
+            if (checkpoint_save(checkpoint_path, model, opt, rng, tokenizer_hash))
+                printf("Recovery checkpoint saved at optimizer step %lld before abort.\\n",
+                    (long long)opt->step);
+            else
+                printf("WARNING: recovery checkpoint rejected; the previous checkpoint was preserved.\\n");
             die("gradient norm became non-finite; optimizer update was skipped");
+        }
         gradient_norm_sum += gradient_norm;
         if (gradient_norm > gradient_norm_max) gradient_norm_max = gradient_norm;
         gradient_norm_count++;
