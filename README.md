@@ -106,7 +106,7 @@ Before changing model architecture or launching a large fine-tuning run, establi
 - [x] Keep evaluation prompts and reference answers out of all training/tokenizer corpora. They remain held out.
 - [x] Add a deterministic runner that sends only prompts to Minima and records model/tokenizer fingerprints. See `tools/evaluate_logic.py` and `data/evaluation/RUNNING.md`.
 - [ ] Record and save the first baseline from the current checkpoint. The runner is ready, but no model outputs have been collected yet.
-- [ ] Score conclusions and explanations separately with a simple, documented rubric. Do not rely only on exact string matching.
+- [x] Score conclusions and explanations separately with a simple, documented rubric. See `data/evaluation/README.md` for the independent 0-2 conclusion and explanation scales.
 - [ ] Add a separate curated reasoning-training dataset only after the baseline exists. Keep its format and provenance documented.
 - [ ] Compare every training change against the same held-out set and retain regressions as well as improvements.
 
