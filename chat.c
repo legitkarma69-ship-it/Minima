@@ -298,18 +298,13 @@ int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
         if (max_new > model->max_seq - prompt_len)
             max_new = model->max_seq - prompt_len;
 
-        uint16_t stop_ids[1024];
-        int stop_ids_len = 0;
+        const char* stop_sequence_text = NULL;
+        int stop_sequence_text_len = 0;
         if (active_options.stop_sequence && active_options.stop_sequence[0]) {
             const size_t stop_bytes = strlen(active_options.stop_sequence);
-            if (stop_bytes <= sizeof(stop_ids) / sizeof(stop_ids[0])) {
-                stop_ids_len = tokenizer_encode(tok,
-                    (const uint8_t*)active_options.stop_sequence, stop_bytes,
-                    stop_ids, (int)(sizeof(stop_ids) / sizeof(stop_ids[0])));
-                if (stop_ids_len < 0) {
-                    puts("Stop sequence could not be encoded; ignoring it.");
-                    stop_ids_len = 0;
-                }
+            if (stop_bytes <= 1024u) {
+                stop_sequence_text = active_options.stop_sequence;
+                stop_sequence_text_len = (int)stop_bytes;
             } else {
                 puts("Stop sequence is too long; ignoring it.");
             }
@@ -325,8 +320,10 @@ int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
             .max_new_tokens = max_new,
             .min_new_tokens = active_options.min_new_tokens,
             .no_repeat_ngram_size = active_options.no_repeat_ngram_size,
-            .stop_sequence_ids = stop_ids_len > 0 ? stop_ids : NULL,
-            .stop_sequence_len = stop_ids_len
+            .stop_sequence_ids = NULL,
+            .stop_sequence_len = 0,
+            .stop_sequence_text = stop_sequence_text,
+            .stop_sequence_text_len = stop_sequence_text_len
         };
         const clock_t generation_started = clock();
         int total = generate_with_options(model, tok, cache, prompt, prompt_len,
@@ -361,7 +358,16 @@ int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
         int decoded_bytes = tokenizer_decode(tok, output + prompt_len,
             total - prompt_len, decoded, (int)sizeof(decoded));
         if (decoded_bytes < 0) decoded[0] = '\0';
-        else decoded[decoded_bytes] = '\0';
+        else {
+            decoded[decoded_bytes] = '\0';
+            if (stop_sequence_text_len > 0) {
+                char* stop_at = strstr(decoded, stop_sequence_text);
+                if (stop_at) {
+                    decoded_bytes = (int)(stop_at - decoded);
+                    decoded[decoded_bytes] = '\0';
+                }
+            }
+        }
 
         if (!is_test) strip_generated_next_role(decoded);
         printf("%s: %s\n", is_test ? "TEST" : "BOT", decoded);
