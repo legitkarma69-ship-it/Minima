@@ -366,7 +366,7 @@ bool tokenizer_train_segments(Tokenizer* tok, Arena* arena,
 /* ------------------------------------------------------------------
    Incremental BPE trainer.
 
-   The old recounting implementation remains available as the reference.
+   The old recounting implementation remains available as a correctness reference.
    Pair occurrence lists are ordered by original byte position. Every newly
    created pair contains the newest token ID, so occurrences for that pair
    are appended in left-to-right order during a merge sweep.
@@ -391,11 +391,6 @@ typedef struct {
     uint32_t tail;
     uint32_t heap_pos_plus1;
 } BpePairState;
-
-typedef struct {
-    uint32_t state_slot;
-    uint32_t generation;
-} BpeReferenceSlot;
 
 static uint32_t bpe_ctz64(uint64_t value) {
 #ifdef _MSC_VER
@@ -511,8 +506,7 @@ static uint32_t bpe_pair_state_find(BpePairState* states,
 
 static bool bpe_pair_add(BpeNode* nodes, const Tokenizer* tok,
     BpePairState* states, size_t state_table_size,
-    uint32_t* heap, uint32_t* heap_count, uint32_t left_index,
-    uint32_t* first_slot_by_node, uint64_t* first_occurrence_bits) {
+    uint32_t* heap, uint32_t* heap_count, uint32_t left_index) {
     const uint32_t right_index = nodes[left_index].next;
     if (right_index == BPE_NONE) return true;
     const uint16_t left_id = nodes[left_index].id;
@@ -541,19 +535,13 @@ static bool bpe_pair_add(BpeNode* nodes, const Tokenizer* tok,
     else
         states[slot].head = left_index;
     states[slot].tail = left_index;
-    if (was_empty) {
-        first_slot_by_node[left_index] = slot;
-        first_occurrence_bits[left_index >> 6] |=
-            (uint64_t)1 << (left_index & 63);
-    }
     states[slot].count++;
     bpe_heap_changed(states, heap, heap_count, slot);
     return true;
 }
 
 static bool bpe_pair_remove(BpeNode* nodes, BpePairState* states,
-    uint32_t* heap, uint32_t* heap_count, uint32_t left_index,
-    uint32_t* first_slot_by_node, uint64_t* first_occurrence_bits) {
+    uint32_t* heap, uint32_t* heap_count, uint32_t left_index) {
     const uint32_t slot = nodes[left_index].pair_slot;
     if (slot == BPE_NONE) return true;
     if (states[slot].count == 0) return false;
@@ -564,14 +552,6 @@ static bool bpe_pair_remove(BpeNode* nodes, BpePairState* states,
         nodes[before].occ_next = after;
     } else {
         states[slot].head = after;
-        first_slot_by_node[left_index] = BPE_NONE;
-        first_occurrence_bits[left_index >> 6] &=
-            ~((uint64_t)1 << (left_index & 63));
-        if (after != BPE_NONE) {
-            first_slot_by_node[after] = slot;
-            first_occurrence_bits[after >> 6] |=
-                (uint64_t)1 << (after & 63);
-        }
     }
     if (after != BPE_NONE)
         nodes[after].occ_prev = before;
@@ -584,69 +564,6 @@ static bool bpe_pair_remove(BpeNode* nodes, BpePairState* states,
     states[slot].count--;
     bpe_heap_changed(states, heap, heap_count, slot);
     return true;
-}
-
-/* Recreate the old hash table's insertion order without rescanning every
-   active edge. The bitset contains exactly one bit per nonempty pair state,
-   at the original position of that pair's first active occurrence. */
-static bool bpe_reference_tie_winner(const BpePairState* states,
-    const uint32_t* first_slot_by_node,
-    const uint64_t* first_occurrence_bits, size_t bit_words,
-    size_t reference_table_size, BpeReferenceSlot* table,
-    uint32_t* generation_out, uint32_t* winner_key_out) {
-    uint32_t generation = *generation_out + 1;
-    if (generation == 0) {
-        memset(table, 0, reference_table_size * sizeof(*table));
-        generation = 1;
-    }
-
-    uint32_t best_count = 0;
-    size_t best_slot = SIZE_MAX;
-    uint32_t best_key = 0;
-    for (size_t word_index = 0; word_index < bit_words; word_index++) {
-        uint64_t bits = first_occurrence_bits[word_index];
-        while (bits) {
-            const uint32_t bit = bpe_ctz64(bits);
-            const size_t node_index = word_index * 64 + bit;
-            const uint32_t state_slot = first_slot_by_node[node_index];
-            if (state_slot == BPE_NONE || states[state_slot].count == 0)
-                return false;
-            const uint32_t key = states[state_slot].key;
-            const uint16_t left = (uint16_t)(key >> 16);
-            const uint16_t right = (uint16_t)key;
-            const size_t start = pair_hash(left, right,
-                reference_table_size);
-            bool inserted = false;
-            size_t final_slot = SIZE_MAX;
-            for (size_t probe = 0; probe < reference_table_size; probe++) {
-                const size_t slot = (start + probe) &
-                    (reference_table_size - 1);
-                if (table[slot].generation != generation) {
-                    table[slot].generation = generation;
-                    table[slot].state_slot = state_slot;
-                    final_slot = slot;
-                    inserted = true;
-                    break;
-                }
-                if (states[table[slot].state_slot].key == key)
-                    return false; /* each pair state must appear only once */
-            }
-            if (!inserted) return false;
-
-            const uint32_t count = states[state_slot].count;
-            if (count > best_count ||
-                (count == best_count && final_slot < best_slot)) {
-                best_count = count;
-                best_slot = final_slot;
-                best_key = key;
-            }
-            bits &= bits - 1;
-        }
-    }
-
-    *generation_out = generation;
-    *winner_key_out = best_key;
-    return best_count > 0;
 }
 
 bool tokenizer_train_incremental(Tokenizer* tok, Arena* arena,
@@ -715,31 +632,6 @@ bool tokenizer_train_incremental_segments(Tokenizer* tok, Arena* arena,
         max_pair_states * sizeof(uint32_t));
     if (!states || !heap) goto fail;
 
-    const size_t first_occurrence_words = (sample_len + 63) / 64;
-    if (sample_len > SIZE_MAX / sizeof(uint32_t) ||
-        first_occurrence_words > SIZE_MAX / sizeof(uint64_t))
-        goto fail;
-    uint32_t* first_slot_by_node = (uint32_t*)arena_alloc(arena,
-        sample_len * sizeof(uint32_t));
-    uint64_t* first_occurrence_bits = (uint64_t*)arena_alloc_zero(arena,
-        first_occurrence_words * sizeof(uint64_t));
-    if (!first_slot_by_node || !first_occurrence_bits) goto fail;
-    for (uint32_t i = 0; i < node_count; i++)
-        first_slot_by_node[i] = BPE_NONE;
-
-    size_t reference_table_size = (size_t)1 << 18;
-    const size_t required_reference_slots = sample_len * 2;
-    while (reference_table_size < required_reference_slots) {
-        if (reference_table_size > SIZE_MAX / 2) goto fail;
-        reference_table_size *= 2;
-    }
-    if (reference_table_size > SIZE_MAX / sizeof(BpeReferenceSlot))
-        goto fail;
-    BpeReferenceSlot* reference_table =
-        (BpeReferenceSlot*)arena_alloc_zero(arena,
-            reference_table_size * sizeof(BpeReferenceSlot));
-    if (!reference_table) goto fail;
-
     uint32_t segment_start = 0;
     for (size_t segment = 0; segment < segment_count; segment++) {
         const uint32_t segment_end = (uint32_t)segment_ends[segment];
@@ -761,8 +653,7 @@ bool tokenizer_train_incremental_segments(Tokenizer* tok, Arena* arena,
         const uint32_t segment_end = (uint32_t)segment_ends[segment];
         for (uint32_t i = segment_start; i + 1 < segment_end; i++) {
             if (!bpe_pair_add(nodes, tok, states, state_table_size,
-                    heap, &heap_count, i, first_slot_by_node,
-                    first_occurrence_bits))
+                    heap, &heap_count, i))
                 goto fail;
         }
         segment_start = segment_end;
@@ -777,26 +668,6 @@ bool tokenizer_train_incremental_segments(Tokenizer* tok, Arena* arena,
         if (heap_count == 0) break;
         uint32_t best_slot = heap[0];
         if (states[best_slot].count < 2) break;
-
-        const bool tied_maximum =
-            (heap_count > 1 &&
-                states[heap[1]].count == states[best_slot].count) ||
-            (heap_count > 2 &&
-                states[heap[2]].count == states[best_slot].count);
-        if (tied_maximum) {
-            uint32_t winner_key = 0;
-            if (!bpe_reference_tie_winner(states, first_slot_by_node,
-                    first_occurrence_bits, first_occurrence_words,
-                    reference_table_size, reference_table,
-                    &reference_generation, &winner_key))
-                goto fail;
-            const uint16_t winner_left = (uint16_t)(winner_key >> 16);
-            const uint16_t winner_right = (uint16_t)winner_key;
-            best_slot = bpe_pair_state_find(states, state_table_size,
-                winner_left, winner_right, false);
-            if (best_slot == BPE_NONE || states[best_slot].count < 2)
-                goto fail;
-        }
 
         const uint16_t best_left = (uint16_t)(states[best_slot].key >> 16);
         const uint16_t best_right = (uint16_t)states[best_slot].key;
@@ -838,14 +709,14 @@ bool tokenizer_train_incremental_segments(Tokenizer* tok, Arena* arena,
             const uint32_t next_index = nodes[right_index].next;
             if (prev_index != BPE_NONE &&
                 !bpe_pair_remove(nodes, states, heap, &heap_count,
-                    prev_index, first_slot_by_node, first_occurrence_bits))
+                    prev_index))
                 goto fail;
             if (!bpe_pair_remove(nodes, states, heap, &heap_count,
-                    left_index, first_slot_by_node, first_occurrence_bits))
+                    left_index))
                 goto fail;
             if (next_index != BPE_NONE &&
                 !bpe_pair_remove(nodes, states, heap, &heap_count,
-                    right_index, first_slot_by_node, first_occurrence_bits))
+                    right_index))
                 goto fail;
 
             nodes[left_index].id = (uint16_t)new_id;
@@ -859,12 +730,10 @@ bool tokenizer_train_incremental_segments(Tokenizer* tok, Arena* arena,
 
             if (prev_index != BPE_NONE &&
                 !bpe_pair_add(nodes, tok, states, state_table_size,
-                    heap, &heap_count, prev_index, first_slot_by_node,
-                    first_occurrence_bits))
+                    heap, &heap_count, prev_index))
                 goto fail;
             if (!bpe_pair_add(nodes, tok, states, state_table_size,
-                    heap, &heap_count, left_index, first_slot_by_node,
-                    first_occurrence_bits))
+                    heap, &heap_count, left_index))
                 goto fail;
         }
 
