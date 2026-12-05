@@ -401,17 +401,28 @@ static void mark_repeated_ngrams(const uint16_t* history, int history_len,
     if (ngram_size <= 0 || !history || !banned || history_len <= 0) return;
     if (ngram_size == 1) {
         for (int i = 0; i < history_len; ++i)
-            if (history[i] < (uint16_t)vocab) banned[history[i]] = 1;
+            if (history[i] >= TOK_SPECIAL_COUNT &&
+                history[i] < (uint16_t)vocab)
+                banned[history[i]] = 1;
         return;
     }
     const int prefix_len = ngram_size - 1;
     if (history_len < prefix_len) return;
     const int current_start = history_len - prefix_len;
     for (int start = 0; start + prefix_len < history_len; ++start) {
+        bool contains_special = false;
+        for (int j = 0; j < ngram_size; ++j) {
+            if (history[start + j] < TOK_SPECIAL_COUNT) {
+                contains_special = true;
+                break;
+            }
+        }
+        if (contains_special) continue;
         if (memcmp(history + start, history + current_start,
                 (size_t)prefix_len * sizeof(uint16_t)) == 0) {
             const uint16_t next = history[start + prefix_len];
-            if (next < (uint16_t)vocab) banned[next] = 1;
+            if (next >= TOK_SPECIAL_COUNT && next < (uint16_t)vocab)
+                banned[next] = 1;
         }
     }
 }
@@ -435,7 +446,7 @@ static int sample_top_k_top_p(const float* logits, int vocab, float temperature,
         presence_penalty != 0.0f) {
         for (int j = 0; j < history_len; ++j) {
             const uint16_t id = history[j];
-            if (id >= (uint16_t)vocab) continue;
+            if (id < TOK_SPECIAL_COUNT || id >= (uint16_t)vocab) continue;
             seen[id] = 1;
             if (counts[id] < UINT16_MAX) ++counts[id];
         }
