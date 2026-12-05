@@ -10,7 +10,7 @@ Minima.exe --retrain-tokenizer-only --tokenizer-sample-bytes 4194304 ^
 ```
 
 - The default tokenizer sample is 4 MiB.
-- The sample budget is shared evenly across the selected source files. A small source can use all of its available text; its unused share is redistributed to the other sources.
+- The sample budget is shared evenly across the selected source files, but only the first 95% of each source's bytes are eligible. This keeps the tokenizer sample out of the source-local validation tail. A small source can use all of its available training-region text; its unused share is redistributed to the other sources.
 - `spread` takes up to 64 evenly spaced chunks from each source. `prefix` samples the beginning of each source.
 - Each sampled chunk and each inter-file separator is trained as an independent piece. The tokenizer never counts a byte pair across distant spread-sample chunks or across source-file boundaries.
 - The sampler reads only the selected chunks. Tokenizer-only rebuilds do not load the full corpus into the permanent arena.
@@ -53,8 +53,11 @@ Override them with `--lr` and `--weight-decay`.
 Minima.exe --optimizer lion --steps 2000 data/books.txt data/chatlogs.txt
 ```
 
-Checkpoints store the optimizer choice and state. When resuming, Minima reads
-that choice automatically; version-4 AdamW checkpoints are still supported.
+Checkpoints store the optimizer choice and state. New saves use version 6 with
+a checksum over the serialized model/optimizer payload, finite-value validation,
+and durable file commits. Version-4 and version-5 checkpoints remain readable.
+If the primary file fails validation, Minima tries the `.prev.1` archive and
+restores it as the primary checkpoint.
 
 ## Attention architecture
 
