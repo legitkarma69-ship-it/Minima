@@ -29,8 +29,8 @@ to imitate Harness²'s full feature list.
 
 ## Run
 
-Build Minima in Release x64 and keep minima.model plus its matching minima.bpe
-in the selected work directory.
+Build Minima in Release x64 and keep `checkpoints/minima.model` plus its matching
+`checkpoints/minima.bpe` in the selected repository/work directory.
 
 Preview the built-in experiment hypotheses:
 
