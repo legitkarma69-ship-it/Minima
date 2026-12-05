@@ -982,6 +982,38 @@ static BOOL engine_sidecar_exists(const wchar_t* filename) {
     return attributes!=INVALID_FILE_ATTRIBUTES && !(attributes&FILE_ATTRIBUTE_DIRECTORY);
 }
 
+
+static BOOL ensure_checkpoint_folder_and_migrate_legacy(void) {
+    wchar_t root[MAX_PATH], directory[MAX_PATH], legacy[MAX_PATH], current[MAX_PATH];
+    wcscpy_s(root, _countof(root), g_engine_path);
+    wchar_t* slash = wcsrchr(root, L'\\');
+    if (!slash) return FALSE;
+    *slash = 0;
+    if (_snwprintf_s(directory, _countof(directory), _TRUNCATE,
+            L"%s\\checkpoints", root) < 0) return FALSE;
+    if (!CreateDirectoryW(directory, NULL)) {
+        DWORD error = GetLastError();
+        if (error != ERROR_ALREADY_EXISTS) return FALSE;
+        DWORD attributes = GetFileAttributesW(directory);
+        if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY))
+            return FALSE;
+    }
+
+    const wchar_t* names[] = { L"minima.model", L"minima.bpe" };
+    for (size_t i = 0; i < _countof(names); ++i) {
+        if (_snwprintf_s(legacy, _countof(legacy), _TRUNCATE,
+                L"%s\\%s", root, names[i]) < 0 ||
+            _snwprintf_s(current, _countof(current), _TRUNCATE,
+                L"%s\\checkpoints\\%s", root, names[i]) < 0)
+            return FALSE;
+        if (GetFileAttributesW(current) == INVALID_FILE_ATTRIBUTES &&
+            GetFileAttributesW(legacy) != INVALID_FILE_ATTRIBUTES &&
+            !MoveFileW(legacy, current))
+            return FALSE;
+    }
+    return TRUE;
+}
+
 static BOOL archive_existing_metrics(void) {
     const DWORD attributes = GetFileAttributesW(g_metrics_path);
     if (attributes == INVALID_FILE_ATTRIBUTES) {
@@ -1053,7 +1085,7 @@ static BOOL prebuilt_tokenizer_settings_match(void) {
     int index = (int)SendMessageW(g_tokenizer_sampling, CB_GETCURSEL, 0, 0);
     if (index >= 0)
         SendMessageW(g_tokenizer_sampling, CB_GETLBTEXT, (WPARAM)index, (LPARAM)sampling);
-    const BOOL tokenizer_exists = engine_sidecar_exists(L"minima.bpe");
+    const BOOL tokenizer_exists = engine_sidecar_exists(L"checkpoints\minima.bpe");
     const BOOL vocab_match = wcscmp(vocab, g_prebuilt_vocab) == 0;
     const BOOL bytes_match = wcscmp(bytes, g_prebuilt_tokenizer_bytes) == 0;
     const BOOL sampling_match = index >= 0 && wcscmp(sampling, g_prebuilt_sampling) == 0;
@@ -1132,8 +1164,8 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
         MessageBoxW(g_window,L"The tokenizer was rebuilt, but the model checkpoint still uses the old tokenizer. Start a fresh training run before chatting.",L"ProjectMinima",MB_ICONWARNING);
         return;
     }
-    if(chat_mode && (!engine_sidecar_exists(L"minima.model") ||
-                     !engine_sidecar_exists(L"minima.bpe"))){
+    if(chat_mode && (!engine_sidecar_exists(L"checkpoints\minima.model") ||
+                     !engine_sidecar_exists(L"checkpoints\minima.bpe"))){
         MessageBoxW(g_window,L"No checkpoint/tokenizer found. Train a model first, then start chat.",
             L"ProjectMinima",MB_ICONWARNING);
         return;
@@ -1393,7 +1425,7 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
 
 static void start_logic_evaluation(void) {
     if (InterlockedCompareExchange(&g_running, 0, 0)) return;
-    if (!engine_sidecar_exists(L"minima.model") || !engine_sidecar_exists(L"minima.bpe")) {
+    if (!engine_sidecar_exists(L"checkpoints\minima.model") || !engine_sidecar_exists(L"checkpoints\minima.bpe")) {
         MessageBoxW(g_window, L"Train a model and create minima.bpe before running the evaluation.", L"24-question evaluation", MB_ICONWARNING);
         return;
     }
@@ -1596,7 +1628,7 @@ static void rebuild_tokenizer(void) {
     wchar_t source[MAX_PATH],backup[MAX_PATH];
     wcscpy_s(source,_countof(source),g_engine_path);
     wchar_t* slash=wcsrchr(source,L'\\'); if(!slash)return;
-    wcscpy_s(slash+1,_countof(source)-(size_t)(slash+1-source),L"minima.bpe");
+    wcscpy_s(slash+1,_countof(source)-(size_t)(slash+1-source),L"checkpoints\minima.bpe");
     wcscpy_s(backup,_countof(backup),source);
     wchar_t* backup_name=wcsrchr(backup,L'\\'); if(!backup_name)return;
     wcscpy_s(backup_name+1,_countof(backup)-(size_t)(backup_name+1-backup),L"minima.bpe.previous");
@@ -2401,6 +2433,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     wchar_t* slash = wcsrchr(g_engine_path, L'\\');
     if (!slash) return 1;
     wcscpy_s(slash + 1, _countof(g_engine_path) - (size_t)(slash + 1 - g_engine_path), L"Minima.exe");
+    if (!ensure_checkpoint_folder_and_migrate_legacy()) {
+        MessageBoxW(NULL, L"Could not create the checkpoints folder or migrate the existing model files.", L"ProjectMinima", MB_ICONERROR);
+        return 1;
+    }
     wcscpy_s(g_settings_path,_countof(g_settings_path),g_engine_path);
     wchar_t* settings_slash=wcsrchr(g_settings_path,L'\\');
     if(settings_slash)wcscpy_s(settings_slash+1,_countof(g_settings_path)-(size_t)(settings_slash+1-g_settings_path),L"minima_gui.ini");
