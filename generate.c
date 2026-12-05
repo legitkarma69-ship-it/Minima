@@ -520,6 +520,15 @@ static int sample_top_k_top_p(const float* logits, int vocab, float temperature,
     return idx[n - 1];
 }
 
+static bool generation_contains_bytes(const char* text, size_t text_len,
+    const char* needle, size_t needle_len) {
+    if (!text || !needle || needle_len == 0 || needle_len > text_len)
+        return false;
+    for (size_t i = 0; i <= text_len - needle_len; ++i)
+        if (memcmp(text + i, needle, needle_len) == 0) return true;
+    return false;
+}
+
 // ------------------------------------------------------------------
 // Public generate
 // ------------------------------------------------------------------
@@ -544,6 +553,9 @@ int generate_with_options(Model* model, Tokenizer* tok, KVCache* cache,
         options->min_new_tokens > options->max_new_tokens ||
         options->stop_sequence_len < 0 || options->stop_sequence_len > 1024 ||
         (options->stop_sequence_len > 0 && !options->stop_sequence_ids) ||
+        options->stop_sequence_text_len < 0 ||
+        options->stop_sequence_text_len > 1024 ||
+        (options->stop_sequence_text_len > 0 && !options->stop_sequence_text) ||
         model->dim <= 0 || model->dim > 512 || model->ffn_dim <= 0 ||
         model->ffn_dim > 1024 || model->vocab_size <= 0 ||
         model->vocab_size > TOK_MAX_VOCAB || model->n_heads <= 0 ||
@@ -577,6 +589,7 @@ int generate_with_options(Model* model, Tokenizer* tok, KVCache* cache,
 
     kvcache_reset(cache);
     float x[512], logits[TOK_MAX_VOCAB];
+    char generated_text[512 * TOK_MAX_TOKEN_LEN + 1];
     for (int i = 0; i < prompt_len; ++i) {
         out_ids[i] = prompt_ids[i];
         forward_one(model, cache, prompt_ids[i], x, logits);
@@ -604,6 +617,17 @@ int generate_with_options(Model* model, Tokenizer* tok, KVCache* cache,
             if (memcmp(out_ids + stop_start, options->stop_sequence_ids,
                     (size_t)options->stop_sequence_len * sizeof(uint16_t)) == 0)
                 return prompt_len + generated_count - options->stop_sequence_len;
+        }
+        if (options->stop_sequence_text_len > 0 &&
+            generated_count >= options->min_new_tokens) {
+            const int decoded_len = tokenizer_decode(tok,
+                out_ids + prompt_len, generated_count, generated_text,
+                (int)sizeof(generated_text));
+            if (decoded_len < 0) return 0;
+            if (generation_contains_bytes(generated_text, (size_t)decoded_len,
+                    options->stop_sequence_text,
+                    (size_t)options->stop_sequence_text_len))
+                return prompt_len + generated_count;
         }
         forward_one(model, cache, (uint16_t)next, x, logits);
     }
