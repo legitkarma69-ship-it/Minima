@@ -643,8 +643,13 @@ int main(int argc, char** argv) {
     size_t tokenizer_sample_segment_count = 0;
     size_t tokenizer_sample_files = 0;
     size_t tokenizer_source_bytes = 0;
+    double profile_tokenizer_sample_seconds = 0.0;
+    double profile_corpus_load_seconds = 0.0;
+    double profile_tokenizer_train_seconds = 0.0;
+    double profile_corpus_encode_seconds = 0.0;
 
     if (!options.chat_mode && !resume && !options.use_existing_tokenizer) {
+        const double sample_started = now_seconds();
         CorpusLoadResult sample_result = corpus_sample_files_segmented(&temp,
             corpus_paths, corpus_path_count, options.tokenizer_sample_bytes,
             options.tokenizer_spread, &tokenizer_sample,
@@ -675,6 +680,7 @@ int main(int argc, char** argv) {
                 tokenizer_sample_segment_count,
                 options.tokenizer_spread ? "spread" : "prefix");
         }
+        profile_tokenizer_sample_seconds = now_seconds() - sample_started;
     }
 
     // Tokenizer-only mode deliberately does not load the complete corpus.
@@ -683,8 +689,10 @@ int main(int argc, char** argv) {
     Corpus loaded_corpus;
     bool have_corpus = false;
     if (!options.tokenizer_only && !options.chat_mode) {
+        const double corpus_load_started = now_seconds();
         const CorpusLoadResult load_result = corpus_load_files(&loaded_corpus,
             &corpus_arena, corpus_paths, corpus_path_count, max_corpus_bytes);
+        profile_corpus_load_seconds = now_seconds() - corpus_load_started;
         if (load_result == CORPUS_LOAD_ERROR)
             die("corpus loading failed (check file access, available memory, and supported corpus size)");
         have_corpus = load_result == CORPUS_LOAD_OK;
@@ -762,10 +770,12 @@ int main(int argc, char** argv) {
         printf("Estimated BPE workspace: approximately %.1f MiB (conservative)\n",
             ((double)sample_len * 230.0 + 3.0 * 1024.0 * 1024.0) /
                 (1024.0 * 1024.0));
+        const double tokenizer_train_started = now_seconds();
         if (!tokenizer_train_segments(&tok, &arena, tokenizer_sample,
             sample_len, tokenizer_sample_segment_ends,
             tokenizer_sample_segment_count, options.model.vocab_size))
             die("tokenizer_train failed");
+        profile_tokenizer_train_seconds = now_seconds() - tokenizer_train_started;
         printf("Tokenizer preflight: valid tokenizer produced %d / %d requested vocabulary entries.\n",
             tok.vocab_size, options.model.vocab_size);
         if (tok.vocab_size != options.model.vocab_size)
@@ -786,6 +796,10 @@ int main(int argc, char** argv) {
     }
     printf("Tokenizer statistics: merges=%d, max_token_bytes=%d, mean_token_bytes=%.2f\n",
         tok.n_merges,max_token_bytes,total_token_bytes/(double)tok.vocab_size);
+
+    printf("Preprocessing profile (wall seconds): tokenizer sample %.3f | corpus load %.3f | BPE train %.3f\n",
+        profile_tokenizer_sample_seconds, profile_corpus_load_seconds,
+        profile_tokenizer_train_seconds);
 
     if (options.tokenizer_only) {
         printf("Tokenizer rebuild completed: minima.bpe was replaced.\n");
@@ -847,6 +861,7 @@ int main(int argc, char** argv) {
     int validation_tokens = 0;
     const int minimum_source_text_tokens = options.sequence_length * 2;
 
+    const double corpus_encode_started = now_seconds();
     /* Tokenize files independently. Chat sources are additionally encoded
        line-by-line, with EOS after every Assistant reply. Source-local train
        and validation regions are also kept behind EOS boundaries. */
@@ -951,6 +966,9 @@ int main(int argc, char** argv) {
             validation_boundary_extra;
     }
 
+    profile_corpus_encode_seconds = now_seconds() - corpus_encode_started;
+    printf("Corpus encoding profile (wall seconds): %.3f\n",
+        profile_corpus_encode_seconds);
     if (train_source_count == 0 || token_cursor == 0)
         die("no corpus source is long enough for the configured sequence length");
     const int n_tokens = (int)token_cursor;
