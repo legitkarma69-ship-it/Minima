@@ -950,6 +950,22 @@ static HWND resolve_learning_rate_control(void) {
     return recovered;
 }
 
+static HWND resolve_gradient_clip_control(void) {
+    wchar_t actual_class[64] = L"";
+    if (g_grad_clip && IsWindow(g_grad_clip) && GetParent(g_grad_clip) == g_window &&
+        GetDlgCtrlID(g_grad_clip) == IDC_GRAD_CLIP &&
+        GetClassNameW(g_grad_clip, actual_class, (int)_countof(actual_class)) &&
+        _wcsicmp(actual_class, L"Edit") == 0)
+        return g_grad_clip;
+
+    HWND recovered = find_child_control_by_id_class(g_window, IDC_GRAD_CLIP, L"Edit");
+    if (recovered) {
+        g_grad_clip = recovered;
+        append_log(L"Recovered the gradient-clipping EDIT control by matching its control ID and class.\\r\\n");
+    }
+    return recovered;
+}
+
 static BOOL append_option(wchar_t* command, size_t capacity,
     const wchar_t* name, HWND control) {
     wchar_t class_name[64] = L"", value[128] = L"";
@@ -1296,7 +1312,7 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
             return;
         }
         if(!append_option(command,_countof(command),L"--lr",resolve_learning_rate_control()) ||
-           !append_option(command,_countof(command),L"--grad-clip",g_grad_clip) ||
+           !append_option(command,_countof(command),L"--grad-clip",resolve_gradient_clip_control()) ||
            !append_option(command,_countof(command),L"--weight-decay",g_weight_decay) ||
            !append_option(command,_countof(command),L"--threads",g_threads) ||
            !append_integer_option(command,_countof(command),L"--warmup",g_warmup,2147483647u) ||
