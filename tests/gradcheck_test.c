@@ -164,27 +164,43 @@ static int run_case(uint64_t seed) {
                     tokens, BATCH, SEQUENCE);
                 const bool one_thread_saved = snapshot_gradients(
                     &gradients, &model, snapshot);
-#ifdef _OPENMP
-                omp_set_num_threads(4);
-#endif
-                gradients_zero(&gradients, &model);
-                model_backward(&model, &gradients, &act, dlogits,
-                    tokens, BATCH, SEQUENCE);
-                parallel_passed = one_thread_saved &&
-                    gradients_match_snapshot(&gradients, &model, snapshot);
-                const bool parallel_saved = snapshot_gradients(
-                    &gradients, &model, snapshot);
 
-                float* repeated_logits = model_forward(
+#ifdef _OPENMP
+                omp_set_num_threads(1);
+#endif
+                float* parity_logits = model_forward(
                     &model, &act, tokens, BATCH, SEQUENCE);
-                if (repeated_logits &&
-                    isfinite(loss_cross_entropy(repeated_logits, targets,
+                if (parity_logits &&
+                    isfinite(loss_cross_entropy(parity_logits, targets,
                         dlogits, BATCH, SEQUENCE, model.vocab_size))) {
+#ifdef _OPENMP
+                    omp_set_num_threads(4);
+#endif
                     gradients_zero(&gradients, &model);
                     model_backward(&model, &gradients, &act, dlogits,
                         tokens, BATCH, SEQUENCE);
-                    reuse_passed = parallel_saved &&
+                    parallel_passed = one_thread_saved &&
                         gradients_match_snapshot(&gradients, &model, snapshot);
+                    const bool parallel_saved = snapshot_gradients(
+                        &gradients, &model, snapshot);
+
+#ifdef _OPENMP
+                    omp_set_num_threads(1);
+#endif
+                    float* repeated_logits = model_forward(
+                        &model, &act, tokens, BATCH, SEQUENCE);
+                    if (repeated_logits &&
+                        isfinite(loss_cross_entropy(repeated_logits, targets,
+                            dlogits, BATCH, SEQUENCE, model.vocab_size))) {
+#ifdef _OPENMP
+                        omp_set_num_threads(4);
+#endif
+                        gradients_zero(&gradients, &model);
+                        model_backward(&model, &gradients, &act, dlogits,
+                            tokens, BATCH, SEQUENCE);
+                        reuse_passed = parallel_saved &&
+                            gradients_match_snapshot(&gradients, &model, snapshot);
+                    }
                 }
             }
             free(snapshot);
