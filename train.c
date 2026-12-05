@@ -478,9 +478,13 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     if (final_validation_loss < best_validation_loss) {
         best_validation_loss = final_validation_loss;
         best_validation_step = opt->step;
-        if (!options.diagnostics_only &&
-            !checkpoint_save(best_checkpoint_path, model, opt, rng, tokenizer_hash))
-            die("final best-segment checkpoint save failed");
+        if (!options.diagnostics_only) {
+            stage_started = now_seconds();
+            if (!checkpoint_save(best_checkpoint_path, model, opt,
+                rng, tokenizer_hash))
+                die("final best-segment checkpoint save failed");
+            profile_checkpoint_seconds += now_seconds() - stage_started;
+        }
     }
 
     printf("\nFinal evaluation loss and perplexity (fixed, evenly spaced windows)\n");
