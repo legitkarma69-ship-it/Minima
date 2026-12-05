@@ -59,6 +59,35 @@ int main(void) {
     }
     CHECK(token_index == count);
 
+    /* Inference prompts retain EOS after completed assistant replies,
+       but never append EOS after the final open Assistant: prefix. */
+    const uint8_t prompt[] =
+        "Human: hi\n"
+        "Assistant: hello\n"
+        "Human: again\n"
+        "Assistant:";
+    const size_t prompt_len = sizeof(prompt) - 1;
+    const int prompt_count = corpus_encode_chat_prompt(&tokenizer, prompt,
+        prompt_len, encoded, (int)(sizeof(encoded) / sizeof(encoded[0])));
+    CHECK(prompt_count == (int)prompt_len + 1);
+    position = 0;
+    token_index = 0;
+    while (position < prompt_len) {
+        const size_t start = position;
+        while (position < prompt_len && prompt[position] != '\n')
+            position++;
+        const size_t end = position;
+        const bool has_newline = position < prompt_len;
+        if (has_newline) position++;
+        for (size_t i = start; i < position; ++i)
+            CHECK(encoded[token_index++] ==
+                (uint16_t)(TOK_BYTE_START + prompt[i]));
+        if (has_newline && end - start >= 10 &&
+            memcmp(prompt + start, "Assistant:", 10) == 0)
+            CHECK(encoded[token_index++] == TOK_EOS_ID);
+    }
+    CHECK(token_index == prompt_count);
+
     const uint8_t plain[] = "A plain-text source.\n";
     is_chat = true;
     const int plain_count = corpus_encode_training_source(&tokenizer, plain,
