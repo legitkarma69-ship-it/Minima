@@ -911,7 +911,7 @@ typedef struct {
     HWND match;
 } ChildControlLookup;
 
-static BOOL CALLBACK find_child_control_by_id_class(HWND child, LPARAM parameter) {
+static BOOL CALLBACK find_child_control_by_id_class_callback(HWND child, LPARAM parameter) {
     ChildControlLookup* lookup = (ChildControlLookup*)parameter;
     if (!lookup || GetDlgCtrlID(child) != lookup->control_id) return TRUE;
     wchar_t actual_class[64] = L"";
@@ -930,7 +930,7 @@ static HWND find_child_control_by_id_class(HWND parent, int control_id,
     const wchar_t* class_name) {
     if (!parent || !IsWindow(parent) || !class_name) return NULL;
     ChildControlLookup lookup = { control_id, class_name, NULL };
-    EnumChildWindows(parent, find_child_control_by_id_class, (LPARAM)&lookup);
+    EnumChildWindows(parent, find_child_control_by_id_class_callback, (LPARAM)&lookup);
     return lookup.match;
 }
 
