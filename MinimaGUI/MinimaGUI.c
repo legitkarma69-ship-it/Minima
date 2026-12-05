@@ -905,6 +905,51 @@ static void add_corpus_files(void) {
     }
 }
 
+typedef struct {
+    int control_id;
+    const wchar_t* class_name;
+    HWND match;
+} ChildControlLookup;
+
+static BOOL CALLBACK find_child_control_by_id_class(HWND child, LPARAM parameter) {
+    ChildControlLookup* lookup = (ChildControlLookup*)parameter;
+    if (!lookup || GetDlgCtrlID(child) != lookup->control_id) return TRUE;
+    wchar_t actual_class[64] = L"";
+    if (GetClassNameW(child, actual_class, (int)_countof(actual_class)) &&
+        _wcsicmp(actual_class, lookup->class_name) == 0) {
+        lookup->match = child;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* GetDlgItem returns the first matching ID, even if a duplicate ID belongs to
+   a different control class. Resolve by both ID and class so a BUTTON can never
+   be mistaken for the learning-rate EDIT control. */
+static HWND find_child_control_by_id_class(HWND parent, int control_id,
+    const wchar_t* class_name) {
+    if (!parent || !IsWindow(parent) || !class_name) return NULL;
+    ChildControlLookup lookup = { control_id, class_name, NULL };
+    EnumChildWindows(parent, find_child_control_by_id_class, (LPARAM)&lookup);
+    return lookup.match;
+}
+
+static HWND resolve_learning_rate_control(void) {
+    wchar_t actual_class[64] = L"";
+    if (g_lr && IsWindow(g_lr) && GetParent(g_lr) == g_window &&
+        GetDlgCtrlID(g_lr) == IDC_LR &&
+        GetClassNameW(g_lr, actual_class, (int)_countof(actual_class)) &&
+        _wcsicmp(actual_class, L"Edit") == 0)
+        return g_lr;
+
+    HWND recovered = find_child_control_by_id_class(g_window, IDC_LR, L"Edit");
+    if (recovered) {
+        g_lr = recovered;
+        append_log(L"Recovered the learning-rate EDIT control by matching its control ID and class.\\r\\n");
+    }
+    return recovered;
+}
+
 static BOOL append_option(wchar_t* command, size_t capacity,
     const wchar_t* name, HWND control) {
     wchar_t class_name[64] = L"", value[128] = L"";
@@ -1250,7 +1295,7 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
             MessageBoxW(g_window, L"Checkpoint archive retention must be between 0 and 20.", L"Checkpoint settings", MB_ICONWARNING);
             return;
         }
-        if(!append_option(command,_countof(command),L"--lr",g_lr) ||
+        if(!append_option(command,_countof(command),L"--lr",resolve_learning_rate_control()) ||
            !append_option(command,_countof(command),L"--grad-clip",g_grad_clip) ||
            !append_option(command,_countof(command),L"--weight-decay",g_weight_decay) ||
            !append_option(command,_countof(command),L"--threads",g_threads) ||
@@ -1939,12 +1984,8 @@ static void create_controls(HWND hwnd) {
     /* gui_pages_create_content assigns these handles directly through page_controls.
        Do not re-resolve them with GetDlgItem: control IDs can collide with other
        child controls, which can silently return a BUTTON instead of the EDIT. */
-    wchar_t lr_class[32] = L"";
     wchar_t warmup_class[32] = L"";
-    const BOOL lr_control_valid = g_lr && IsWindow(g_lr) &&
-        GetParent(g_lr) == hwnd && GetDlgCtrlID(g_lr) == IDC_LR &&
-        GetClassNameW(g_lr, lr_class, (int)_countof(lr_class)) &&
-        _wcsicmp(lr_class, L"Edit") == 0;
+    const BOOL lr_control_valid = resolve_learning_rate_control() != NULL;
     const BOOL warmup_control_valid = g_warmup && IsWindow(g_warmup) &&
         GetParent(g_warmup) == hwnd && GetDlgCtrlID(g_warmup) == IDC_WARMUP &&
         GetClassNameW(g_warmup, warmup_class, (int)_countof(warmup_class)) &&
