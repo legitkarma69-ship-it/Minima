@@ -5,7 +5,7 @@ The benchmark runner is `tools/evaluate_logic.py`. It uses the existing interact
 ## Requirements
 
 - A Windows x64 Release build of `Minima.exe`.
-- `minima.model` and its matching `minima.bpe` in the selected working directory.
+- `checkpoints/minima.model` and its matching `checkpoints/minima.bpe` in the selected repository/work directory.
 - Python 3.9 or newer. The runner uses only the Python standard library.
 - The held-out dataset at `data/evaluation/logic.jsonl`.
 
@@ -15,7 +15,7 @@ The benchmark runner is `tools/evaluate_logic.py`. It uses the existing interact
 python tools/evaluate_logic.py
 ```
 
-The default executable path is the repository's `x64/Release/Minima.exe`. The runner automatically looks for `minima.model` and `minima.bpe` in the current directory, then in its `Minima` subdirectory. If your checkpoint files are elsewhere:
+The default executable path is the repository's `x64/Release/Minima.exe`. The runner automatically looks for `checkpoints/minima.model` and `checkpoints/minima.bpe` in the current directory, then in its `Minima` subdirectory. Legacy root-level pairs are still accepted. If your checkpoint files are elsewhere:
 
 ```powershell
 python tools/evaluate_logic.py `
