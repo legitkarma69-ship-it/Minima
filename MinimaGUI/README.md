@@ -64,7 +64,9 @@ The engine appends structured rows to `minima_metrics.csv`. The lightweight GDI 
 - **Clear logs** clears the visible Logs tab only. It does not delete metrics, checkpoints, or evaluation results.
 - Stop generation terminates the inference child process. This does not affect checkpoint weights.
 
-Chat requires `checkpoints/minima.model` and `checkpoints/minima.bpe`. Set the model configuration controls to match the checkpoint before starting chat if it was trained with non-default architecture settings.
+Chat requires `checkpoints/minima.model` and `checkpoints/minima.bpe`.
+The engine stores the active model/tokenizer pair in the repository-root `checkpoints/` folder. The GUI passes that repository folder explicitly to the engine, even though the executable itself runs from `x64/Release`.
+ Set the model configuration controls to match the checkpoint before starting chat if it was trained with non-default architecture settings.
 
 ### 24-question evaluation
 
