@@ -4,6 +4,7 @@ Place UTF-8 plain-text material in these files:
 
 - `books.txt`: books, essays, stories, documentation, and other long-form text.
 - `chatlogs.txt`: conversation logs in plain text.
+- `britannica.txt`: reference and encyclopedia material (optional, but included in the default path list).
 
 Keep the sources separate. This makes it possible to introduce source-aware sampling and weighting without mixing literature and dialogue into one manually maintained file.
 
@@ -54,23 +55,26 @@ Empty or missing default files are skipped. If neither contains text, the progra
 
 There is no arbitrary 5 MiB input cap. The loader attempts to read all supplied text, subject to available memory and the current implementation limits: the permanent arena reserves 8 GiB of virtual address space on Windows and commits pages only as needed, and the tokenizer uses integer byte/token counts with a maximum input length of INT_MAX bytes (approximately 2 GiB). The 8 GiB reservation does not mean 8 GiB of RAM is consumed at startup; Windows backs pages as the allocator uses them. Actual capacity is still limited by available commit charge/RAM, address space, and the additional memory needed for token IDs, tokenizer data, and model state. The Windows build should target x64; a 32-bit process cannot reserve an 8 GiB region. If allocation fails, loading or training stops with an error rather than silently truncating the corpus.
 
-BPE learns its vocabulary from an evenly distributed 4 MiB sample taken only from the training portion, regardless of total corpus size. The tokenizer then encodes the entire corpus. The final 5% of tokens are held out for validation and are never sampled for gradient updates. Training uses the first 95% of tokens.
+BPE learns its vocabulary from an evenly distributed 4 MiB sample drawn only from the first 95% of each source's bytes. This keeps the tokenizer sample out of the source-local validation tail; the exact 95/5 split is then calculated by token count after encoding. The tokenizer encodes the entire corpus. The final 5% of tokens from each source are held out for validation and are never sampled for gradient updates. Training uses the first 95% of each source's tokens.
 
 ## Training output and checkpoints
 
-The default experiment has no fixed plaintext-size cap and targets a 5.74-million-parameter model: a 30,000-entry BPE vocabulary, dimension 128, 8 transformer layers, 4 attention heads, FFN dimension 512, and context length 128. It uses batch size 4, sequence length 128, a base learning rate of 2e-4, 3,000 warmup steps, and a 100,000-step cosine schedule. A normal invocation performs 10,000 steps, so long runs can be split into resumable segments. Validation and checkpoint intervals default to 1,000 steps. The vocabulary includes four reserved tokens and 256 raw-byte tokens; the remaining entries are learned BPE merges.
+The default experiment has no fixed plaintext-size cap and targets a 5,808,256-parameter model: a 30,000-entry BPE vocabulary, dimension 128, 8 transformer layers, 4 attention heads, FFN dimension 512, and context length 128. It uses batch size 4, sequence length 128, a base learning rate of 2e-4, 3,000 warmup steps, and a 100,000-step cosine schedule. A normal invocation performs 10,000 steps, so long runs can be split into resumable segments. Validation and checkpoint intervals default to 1,000 steps. The vocabulary includes four reserved tokens and 256 raw-byte tokens; the remaining entries are learned BPE merges.
 
 After training, the program writes the paired model artifacts under `checkpoints/` in its working directory:
 
 - `checkpoints/minima.bpe`: tokenizer vocabulary and ordered BPE merge rules.
-- `checkpoints/minima.model`: model weights, AdamW first and second moments, optimizer
-  hyperparameters, and optimizer step count.
+- `checkpoints/minima.model`: model weights, optimizer state (two moment arrays
+  for AdamW or one momentum array for Lion), hyperparameters, and optimizer step.
 
-The checkpoint format is version 3. It stores model weights, both AdamW
-moment arrays, optimizer hyperparameters and global step, plus the training
-RNG state. It also stores a fingerprint of the exact tokenizer. Resume refuses to load
-if the model architecture or tokenizer differs, but the corpus may be expanded
-or updated between training segments.
+New saves use checkpoint format version 6. It stores the training RNG state,
+the exact tokenizer fingerprint, and a checksum of the serialized model and
+optimizer payload. The loader also rejects non-finite state. Version-4 and
+version-5 checkpoints remain readable; version-3 and older checkpoints are
+unsupported. If the primary checkpoint is invalid, Minima tries
+`minima.model.prev.1` and restores the validated archive as the primary file.
+Resume refuses to load if the model architecture or tokenizer differs, but the
+corpus may be expanded or updated between training segments.
 Keep `checkpoints/minima.bpe` paired with `checkpoints/minima.model`.
 
 The GUI always targets the repository-root `checkpoints/` folder even though its engine process runs from `x64/Release`. For command-line use, run from the repository root or pass `--checkpoint-dir PATH` to select another folder.
@@ -93,9 +97,11 @@ Minima.exe [--resume] [--steps N] [--checkpoint-dir PATH] [corpus.txt ...]
   paths are used.
 
 A step-zero checkpoint is written before fresh training begins, then updated
-every 100 steps and at the end of each run. Checkpoint replacement is atomic,
-so an interrupted write leaves the previous complete checkpoint intact. An
-interrupted training run therefore loses at most 99 completed optimizer steps. The AdamW bias-correction counter and
+every 1,000 steps by default and at the end of each run. Checkpoint replacement
+is atomic, and the previous archives are retained. An interrupted run therefore
+loses at most 999 completed optimizer steps between scheduled saves. A
+non-finite loss or gradient norm triggers an attempt to save the latest finite
+model/optimizer state before the process aborts. The AdamW bias-correction counter and
 random training-sample sequence continue from their saved states.
 
 The learning-rate schedule uses the absolute optimizer step and is stored in
@@ -103,13 +109,12 @@ the checkpoint. A resumed run continues the same warmup/cosine schedule rather
 than restarting it. On a fresh run, use `--total-steps N` to choose the full
 schedule horizon; `--steps N` controls how many updates this invocation
 performs. Resume requires the same tokenizer, but it can use updated or
-expanded training text. Old version-2 checkpoints are incompatible with the
-version-3 format. The new corpus is encoded with the saved tokenizer, and the 95/5
-train/validation split is recalculated from that corpus. If you change the
-vocabulary configuration, start a fresh run instead. The previous
-512-entry tokenizer/checkpoint from earlier experiments is incompatible with
-the new 2,048-entry configuration; the first run must be a fresh run, without
-`--resume`.
+expanded training text. Version-3 and older checkpoints are not supported;
+version-4 and version-5 files can be resumed and are upgraded to version 6 on
+the next save. The new corpus is encoded with the saved tokenizer, and the
+source-local 95/5 train/validation split is recalculated from that corpus.
+Changing vocabulary size or tokenizer contents requires a fresh model run.
+Unsupported legacy checkpoint files are left in place rather than migrated.
 
 The smoke test includes a deterministic generation benchmark using five fixed
 prompts and greedy top-k=1 decoding. Each prompt is generated twice from the
