@@ -73,6 +73,8 @@ if the model architecture or tokenizer differs, but the corpus may be expanded
 or updated between training segments.
 Keep `checkpoints/minima.bpe` paired with `checkpoints/minima.model`.
 
+The GUI always targets the repository-root `checkpoints/` folder even though its engine process runs from `x64/Release`. For command-line use, run from the repository root or pass `--checkpoint-dir PATH` to select another folder.
+
 ### Resuming training
 
 The command-line syntax is:
