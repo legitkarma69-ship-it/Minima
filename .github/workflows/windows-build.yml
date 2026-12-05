@@ -329,6 +329,8 @@ jobs:
           Copy-Item -LiteralPath $checkpointPath -Destination $previousPath -Force
           $checkpointBytes = [System.IO.File]::ReadAllBytes($checkpointPath)
           if ($checkpointBytes.Length -le 116) { throw "Checkpoint is too small to contain a model payload." }
+          # Corrupt the optimizer tag (AdamW -> Lion) and a payload byte.
+          $checkpointBytes[112] = $checkpointBytes[112] -bxor 1
           $checkpointBytes[116] = $checkpointBytes[116] -bxor 1
           [System.IO.File]::WriteAllBytes($checkpointPath, $checkpointBytes)
           $output = & ".\x64\Release\Minima.exe" --resume --diagnostics-only --vocab-size 300 --batch-size 1 --dim 80 --layers 2 --heads 5 --ffn-dim 160 --sequence-length 8 --max-seq 72 --validation-batches 1 --metrics ".\minima_ci_resume_metrics.csv" ".\minima_ci_corpus.txt" 2>&1
