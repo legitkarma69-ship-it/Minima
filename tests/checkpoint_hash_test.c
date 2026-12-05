@@ -128,6 +128,13 @@ int main(void) {
     CHECK(fabsf(opt.weight_decay - 0.037f) < 1e-7f);
     CHECK(!checkpoint_load(path, &model, &opt, &rng, UINT64_C(1)));
 
+    /* A non-finite live model must not replace the last valid checkpoint. */
+    const float saved_weight = model.tok_emb[0];
+    model.tok_emb[0] = NAN;
+    CHECK(!checkpoint_save(path, &model, &opt, &rng, UINT64_C(0)));
+    model.tok_emb[0] = saved_weight;
+    CHECK(checkpoint_load(path, &model, &opt, &rng, UINT64_C(0)));
+
     FILE* file = fopen(path, "rb");
     CHECK(file != NULL);
     CHECK(fseek(file, 0, SEEK_END) == 0);
