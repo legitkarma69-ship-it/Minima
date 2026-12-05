@@ -2278,7 +2278,7 @@ static void apply_reliable_training_preset(HWND hwnd, int vocab_size) {
 
     wchar_t prompt[512];
     _snwprintf_s(prompt, _countof(prompt), _TRUNCATE,
-        L"Apply the %s preset? This configures a fresh model with %s vocabulary entries, dim 128, %s layer(s), 4 heads, FFN 256, batch 1 and sequence 128. Resume will be disabled; the selected corpus files will be kept. The existing checkpoint will not be deleted, but it will not be resumed.",
+        L"Apply the %s preset? This configures a fresh model with %s vocabulary entries, dim 128, %s layer(s), 4 heads, FFN 256, batch 4 and sequence 128. Resume will be disabled; the selected corpus files will be kept. The existing checkpoint will not be deleted, but it will not be resumed.",
         larger_vocab ? L"4,096 vocabulary" : L"reliable 2,048 vocabulary",
         model_vocab, model_layers);
     if (MessageBoxW(hwnd, prompt, L"Minima training preset",
@@ -2292,7 +2292,7 @@ static void apply_reliable_training_preset(HWND hwnd, int vocab_size) {
     set_preset_text(g_heads, L"4");
     set_preset_text(g_ffn, L"256");
     set_preset_text(g_max_seq, L"128");
-    set_preset_text(g_batch_size, L"1");
+    set_preset_text(g_batch_size, L"4");
     set_preset_text(g_sequence_length, L"128");
     set_preset_text(g_lr, L"0.0003");
     set_preset_text(g_warmup, L"500");
@@ -2345,7 +2345,7 @@ static void apply_reliable_training_preset(HWND hwnd, int vocab_size) {
 
     wchar_t summary[320];
     _snwprintf_s(summary, _countof(summary), _TRUNCATE,
-        L"%s preset applied: %s vocabulary, dim=128, layers=%s, heads=4, FFN=256, batch=1, seq=128, 2,000-step opening segment (continue with 8,000 steps). Resume disabled; corpus selection preserved. Rebuild tokenizer is optional: a fresh Start training run builds it automatically.\r\n",
+        L"%s preset applied: %s vocabulary, dim=128, layers=%s, heads=4, FFN=256, batch=4, seq=128, 2,000-step opening segment (continue with 8,000 steps). Resume disabled; corpus selection preserved. Rebuild tokenizer is optional: a fresh Start training run builds it automatically.\r\n",
         larger_vocab ? L"4,096" : L"Reliable",
         model_vocab, model_layers);
     append_log(summary);
