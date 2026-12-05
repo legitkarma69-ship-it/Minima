@@ -50,7 +50,7 @@ The runner does **not** automatically score answers. Review the generated respon
 
 ## Important
 
-- Run from the directory containing the checkpoint, or pass `--workdir`.
+- Run from the repository root, or pass `--workdir` pointing to the repository root (the folder containing `checkpoints/`).
 - Do not move `logic.jsonl` into a training corpus or tokenizer input.
 - Keep result files out of `books.txt`, `chatlogs.txt`, and all training/tokenizer data.
 - This first run is a baseline for the current checkpoint. Save the output unchanged before making training or architecture changes.
