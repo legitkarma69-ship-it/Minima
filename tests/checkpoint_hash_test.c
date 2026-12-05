@@ -135,6 +135,12 @@ int main(void) {
     model.tok_emb[0] = saved_weight;
     CHECK(checkpoint_load(path, &model, &opt, &rng, UINT64_C(0)));
 
+    const float saved_moment = opt.m_tok_emb[0];
+    opt.m_tok_emb[0] = NAN;
+    CHECK(!checkpoint_save(path, &model, &opt, &rng, UINT64_C(0)));
+    opt.m_tok_emb[0] = saved_moment;
+    CHECK(checkpoint_load(path, &model, &opt, &rng, UINT64_C(0)));
+
     FILE* file = fopen(path, "rb");
     CHECK(file != NULL);
     CHECK(fseek(file, 0, SEEK_END) == 0);
@@ -147,7 +153,7 @@ int main(void) {
     CHECK(fread(original, 1, (size_t)file_size, file) == (size_t)file_size);
     CHECK(fclose(file) == 0);
 
-    /* Version 6 keeps the 116-byte header and appends a payload checksum. */
+    /* Version 6 keeps the 116-byte header and appends a header+payload checksum. */
     const size_t payload_offset = 116u;
     CHECK(memcmp(original, "MINIMA06", 8) == 0);
     uint32_t saved_version = 0;
@@ -166,7 +172,7 @@ int main(void) {
     CHECK(detected_type == OPTIMIZER_ADAMW);
     CHECK(checkpoint_load(path, &model, &opt, &rng, UINT64_C(0)));
 
-    /* Version 4 has no optimizer-type field or payload checksum. */
+    /* Version 4 has no optimizer-type field or checksum. */
     const size_t payload_bytes =
         (size_t)file_size - payload_offset - sizeof(uint64_t);
     const size_t v4_size = 112u + payload_bytes;
@@ -205,6 +211,11 @@ int main(void) {
 
     memcpy(corrupted, original, (size_t)file_size);
     corrupted[60] ^= 0x01; /* mismatched tokenizer fingerprint */
+    CHECK(expect_rejected_without_mutation(path, corrupted,
+        (size_t)file_size, UINT64_C(0), &model, &opt, &rng));
+
+    memcpy(corrupted, original, (size_t)file_size);
+    corrupted[68] ^= 0x01; /* valid-looking learning-rate bit flip */
     CHECK(expect_rejected_without_mutation(path, corrupted,
         (size_t)file_size, UINT64_C(0), &model, &opt, &rng));
 
