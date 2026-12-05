@@ -1286,7 +1286,7 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
             MessageBoxW(g_window,L"Check the total training-step horizon.",L"ProjectMinima",MB_ICONWARNING);return;
         }
         if(use_prebuilt_tokenizer)wcscat_s(command,_countof(command),L" --use-existing-tokenizer");
-        wcscat_s(command,_countof(command),L" --checkpoint-dir \"..\\..\\checkpoints\" --metrics \"minima_metrics.csv\" --stop-file \"minima.stop\" --pause-file \"minima.pause\" --save-file \"minima.save\"");
+        wcscat_s(command,_countof(command),L" --metrics \"minima_metrics.csv\" --stop-file \"minima.stop\" --pause-file \"minima.pause\" --save-file \"minima.save\"");
         wchar_t stop_path[MAX_PATH];wcscpy_s(stop_path,_countof(stop_path),g_engine_path);
         wchar_t* stop_slash=wcsrchr(stop_path,L'\\');
         if(stop_slash)wcscpy_s(stop_slash+1,_countof(stop_path)-(size_t)(stop_slash+1-stop_path),L"minima.stop");
@@ -1305,6 +1305,7 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
             return;
         }
     }
+    wcscat_s(command, _countof(command), L" --checkpoint-dir \"..\\..\\checkpoints\"");
     int corpus_count = chat_mode ? 0 : (int)SendMessageW(g_corpus, LB_GETCOUNT, 0, 0);
     for (int i = 0; i < corpus_count; ++i) {
         wchar_t path[MAX_PATH * 2];
