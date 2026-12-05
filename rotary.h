@@ -1,6 +1,8 @@
 #ifndef ROTARY_H
 #define ROTARY_H
 
+#include "config.h"
+
 #include <math.h>
 #include <stddef.h>
 
@@ -10,13 +12,20 @@ static inline void rotary_apply_qkv(float* qkv, int batch, int seq,
     int n_heads, int n_kv_heads, int head_dim, int qkv_dim,
     int start_position, int inverse) {
     const int pairs = head_dim / 2;
-    if (pairs <= 0) return;
+    if (pairs <= 0 || pairs > MODEL_MAX_DIM / 2) return;
+
+    /* The inverse frequency depends only on the pair index, not on the
+       sequence position. Compute it once per call instead of repeating
+       powf() for every token position. */
+    float inv_freq[MODEL_MAX_DIM / 2];
+    for (int pair = 0; pair < pairs; pair++) {
+        const float exponent = (2.0f * (float)pair) / (float)head_dim;
+        inv_freq[pair] = powf(10000.0f, -exponent);
+    }
 
     for (int t = 0; t < seq; t++) {
         for (int pair = 0; pair < pairs; pair++) {
-            const float exponent = (2.0f * (float)pair) / (float)head_dim;
-            const float angle = (float)(start_position + t) *
-                powf(10000.0f, -exponent);
+            const float angle = (float)(start_position + t) * inv_freq[pair];
             const float c = cosf(angle);
             const float s = inverse ? -sinf(angle) : sinf(angle);
             for (int b = 0; b < batch; b++) {
