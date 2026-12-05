@@ -66,9 +66,9 @@ size_t corpus_chat_assistant_turn_count(const uint8_t* text, size_t length) {
     return corpus_inspect_chat_source(text, length).assistant_turns;
 }
 
-int corpus_encode_training_source(const Tokenizer* tokenizer,
+static int corpus_encode_chat_lines(const Tokenizer* tokenizer,
     const uint8_t* text, size_t length, uint16_t* out, int out_capacity,
-    bool* is_chat_out) {
+    bool leave_final_assistant_open, bool* is_chat_out) {
     if (is_chat_out) *is_chat_out = false;
     if (!tokenizer || (!text && length) || (!out && length) ||
         out_capacity < 0 || length > (size_t)INT_MAX)
@@ -86,7 +86,9 @@ int corpus_encode_training_source(const Tokenizer* tokenizer,
         while (position < length && text[position] != '\n')
             position++;
         const size_t end = position;
-        if (position < length) position++;
+        const bool has_newline = position < length;
+        if (has_newline) position++;
+
         size_t content_end = end;
         if (content_end > start && text[content_end - 1] == '\r')
             content_end--;
@@ -105,12 +107,30 @@ int corpus_encode_training_source(const Tokenizer* tokenizer,
         if (encoded < 0) return -1;
         written += encoded;
 
-        if (corpus_line_starts_with(text, start, end, "Assistant:", 10)) {
+        const bool assistant_line =
+            corpus_line_starts_with(text, start, end, "Assistant:", 10);
+        const bool final_open_assistant = leave_final_assistant_open &&
+            assistant_line && !has_newline && position == length &&
+            end - start == 10u;
+        if (assistant_line && !final_open_assistant) {
             if (written >= out_capacity) return -1;
             out[written++] = TOK_EOS_ID;
         }
     }
     return written;
+}
+
+int corpus_encode_training_source(const Tokenizer* tokenizer,
+    const uint8_t* text, size_t length, uint16_t* out, int out_capacity,
+    bool* is_chat_out) {
+    return corpus_encode_chat_lines(tokenizer, text, length, out,
+        out_capacity, false, is_chat_out);
+}
+
+int corpus_encode_chat_prompt(const Tokenizer* tokenizer,
+    const uint8_t* text, size_t length, uint16_t* out, int out_capacity) {
+    return corpus_encode_chat_lines(tokenizer, text, length, out,
+        out_capacity, true, NULL);
 }
 
 static bool is_text_whitespace(uint8_t c) {
