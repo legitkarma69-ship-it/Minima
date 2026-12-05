@@ -67,7 +67,7 @@ Each run publishes a uniquely named artifact containing:
 - `experiment_config.json`: requested settings, commit SHA, corpus inventory,
   corpus byte count, and activation estimate.
 - `tokenizer_rebuild.log`, `training.log`, and `diagnostics.log`.
-- `minima.model` and its matching `minima.bpe`.
+- `checkpoints/minima.model` and its matching `checkpoints/minima.bpe`.
 - Training and diagnostics metrics CSVs and their JSON metadata sidecars.
 - `minima_token_frequency.csv`, `minima_frequency_loss.csv`, and
   `minima_generation_diagnostics.csv`.
