@@ -66,10 +66,16 @@ int main(void) {
         prompt_ids, prompt_len, 10));
 
     uint16_t output[32];
-    const int output_count = generate_ex(&model, &tokenizer, &cache,
-        prompt_ids, prompt_len, output, 32, 20,
-        1.0f, 256, 1.0f, 1.0f, &rng);
-    CHECK(output_count == prompt_len + 20);
+    GenerationOptions baseline_options = {
+        .temperature = 1.0f, .top_p = 1.0f, .repetition_penalty = 1.0f,
+        .min_p = 0.0f, .frequency_penalty = 0.0f, .presence_penalty = 0.0f,
+        .top_k = 256, .max_new_tokens = 20, .min_new_tokens = 1,
+        .no_repeat_ngram_size = 0, .stop_sequence_ids = NULL,
+        .stop_sequence_len = 0
+    };
+    const int output_count = generate_with_options(&model, &tokenizer, &cache,
+        prompt_ids, prompt_len, output, 32, &baseline_options, &rng);
+    CHECK(output_count >= prompt_len + 1 && output_count <= prompt_len + 20);
     for (int i = prompt_len; i < output_count; i++) {
         CHECK(output[i] >= TOK_SPECIAL_COUNT);
         CHECK(output[i] < tokenizer.vocab_size);
@@ -77,13 +83,9 @@ int main(void) {
 
     /* A one-token stop sequence is removed from the returned output. */
     const uint16_t stop_id = output[prompt_len];
-    GenerationOptions stop_options = {
-        .temperature = 1.0f, .top_p = 1.0f, .repetition_penalty = 1.0f,
-        .min_p = 0.0f, .frequency_penalty = 0.0f, .presence_penalty = 0.0f,
-        .top_k = 256, .max_new_tokens = 20, .min_new_tokens = 0,
-        .no_repeat_ngram_size = 0, .stop_sequence_ids = &stop_id,
-        .stop_sequence_len = 1
-    };
+    GenerationOptions stop_options = baseline_options;
+    stop_options.stop_sequence_ids = &stop_id;
+    stop_options.stop_sequence_len = 1;
     rng_seed(&rng, 5678);
     const int stopped_count = generate_with_options(&model, &tokenizer, &cache,
         prompt_ids, prompt_len, output, 32, &stop_options, &rng);
@@ -111,6 +113,7 @@ int main(void) {
     ngram_options.min_p = 0.0f;
     ngram_options.no_repeat_ngram_size = 1;
     ngram_options.max_new_tokens = 8;
+    ngram_options.min_new_tokens = 8;
     rng_seed(&rng, 2468);
     const int ngram_count = generate_with_options(&model, &tokenizer, &cache,
         prompt_ids, prompt_len, output, 32, &ngram_options, &rng);
@@ -202,6 +205,22 @@ int main(void) {
     CHECK(generate_with_options(&model, &tokenizer, &cache,
         repeated_prompt, 2, output, 32, &adjusted, &rng) == 3);
     CHECK(output[2] == 5);
+
+    /* EOS is sampleable, terminates generation, and is not returned as text. */
+    model.tok_emb[TOK_EOS_ID * (size_t)model.dim] = 2.0f;
+    GenerationOptions eos_options = fixture;
+    eos_options.max_new_tokens = 3;
+    eos_options.min_new_tokens = 0;
+    rng_seed(&rng, 10);
+    CHECK(generate_with_options(&model, &tokenizer, &cache,
+        repeated_prompt, 2, output, 32, &eos_options, &rng) == 2);
+
+    /* Minimum-new-token gating suppresses EOS until one text token is emitted. */
+    eos_options.min_new_tokens = 1;
+    rng_seed(&rng, 10);
+    const int delayed_eos = generate_with_options(&model, &tokenizer, &cache,
+        repeated_prompt, 2, output, 32, &eos_options, &rng);
+    CHECK(delayed_eos == 3 && output[2] == 4);
 
     /* Invalid ranges and out-of-vocabulary stop IDs are rejected. */
     adjusted = fixture;
