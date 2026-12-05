@@ -1,5 +1,6 @@
 #include "chat.h"
 
+#include "corpus.h"
 #include "generate.h"
 #include "tokenizer.h"
 
@@ -140,8 +141,8 @@ static bool encode_chat_prompt(Tokenizer* tok, const char* text,
     if (!tok || !text || !ids || capacity <= 0 || !count) return false;
     const size_t bytes = strlen(text);
     if (bytes == 0 || bytes > INT_MAX) return false;
-    const int encoded = tokenizer_encode(tok, (const uint8_t*)text,
-        bytes, ids, capacity);
+    const int encoded = corpus_encode_chat_prompt(tok,
+        (const uint8_t*)text, bytes, ids, capacity);
     if (encoded <= 0 || encoded > capacity) return false;
     *count = encoded;
     return true;
