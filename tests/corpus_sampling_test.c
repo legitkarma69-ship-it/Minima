@@ -2,6 +2,14 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <stdint.h>
+#include <limits.h>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <sys/types.h>
+#include <unistd.h>
+#endif
 
 static int write_file(const char* path, const char* data, size_t length) {
     FILE* f = fopen(path, "wb");
@@ -15,6 +23,40 @@ static size_t count_byte(const uint8_t* data, size_t length, uint8_t value) {
     for (size_t i = 0; i < length; i++)
         if (data[i] == value) count++;
     return count;
+}
+
+static int seek_absolute(FILE* file, uint64_t offset) {
+#ifdef _WIN32
+    return offset <= (uint64_t)INT64_MAX &&
+        _fseeki64(file, (__int64)offset, SEEK_SET) == 0;
+#else
+    return offset <= (uint64_t)INT64_MAX &&
+        fseeko(file, (off_t)offset, SEEK_SET) == 0;
+#endif
+}
+
+static int test_large_file_offsets(Arena* arena) {
+    const char* path = "corpus_sample_over_2gb.tmp";
+    const uint64_t offset = (uint64_t)INT32_MAX + 8192u;
+    FILE* file = fopen(path, "wb");
+    if (!file) return 0;
+    int ok = seek_absolute(file, offset) &&
+        fwrite("X", 1, 1, file) == 1 && fclose(file) == 0;
+    if (!ok) {
+        remove(path);
+        return 0;
+    }
+
+    const char* paths[] = { path };
+    uint8_t* sample = NULL;
+    size_t sample_len = 0, sampled_files = 0, source_bytes = 0;
+    const CorpusLoadResult result = corpus_sample_files(arena, paths, 1,
+        128, true, &sample, &sample_len, &sampled_files, &source_bytes);
+    const int passed = result == CORPUS_LOAD_OK && sample &&
+        sampled_files == 1 && source_bytes > (size_t)INT32_MAX &&
+        sample_len == 128;
+    remove(path);
+    return passed;
 }
 
 int main(void) {
@@ -63,6 +105,16 @@ int main(void) {
             sample[15] != 'B' || sample[21] != 'C';
     }
 
+    /* A sparse file exercises seeks beyond the 32-bit signed offset limit
+       without allocating or writing a multi-gigabyte fixture. */
+    if (!test_large_file_offsets(&arena)) {
+        arena_free(&arena);
+        remove(a); remove(b); remove(c);
+        fprintf(stderr, "64-bit corpus file-offset regression failed\\n");
+        return 1;
+    }
+    arena_reset(&arena);
+
     /* A spread sample must never reach the held-out final 5% of a source. */
     const char* tail_path = "corpus_sample_tail.tmp";
     char tail_text[1000];
@@ -91,6 +143,6 @@ int main(void) {
         fprintf(stderr, "source-balanced corpus sampler regression failed\n");
         return 1;
     }
-    printf("Source-balanced streaming corpus sampler: PASS\n");
+    printf("Source-balanced streaming corpus sampler and 64-bit offsets: PASS\n");
     return 0;
 }
