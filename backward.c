@@ -239,15 +239,19 @@ float loss_cross_entropy(const float* logits, const uint16_t* targets,
         for (int v = 1; v < vocab; v++)
             if (row[v] > max_logit) max_logit = row[v];
 
-        float sum_exp = 0.0f;
-        for (int v = 0; v < vocab; v++)
-            sum_exp += expf(row[v] - max_logit);
-
-        loss += logf(sum_exp) - (row[target] - max_logit);
-
+        const float target_logit = row[target];
         float* drow = dlogits + (size_t)i * vocab;
+        float sum_exp = 0.0f;
+        for (int v = 0; v < vocab; v++) {
+            const float value = expf(row[v] - max_logit);
+            drow[v] = value;
+            sum_exp += value;
+        }
+
+        loss += logf(sum_exp) - (target_logit - max_logit);
+        const float inv_sum_exp = 1.0f / sum_exp;
         for (int v = 0; v < vocab; v++)
-            drow[v] = expf(row[v] - max_logit) / sum_exp;
+            drow[v] *= inv_sum_exp;
         drow[target] -= 1.0f;
     }
 
