@@ -23,21 +23,41 @@ static CorpusChatInfo corpus_inspect_chat_source(const uint8_t* text,
     if (!text || length == 0) return info;
     bool has_human = false;
     bool has_assistant = false;
+    bool first_nonblank_seen = false;
+    bool first_line_is_human = false;
     size_t position = 0;
     while (position < length) {
         const size_t start = position;
         while (position < length && text[position] != '\n')
             position++;
         const size_t end = position;
-        if (corpus_line_starts_with(text, start, end, "Human:", 6))
-            has_human = true;
-        if (corpus_line_starts_with(text, start, end, "Assistant:", 10)) {
+        size_t content_end = end;
+        if (content_end > start && text[content_end - 1] == '\r')
+            content_end--;
+        bool blank_line = true;
+        for (size_t i = start; i < content_end; ++i) {
+            if (text[i] != ' ' && text[i] != '\t') {
+                blank_line = false;
+                break;
+            }
+        }
+        const bool human_line =
+            corpus_line_starts_with(text, start, end, "Human:", 6);
+        const bool assistant_line =
+            corpus_line_starts_with(text, start, end, "Assistant:", 10);
+        if (!blank_line && !first_nonblank_seen) {
+            first_nonblank_seen = true;
+            first_line_is_human = human_line;
+        }
+        if (human_line) has_human = true;
+        if (assistant_line) {
             has_assistant = true;
             info.assistant_turns++;
         }
         if (position < length) position++;
     }
-    info.is_chat = has_human && has_assistant;
+    info.is_chat = first_nonblank_seen && first_line_is_human &&
+        has_human && has_assistant;
     if (!info.is_chat) info.assistant_turns = 0;
     return info;
 }
