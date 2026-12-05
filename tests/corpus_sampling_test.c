@@ -47,8 +47,8 @@ int main(void) {
     int failed = result != CORPUS_LOAD_OK || !sample ||
         sampled_files != 3 || source_bytes != 285 ||
         count_byte(sample, sample_len, 'A') != 13 ||
-        count_byte(sample, sample_len, 'B') != 5 ||
-        count_byte(sample, sample_len, 'C') != 12 ||
+        count_byte(sample, sample_len, 'B') != 4 ||
+        count_byte(sample, sample_len, 'C') != 13 ||
         sample_len != 34;
 
     if (!failed) {
@@ -60,11 +60,33 @@ int main(void) {
             &sampled_files, &source_bytes);
         failed = prefix_result != CORPUS_LOAD_OK || !sample ||
             sample_len != 34 || sample[0] != 'A' ||
-            sample[15] != 'B' || sample[22] != 'C';
+            sample[15] != 'B' || sample[21] != 'C';
     }
 
+    /* A spread sample must never reach the held-out final 5% of a source. */
+    const char* tail_path = "corpus_sample_tail.tmp";
+    char tail_text[1000];
+    memset(tail_text, 'T', 950);
+    memset(tail_text + 950, 'V', 50);
+    if (!write_file(tail_path, tail_text, sizeof(tail_text))) {
+        arena_free(&arena);
+        remove(a); remove(b); remove(c); remove(tail_path);
+        return 1;
+    }
+    arena_reset(&arena);
+    const char* tail_paths[] = { tail_path };
+    sample = NULL;
+    sample_len = 0;
+    const CorpusLoadResult tail_result = corpus_sample_files(&arena,
+        tail_paths, 1, sizeof(tail_text), true, &sample, &sample_len,
+        &sampled_files, &source_bytes);
+    failed = failed || tail_result != CORPUS_LOAD_OK || !sample ||
+        source_bytes != sizeof(tail_text) || sample_len != 950 ||
+        count_byte(sample, sample_len, 'T') != 950 ||
+        count_byte(sample, sample_len, 'V') != 0;
+
     arena_free(&arena);
-    remove(a); remove(b); remove(c);
+    remove(a); remove(b); remove(c); remove(tail_path);
     if (failed) {
         fprintf(stderr, "source-balanced corpus sampler regression failed\n");
         return 1;
