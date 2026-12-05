@@ -91,4 +91,5 @@ extern HWND g_status_bar;
 #define IDC_VOCAB4096_DEFAULTS 1068
 #define IDC_LR 1069
 #define IDC_GRAD_CLIP 1070
+#define IDC_LOG_INTERVAL 1071
 #endif
