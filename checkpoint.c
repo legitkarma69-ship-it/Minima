@@ -187,6 +187,11 @@ bool checkpoint_save(const char* path, const Model* model, const Optim* opt,
         !model->ffn_up || !model->ffn_gate || !model->ffn_down ||
         !model->rms1_scale || !model->rms2_scale ||
         !model->rms_final_scale || opt->n_params != model_parameter_count(model) ||
+        !isfinite(opt->lr) || opt->lr < 0.0f ||
+        !isfinite(opt->beta1) || opt->beta1 < 0.0f || opt->beta1 >= 1.0f ||
+        !isfinite(opt->beta2) || opt->beta2 < 0.0f || opt->beta2 >= 1.0f ||
+        !isfinite(opt->eps) || opt->eps <= 0.0f ||
+        !isfinite(opt->weight_decay) || opt->weight_decay < 0.0f ||
         !isfinite(opt->schedule_base_lr) || opt->schedule_base_lr <= 0.0f ||
         opt->schedule_total_steps < 1 || opt->step < 0 ||
         opt->step > opt->schedule_total_steps || opt->schedule_warmup_steps < 0 ||
