@@ -54,6 +54,8 @@ size_t corpus_chat_assistant_turn_count(const uint8_t* text, size_t length);
 int corpus_encode_training_source(const Tokenizer* tokenizer,
     const uint8_t* text, size_t length, uint16_t* out, int out_capacity,
     bool* is_chat_out);
+int corpus_encode_chat_prompt(const Tokenizer* tokenizer,
+    const uint8_t* text, size_t length, uint16_t* out, int out_capacity);
 
 // Loads files containing non-whitespace text and joins them with blank-line separators.
 // Missing, empty, and whitespace-only files are skipped. Returns EMPTY when
