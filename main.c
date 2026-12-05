@@ -503,11 +503,18 @@ static void ensure_checkpoint_storage(const char* directory,
     if (_mkdir(directory) != 0 && errno != EEXIST)
         die("could not create checkpoint directory: %s", directory);
 
-    /* Migrate legacy files from the engine working directory without overwriting. */
+    /* Migrate only checkpoint formats this engine can actually load. */
     if (_access(model_path, 0) != 0 && _access(MINIMA_LEGACY_MODEL_PATH, 0) == 0) {
-        if (rename(MINIMA_LEGACY_MODEL_PATH, model_path) != 0)
-            die("could not migrate legacy minima.model into %s", directory);
-        printf("Migrated legacy checkpoint into %s\n", model_path);
+        OptimizerType legacy_optimizer;
+        if (checkpoint_read_optimizer_type(MINIMA_LEGACY_MODEL_PATH,
+                &legacy_optimizer)) {
+            if (rename(MINIMA_LEGACY_MODEL_PATH, model_path) != 0)
+                die("could not migrate legacy minima.model into %s", directory);
+            printf("Migrated legacy checkpoint into %s\n", model_path);
+        } else {
+            printf("Ignoring unsupported legacy checkpoint %s; it was left in place. Start a fresh run or provide a supported checkpoint.\n",
+                MINIMA_LEGACY_MODEL_PATH);
+        }
     }
     if (_access(tokenizer_path, 0) != 0 && _access(MINIMA_LEGACY_TOKENIZER_PATH, 0) == 0) {
         if (rename(MINIMA_LEGACY_TOKENIZER_PATH, tokenizer_path) != 0)
