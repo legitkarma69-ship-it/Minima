@@ -34,10 +34,17 @@ static int check_case(const Tokenizer* tok, const uint8_t* input,
 }
 
 int main(void) {
-    const size_t sample_len = 4096u;
+    const size_t sample_len = 8192u;
     uint8_t* sample = (uint8_t*)malloc(sample_len);
     if (!sample) return 1;
-    memset(sample, 'A', sample_len);
+    memset(sample, 'A', 4096u);
+    uint32_t sample_state = UINT32_C(0x243f6a88);
+    for (size_t i = 4096u; i < sample_len; ++i) {
+        sample_state ^= sample_state << 13;
+        sample_state ^= sample_state >> 17;
+        sample_state ^= sample_state << 5;
+        sample[i] = (uint8_t)sample_state;
+    }
 
     Arena arena;
     if (!arena_init(&arena, 64u * 1024u * 1024u)) {
