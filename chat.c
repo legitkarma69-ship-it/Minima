@@ -241,6 +241,15 @@ int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
                 continue;
             }
         } else {
+            int reply_reserve = active_options.max_new_tokens;
+            if (reply_reserve > 48 && active_options.min_new_tokens <= 48)
+                reply_reserve = 48;
+            if (reply_reserve < active_options.min_new_tokens)
+                reply_reserve = active_options.min_new_tokens;
+            if (reply_reserve < 1) reply_reserve = 1;
+            if (reply_reserve >= model->max_seq)
+                reply_reserve = model->max_seq / 2;
+            const int prompt_token_limit = model->max_seq - reply_reserve;
             bool built = false;
             for (;;) {
                 if (!build_chat_prompt(history, line, prompt_text,
@@ -249,7 +258,7 @@ int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
                     break;
                 }
                 if (encode_chat_prompt(tok, prompt_text, prompt,
-                    model->max_seq - 1, &prompt_len)) {
+                    prompt_token_limit, &prompt_len)) {
                     built = true;
                     break;
                 }
@@ -266,7 +275,7 @@ int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
                     if (build_chat_prompt(history, line, prompt_text,
                         sizeof(prompt_text)) &&
                         encode_chat_prompt(tok, prompt_text, prompt,
-                            model->max_seq - 1, &prompt_len))
+                            prompt_token_limit, &prompt_len))
                         break;
                     if (!line[0] || strlen(line) <= 1) {
                         puts("BOT: [input encoding failed]");
@@ -325,12 +334,26 @@ int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
         const double generation_seconds =
             (double)(clock() - generation_started) / (double)CLOCKS_PER_SEC;
 
-        if (total <= prompt_len) {
+        if (total < prompt_len) {
             puts(is_test ? "TEST: [generation failed]" :
                 "BOT: [generation failed]");
             active_options = *options;
             test_pending = false;
             history[0] = '\0';
+            puts("CHAT_READY");
+            continue;
+        }
+        if (total == prompt_len) {
+            puts(is_test ? "TEST: [ended immediately]" :
+                "BOT: [ended immediately]");
+            if (!is_test) {
+                const int written = snprintf(history, sizeof(history), "%s",
+                    prompt_text);
+                if (written < 0 || (size_t)written >= sizeof(history))
+                    history[0] = '\0';
+            }
+            active_options = *options;
+            test_pending = false;
             puts("CHAT_READY");
             continue;
         }
