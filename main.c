@@ -163,7 +163,7 @@ static void write_json_string(FILE* file, const char* value) {
             switch (*p) {
             case '"': fputs("\\\"", file); break;
             case '\\': fputs("\\\\", file); break;
-            case '\n': fputs("\\n", file); break;
+            case '\n': fputs("\n", file); break;
             case '\r': fputs("\\r", file); break;
             case '\t': fputs("\\t", file); break;
             default:
@@ -867,7 +867,7 @@ int main(int argc, char** argv) {
             out_capacity, &source_is_chat);
         if (encoded <= 0) die("corpus tokenization failed for %s", source_name);
         if (source_is_chat)
-            printf("Chat training source: %s (%zu assistant replies marked EOS)\\n",
+            printf("Chat training source: %s (%zu assistant replies marked EOS)\n",
                 source_name, corpus_chat_assistant_turn_count(
                     source_text, source_bytes));
 
@@ -1152,7 +1152,7 @@ int main(int argc, char** argv) {
     };
     if (!write_run_metadata(options.metrics_path, &options, &opt,
             train_sources, train_source_count, steps_to_run, resume, tokenizer_hash))
-        printf("WARNING: could not write run metadata sidecar for metrics comparison.\\n");
+        printf("WARNING: could not write run metadata sidecar for metrics comparison.\n");
     train_run(&model, &opt, &grads, &temp, all_ids,
         train_tokens, validation_tokens, &rng, tokenizer_hash, train_options);
     const int64_t final_step = opt.step;
