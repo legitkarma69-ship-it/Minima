@@ -983,10 +983,39 @@ static BOOL engine_sidecar_exists(const wchar_t* filename) {
 }
 
 
-static BOOL ensure_checkpoint_folder_and_migrate_legacy(void) {
-    wchar_t root[MAX_PATH], directory[MAX_PATH], legacy[MAX_PATH], current[MAX_PATH];
-    wcscpy_s(root, _countof(root), g_engine_path);
+static BOOL repository_root_path(wchar_t* root, size_t capacity) {
+    if (wcscpy_s(root, capacity, g_engine_path) != 0) return FALSE;
     wchar_t* slash = wcsrchr(root, L'\\');
+    if (!slash) return FALSE;
+    *slash = 0; /* executable directory, normally x64\Release */
+    for (int i = 0; i < 2; ++i) {
+        slash = wcsrchr(root, L'\\');
+        if (!slash) return FALSE;
+        *slash = 0;
+    }
+    return TRUE;
+}
+
+static BOOL checkpoint_artifact_path(const wchar_t* filename, wchar_t* path, size_t capacity) {
+    wchar_t root[MAX_PATH];
+    if (!filename || !path || !repository_root_path(root, _countof(root))) return FALSE;
+    return _snwprintf_s(path, capacity, _TRUNCATE,
+        L"%s\\checkpoints\\%s", root, filename) >= 0;
+}
+
+static BOOL checkpoint_artifact_exists(const wchar_t* filename) {
+    wchar_t path[MAX_PATH];
+    if (!checkpoint_artifact_path(filename, path, _countof(path))) return FALSE;
+    DWORD attributes = GetFileAttributesW(path);
+    return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+static BOOL ensure_checkpoint_folder_and_migrate_legacy(void) {
+    wchar_t root[MAX_PATH], executable_dir[MAX_PATH], directory[MAX_PATH];
+    wchar_t legacy[MAX_PATH], current[MAX_PATH];
+    if (!repository_root_path(root, _countof(root))) return FALSE;
+    wcscpy_s(executable_dir, _countof(executable_dir), g_engine_path);
+    wchar_t* slash = wcsrchr(executable_dir, L'\\');
     if (!slash) return FALSE;
     *slash = 0;
     if (_snwprintf_s(directory, _countof(directory), _TRUNCATE,
@@ -1001,15 +1030,21 @@ static BOOL ensure_checkpoint_folder_and_migrate_legacy(void) {
 
     const wchar_t* names[] = { L"minima.model", L"minima.bpe" };
     for (size_t i = 0; i < _countof(names); ++i) {
-        if (_snwprintf_s(legacy, _countof(legacy), _TRUNCATE,
-                L"%s\\%s", root, names[i]) < 0 ||
-            _snwprintf_s(current, _countof(current), _TRUNCATE,
-                L"%s\\checkpoints\\%s", root, names[i]) < 0)
+        if (_snwprintf_s(current, _countof(current), _TRUNCATE,
+                L"%s\\checkpoints\\%s", root, names[i]) < 0 ||
+            _snwprintf_s(legacy, _countof(legacy), _TRUNCATE,
+                L"%s\\%s", executable_dir, names[i]) < 0)
             return FALSE;
-        if (GetFileAttributesW(current) == INVALID_FILE_ATTRIBUTES &&
-            GetFileAttributesW(legacy) != INVALID_FILE_ATTRIBUTES &&
-            !MoveFileW(legacy, current))
-            return FALSE;
+        if (GetFileAttributesW(current) == INVALID_FILE_ATTRIBUTES) {
+            if (GetFileAttributesW(legacy) != INVALID_FILE_ATTRIBUTES) {
+                if (!MoveFileW(legacy, current)) return FALSE;
+            } else {
+                if (_snwprintf_s(legacy, _countof(legacy), _TRUNCATE,
+                        L"%s\\%s", root, names[i]) < 0) return FALSE;
+                if (GetFileAttributesW(legacy) != INVALID_FILE_ATTRIBUTES &&
+                    !MoveFileW(legacy, current)) return FALSE;
+            }
+        }
     }
     return TRUE;
 }
@@ -1085,7 +1120,7 @@ static BOOL prebuilt_tokenizer_settings_match(void) {
     int index = (int)SendMessageW(g_tokenizer_sampling, CB_GETCURSEL, 0, 0);
     if (index >= 0)
         SendMessageW(g_tokenizer_sampling, CB_GETLBTEXT, (WPARAM)index, (LPARAM)sampling);
-    const BOOL tokenizer_exists = engine_sidecar_exists(L"checkpoints\\minima.bpe");
+    const BOOL tokenizer_exists = checkpoint_artifact_exists(L"minima.bpe");
     const BOOL vocab_match = wcscmp(vocab, g_prebuilt_vocab) == 0;
     const BOOL bytes_match = wcscmp(bytes, g_prebuilt_tokenizer_bytes) == 0;
     const BOOL sampling_match = index >= 0 && wcscmp(sampling, g_prebuilt_sampling) == 0;
@@ -1164,7 +1199,7 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
         MessageBoxW(g_window,L"The tokenizer was rebuilt, but the model checkpoint still uses the old tokenizer. Start a fresh training run before chatting.",L"ProjectMinima",MB_ICONWARNING);
         return;
     }
-    if(chat_mode && (!engine_sidecar_exists(L"checkpoints\\minima.model") ||
+    if(chat_mode && (!checkpoint_artifact_exists(L"minima.model") ||
                      !engine_sidecar_exists(L"checkpoints\\minima.bpe"))){
         MessageBoxW(g_window,L"No checkpoint/tokenizer found. Train a model first, then start chat.",
             L"ProjectMinima",MB_ICONWARNING);
@@ -1251,7 +1286,7 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
             MessageBoxW(g_window,L"Check the total training-step horizon.",L"ProjectMinima",MB_ICONWARNING);return;
         }
         if(use_prebuilt_tokenizer)wcscat_s(command,_countof(command),L" --use-existing-tokenizer");
-        wcscat_s(command,_countof(command),L" --metrics \"minima_metrics.csv\" --stop-file \"minima.stop\" --pause-file \"minima.pause\" --save-file \"minima.save\"");
+        wcscat_s(command,_countof(command),L" --checkpoint-dir \"..\\..\\checkpoints\" --metrics \"minima_metrics.csv\" --stop-file \"minima.stop\" --pause-file \"minima.pause\" --save-file \"minima.save\"");
         wchar_t stop_path[MAX_PATH];wcscpy_s(stop_path,_countof(stop_path),g_engine_path);
         wchar_t* stop_slash=wcsrchr(stop_path,L'\\');
         if(stop_slash)wcscpy_s(stop_slash+1,_countof(stop_path)-(size_t)(stop_slash+1-stop_path),L"minima.stop");
@@ -1626,9 +1661,7 @@ static void rebuild_tokenizer(void) {
     g_use_saved_tokenizer=FALSE;
     WritePrivateProfileStringW(L"Training",L"prebuilt_tokenizer",L"0",g_settings_path);
     wchar_t source[MAX_PATH],backup[MAX_PATH];
-    wcscpy_s(source,_countof(source),g_engine_path);
-    wchar_t* slash=wcsrchr(source,L'\\'); if(!slash)return;
-    wcscpy_s(slash+1,_countof(source)-(size_t)(slash+1-source),L"checkpoints\\minima.bpe");
+    if (!checkpoint_artifact_path(L"minima.bpe", source, _countof(source))) return;
     wcscpy_s(backup,_countof(backup),source);
     wchar_t* backup_name=wcsrchr(backup,L'\\'); if(!backup_name)return;
     wcscpy_s(backup_name+1,_countof(backup)-(size_t)(backup_name+1-backup),L"minima.bpe.previous");
