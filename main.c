@@ -528,13 +528,24 @@ int main(int argc, char** argv) {
     const int user_path_count = parse_arguments(argc, argv,
         &resume, &diagnostics_only, &steps_to_run, user_paths, &options);
     char model_path[4096], tokenizer_path[4096], best_model_path[4096];
+    char previous_model_path[4096];
     ensure_checkpoint_storage(options.checkpoint_dir,
         model_path, sizeof(model_path), tokenizer_path, sizeof(tokenizer_path),
         best_model_path, sizeof(best_model_path));
+    const int previous_path_len = snprintf(previous_model_path,
+        sizeof(previous_model_path), "%s.prev.1", model_path);
+    if (previous_path_len < 0 ||
+        (size_t)previous_path_len >= sizeof(previous_model_path))
+        die("previous checkpoint path is too long");
+    bool resume_from_previous = false;
     OptimizerType optimizer_type = options.optimizer;
     if (resume && !options.optimizer_explicit &&
-        !checkpoint_read_optimizer_type(model_path, &optimizer_type))
-        die("could not read optimizer type from checkpoint; specify --optimizer adamw|lion");
+        !checkpoint_read_optimizer_type(model_path, &optimizer_type)) {
+        if (!checkpoint_read_optimizer_type(previous_model_path, &optimizer_type))
+            die("could not read optimizer type from current or previous checkpoint; specify --optimizer adamw|lion");
+        resume_from_previous = true;
+        printf("Primary checkpoint header is unreadable; trying the previous archive.\n");
+    }
 #ifdef _OPENMP
     omp_set_dynamic(0);
     if (options.threads > 0) omp_set_num_threads(options.threads);
@@ -922,9 +933,29 @@ int main(int argc, char** argv) {
     rng_seed(&rng, options.seed ^ 0x9e3779b97f4a7c15ULL);
 
     if (resume) {
-        if (!checkpoint_load(model_path, &model, &opt,
-            &rng, tokenizer_hash))
-            die("checkpoint load failed: model/tokenizer mismatch or invalid checkpoint");
+        bool checkpoint_loaded = checkpoint_load(
+            resume_from_previous ? previous_model_path : model_path,
+            &model, &opt, &rng, tokenizer_hash);
+        if (!checkpoint_loaded && !resume_from_previous) {
+            OptimizerType previous_optimizer = optimizer_type;
+            if (checkpoint_read_optimizer_type(previous_model_path,
+                    &previous_optimizer) &&
+                previous_optimizer == optimizer_type &&
+                checkpoint_load(previous_model_path, &model, &opt,
+                    &rng, tokenizer_hash)) {
+                resume_from_previous = true;
+                checkpoint_loaded = true;
+            }
+        }
+        if (!checkpoint_loaded)
+            die("checkpoint load failed: current and previous checkpoint are invalid or incompatible");
+        if (resume_from_previous) {
+            printf("Recovered checkpoint from previous archive: %s\n",
+                previous_model_path);
+            if (!checkpoint_save(model_path, &model, &opt, &rng, tokenizer_hash))
+                die("could not restore the primary checkpoint from the validated previous archive");
+            printf("Repaired primary checkpoint from the validated archive.\n");
+        }
         printf("Resumed checkpoint at optimizer step %lld\n",
             (long long)opt.step);
         if (options.total_steps_explicit && options.total_steps != opt.schedule_total_steps)
