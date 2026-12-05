@@ -5,14 +5,20 @@
 #include <string.h>
 #include <math.h>
 #include <stdlib.h>
+#include <io.h>
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
 #define CHECKPOINT_MAGIC_V4 "MINIMA04"
 #define CHECKPOINT_MAGIC_V5 "MINIMA05"
+#define CHECKPOINT_MAGIC_V6 "MINIMA06"
 #define CHECKPOINT_VERSION_V4 4u
 #define CHECKPOINT_VERSION_V5 5u
+#define CHECKPOINT_VERSION_V6 6u
+#define CHECKPOINT_V6_PAYLOAD_OFFSET 116u
+#define CHECKPOINT_HASH_OFFSET UINT64_C(14695981039346656037)
+#define CHECKPOINT_HASH_PRIME UINT64_C(1099511628211)
 
 static bool write_bytes(FILE* f, const void* data, size_t size, size_t count) {
     return fwrite(data, size, count, f) == count;
@@ -28,6 +34,20 @@ static bool write_floats(FILE* f, const float* p, size_t n) {
 
 static bool read_floats(FILE* f, float* p, size_t n) {
     return p && read_bytes(f, p, sizeof(float), n);
+}
+
+static uint64_t checkpoint_hash_update(uint64_t hash,
+    const unsigned char* bytes, size_t length) {
+    for (size_t i = 0; i < length; ++i) {
+        hash ^= bytes[i];
+        hash *= CHECKPOINT_HASH_PRIME;
+    }
+    return hash;
+}
+
+static uint64_t checkpoint_hash_bytes(const void* data, size_t length) {
+    return checkpoint_hash_update(CHECKPOINT_HASH_OFFSET,
+        (const unsigned char*)data, length);
 }
 
 static size_t model_parameter_count(const Model* m) {
@@ -177,11 +197,11 @@ bool checkpoint_save(const char* path, const Model* model, const Optim* opt,
     if (path_len < 0 || (size_t)path_len >= sizeof(temp_path))
         return false;
 
-    FILE* f = fopen(temp_path, "wb");
+    FILE* f = fopen(temp_path, "w+b");
     if (!f) return false;
 
-    const char magic[8] = CHECKPOINT_MAGIC_V5;
-    uint32_t version = CHECKPOINT_VERSION_V5;
+    const char magic[8] = CHECKPOINT_MAGIC_V6;
+    uint32_t version = CHECKPOINT_VERSION_V6;
     uint32_t dims[6] = {
         (uint32_t)model->vocab_size, (uint32_t)model->dim,
         (uint32_t)model->n_layers, (uint32_t)model->n_heads,
@@ -214,7 +234,27 @@ bool checkpoint_save(const char* path, const Model* model, const Optim* opt,
     MODEL_ARRAYS(WRITE_MODEL);
     OPT_ARRAYS(WRITE_OPT_MOMENTS);
 
+    /* Hash the serialized payload itself, not a reconstructed in-memory view. */
     if (fflush(f) != 0) goto fail;
+    const __int64 payload_end = _ftelli64(f);
+    if (payload_end < ( __int64)CHECKPOINT_V6_PAYLOAD_OFFSET ||
+        _fseeki64(f, ( __int64)CHECKPOINT_V6_PAYLOAD_OFFSET, SEEK_SET) != 0)
+        goto fail;
+    unsigned char hash_buffer[65536];
+    uint64_t payload_hash = CHECKPOINT_HASH_OFFSET;
+    uint64_t remaining = (uint64_t)(payload_end -
+        ( __int64)CHECKPOINT_V6_PAYLOAD_OFFSET);
+    while (remaining > 0) {
+        const size_t chunk = remaining > sizeof(hash_buffer)
+            ? sizeof(hash_buffer) : (size_t)remaining;
+        if (fread(hash_buffer, 1, chunk, f) != chunk) goto fail;
+        payload_hash = checkpoint_hash_update(payload_hash, hash_buffer, chunk);
+        remaining -= chunk;
+    }
+    if (_fseeki64(f, payload_end, SEEK_SET) != 0 ||
+        !write_bytes(f, &payload_hash, sizeof(payload_hash), 1) ||
+        fflush(f) != 0 || _commit(_fileno(f)) != 0)
+        goto fail;
     if (fclose(f) != 0) {
         remove(temp_path);
         return false;
@@ -245,10 +285,12 @@ bool checkpoint_read_optimizer_type(const char* path, OptimizerType* type_out) {
     OptimizerType type = OPTIMIZER_ADAMW;
     if (ok && version == CHECKPOINT_VERSION_V4) {
         ok = memcmp(magic, CHECKPOINT_MAGIC_V4, sizeof(magic)) == 0;
-    } else if (ok && version == CHECKPOINT_VERSION_V5) {
-        ok = memcmp(magic, CHECKPOINT_MAGIC_V5, sizeof(magic)) == 0;
-        /* Version 5 appends the optimizer identifier after the 112-byte
-           version-4 header. */
+    } else if (ok && (version == CHECKPOINT_VERSION_V5 ||
+            version == CHECKPOINT_VERSION_V6)) {
+        const char* expected_magic = version == CHECKPOINT_VERSION_V6
+            ? CHECKPOINT_MAGIC_V6 : CHECKPOINT_MAGIC_V5;
+        ok = memcmp(magic, expected_magic, sizeof(magic)) == 0;
+        /* Versions 5 and 6 append the optimizer identifier at byte offset 112. */
         int32_t stored_type = -1;
         if (ok && fseek(f, 112L, SEEK_SET) == 0 &&
             read_bytes(f, &stored_type, sizeof(stored_type), 1) &&
@@ -346,7 +388,9 @@ bool checkpoint_load(const char* path, Model* model, Optim* opt,
     if (!((version == CHECKPOINT_VERSION_V4 &&
             memcmp(magic, CHECKPOINT_MAGIC_V4, sizeof(magic)) == 0) ||
           (version == CHECKPOINT_VERSION_V5 &&
-            memcmp(magic, CHECKPOINT_MAGIC_V5, sizeof(magic)) == 0)))
+            memcmp(magic, CHECKPOINT_MAGIC_V5, sizeof(magic)) == 0) ||
+          (version == CHECKPOINT_VERSION_V6 &&
+            memcmp(magic, CHECKPOINT_MAGIC_V6, sizeof(magic)) == 0)))
         goto fail;
 
     if (
@@ -365,7 +409,8 @@ bool checkpoint_load(const char* path, Model* model, Optim* opt,
         !read_bytes(f, &schedule_warmup_steps, sizeof(int64_t), 1) ||
         !read_bytes(f, &schedule_type, sizeof(int32_t), 1))
         goto fail;
-    if (version == CHECKPOINT_VERSION_V5 &&
+    if ((version == CHECKPOINT_VERSION_V5 ||
+            version == CHECKPOINT_VERSION_V6) &&
         !read_bytes(f, &saved_optimizer_type, sizeof(saved_optimizer_type), 1))
         goto fail;
     if (saved_optimizer_type != (int32_t)opt->type) goto fail;
@@ -392,6 +437,16 @@ bool checkpoint_load(const char* path, Model* model, Optim* opt,
 
     MODEL_ARRAYS(READ_MODEL);
     OPT_ARRAYS(READ_OPT_MOMENTS);
+
+    if (version == CHECKPOINT_VERSION_V6) {
+        uint64_t expected_payload_hash = 0;
+        if (!read_bytes(f, &expected_payload_hash,
+                sizeof(expected_payload_hash), 1))
+            goto fail;
+        const uint64_t actual_payload_hash = checkpoint_hash_bytes(
+            staging, staged_floats * sizeof(float));
+        if (actual_payload_hash != expected_payload_hash) goto fail;
+    }
 
     // Reject truncated files, unexpected trailing bytes, and non-finite state.
     if (fgetc(f) != EOF || ferror(f)) goto fail;
