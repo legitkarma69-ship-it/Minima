@@ -333,9 +333,9 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         optim_step(opt, model, grads);
         const bool manual_save_requested=consume_file_signal(options.save_file);
         if (opt->step % options.checkpoint_interval == 0 || manual_save_requested) {
-            if (!checkpoint_archive_previous("minima.model", options.checkpoint_retention))
+            if (!checkpoint_archive_previous(MINIMA_MODEL_PATH, options.checkpoint_retention))
                 printf("WARNING: could not rotate checkpoint archives; the current checkpoint will still be saved.\n");
-            if (!checkpoint_save("minima.model", model, opt, rng, tokenizer_hash))
+            if (!checkpoint_save(MINIMA_MODEL_PATH, model, opt, rng, tokenizer_hash))
                 die("checkpoint save failed");
             printf("Checkpoint saved at optimizer step %lld (archive retention %d)\n",
                 (long long)opt->step, options.checkpoint_retention);
@@ -361,7 +361,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
                 best_validation_loss = validation_loss;
                 best_validation_step = opt->step;
                 if (!options.diagnostics_only) {
-                    if (!checkpoint_save("minima.segment_best.model", model, opt,
+                    if (!checkpoint_save(MINIMA_BEST_MODEL_PATH, model, opt,
                         rng, tokenizer_hash))
                         die("best-segment checkpoint save failed");
                     printf("Best segment checkpoint saved at optimizer step %lld (valid %.4f)\n",
@@ -410,9 +410,9 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
 
     const int64_t final_step = opt->step;
     if (!options.diagnostics_only && (final_step == initial_step || final_step % options.checkpoint_interval != 0)) {
-        if (!checkpoint_archive_previous("minima.model", options.checkpoint_retention))
+        if (!checkpoint_archive_previous(MINIMA_MODEL_PATH, options.checkpoint_retention))
             printf("WARNING: could not rotate checkpoint archives before the final save.\n");
-        if (!checkpoint_save("minima.model", model, opt, rng, tokenizer_hash))
+        if (!checkpoint_save(MINIMA_MODEL_PATH, model, opt, rng, tokenizer_hash))
             die("final checkpoint save failed");
     }
     const double training_seconds=(double)(clock()-training_started)/CLOCKS_PER_SEC;
@@ -434,7 +434,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         best_validation_loss = final_validation_loss;
         best_validation_step = opt->step;
         if (!options.diagnostics_only &&
-            !checkpoint_save("minima.segment_best.model", model, opt, rng, tokenizer_hash))
+            !checkpoint_save(MINIMA_BEST_MODEL_PATH, model, opt, rng, tokenizer_hash))
             die("final best-segment checkpoint save failed");
     }
 
@@ -450,7 +450,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     printf("  best validation (this segment): %.4f at step %lld\n",
         best_validation_loss, (long long)best_validation_step);
     printf("  best segment checkpoint: %s\n",
-        options.diagnostics_only ? "not written in diagnostics-only mode" : "minima.segment_best.model");
+        options.diagnostics_only ? "not written in diagnostics-only mode" : MINIMA_BEST_MODEL_PATH);
 
 
 }
