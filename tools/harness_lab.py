@@ -294,11 +294,16 @@ def command_run(args):
         candidates = (Path.cwd(), Path.cwd() / "Minima")
         workdir = next(
             (candidate.resolve() for candidate in candidates
-             if (candidate / "minima.model").is_file()
-             and (candidate / "minima.bpe").is_file()),
+             if ((candidate / "checkpoints" / "minima.model").is_file()
+                 and (candidate / "checkpoints" / "minima.bpe").is_file())
+             or ((candidate / "minima.model").is_file()
+                 and (candidate / "minima.bpe").is_file())),
             Path.cwd().resolve(),
         )
-    model, tokenizer = workdir / "minima.model", workdir / "minima.bpe"
+    checkpoint_dir = workdir / "checkpoints"
+    if not (checkpoint_dir / "minima.model").is_file() or not (checkpoint_dir / "minima.bpe").is_file():
+        checkpoint_dir = workdir  # Backward compatibility for legacy workdirs.
+    model, tokenizer = checkpoint_dir / "minima.model", checkpoint_dir / "minima.bpe"
     if not model.is_file() or not tokenizer.is_file():
         raise FileNotFoundError(f"checkpoint/tokenizer pair not found in {workdir}; pass --workdir")
     profiles = load_profiles(args.profiles_file)
