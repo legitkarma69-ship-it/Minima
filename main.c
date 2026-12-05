@@ -571,6 +571,8 @@ int main(int argc, char** argv) {
     if (!optim_check_adamw())
         die("AdamW numerical regression check failed");
     printf("AdamW bias-correction check: PASS\n");
+    if (!optim_check_lion()) die("Lion weight-decay regression check failed");
+    printf("Lion normalization weight-decay check: PASS\n");
     if (!optim_check_lr_schedule()) die("global-step LR schedule regression check failed");
     printf("Global-step LR schedule check: PASS (split continuity, warmup, cosine endpoint)\n");
 
