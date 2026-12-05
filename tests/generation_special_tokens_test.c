@@ -222,6 +222,35 @@ int main(void) {
         repeated_prompt, 2, output, 32, &eos_options, &rng);
     CHECK(delayed_eos == 3 && output[2] == 4);
 
+    /* Byte stops still match when a decoded token contains the stop text
+       but its token ID differs from the standalone encoding of that text. */
+    char* saved_token_text = tokenizer.token_str[4];
+    const int saved_token_length = tokenizer.token_len[4];
+    static char context_token[] = "xSTOPy";
+    tokenizer.token_str[4] = context_token;
+    tokenizer.token_len[4] = 6;
+    uint16_t standalone_stop[8];
+    const int standalone_stop_count = tokenizer_encode(&tokenizer,
+        (const uint8_t*)"STOP", 4, standalone_stop, 8);
+    CHECK(standalone_stop_count == 4);
+    GenerationOptions byte_stop_options = fixture;
+    byte_stop_options.max_new_tokens = 3;
+    byte_stop_options.min_new_tokens = 1;
+    byte_stop_options.stop_sequence_ids = standalone_stop;
+    byte_stop_options.stop_sequence_len = standalone_stop_count;
+    byte_stop_options.stop_sequence_text = "STOP";
+    byte_stop_options.stop_sequence_text_len = 4;
+    rng_seed(&rng, 10);
+    const int byte_stop_count = generate_with_options(&model, &tokenizer,
+        &cache, repeated_prompt, 2, output, 32, &byte_stop_options, &rng);
+    CHECK(byte_stop_count == 3);
+    char byte_stop_decoded[32];
+    CHECK(tokenizer_decode(&tokenizer, output + 2, 1,
+        byte_stop_decoded, (int)sizeof(byte_stop_decoded)) == 6);
+    CHECK(strcmp(byte_stop_decoded, "xSTOPy") == 0);
+    tokenizer.token_str[4] = saved_token_text;
+    tokenizer.token_len[4] = saved_token_length;
+
     /* Invalid ranges and out-of-vocabulary stop IDs are rejected. */
     adjusted = fixture;
     adjusted.min_new_tokens = 2;
