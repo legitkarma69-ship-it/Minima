@@ -507,12 +507,12 @@ static void ensure_checkpoint_storage(const char* directory,
     if (_access(model_path, 0) != 0 && _access(MINIMA_LEGACY_MODEL_PATH, 0) == 0) {
         if (rename(MINIMA_LEGACY_MODEL_PATH, model_path) != 0)
             die("could not migrate legacy minima.model into %s", directory);
-        printf("Migrated legacy checkpoint into %s\\n", model_path);
+        printf("Migrated legacy checkpoint into %s\n", model_path);
     }
     if (_access(tokenizer_path, 0) != 0 && _access(MINIMA_LEGACY_TOKENIZER_PATH, 0) == 0) {
         if (rename(MINIMA_LEGACY_TOKENIZER_PATH, tokenizer_path) != 0)
             die("could not migrate legacy minima.bpe into %s", directory);
-        printf("Migrated legacy tokenizer into %s\\n", tokenizer_path);
+        printf("Migrated legacy tokenizer into %s\n", tokenizer_path);
     }
 }
 
