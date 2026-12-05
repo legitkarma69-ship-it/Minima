@@ -124,9 +124,14 @@ CorpusLoadResult corpus_sample_files_segmented(Arena* arena,
             prefix[0] == 0xEF && prefix[1] == 0xBB && prefix[2] == 0xBF
             ? 3u : 0u;
         if (end == 0 || !has_text || (size_t)end <= bom) continue;
-        const size_t usable = (size_t)end - bom;
-        if (source_total > SIZE_MAX - usable) return CORPUS_LOAD_ERROR;
-        source_total += usable;
+        const size_t source_bytes = (size_t)end - bom;
+        /* Keep the tokenizer blind to the source-local validation tail. */
+        const size_t validation_bytes =
+            source_bytes / 20u + (source_bytes % 20u != 0 ? 1u : 0u);
+        const size_t usable = source_bytes - validation_bytes;
+        if (source_total > SIZE_MAX - source_bytes)
+            return CORPUS_LOAD_ERROR;
+        source_total += source_bytes;
         files[file_count].path = paths[i];
         files[file_count].usable_bytes = usable;
         file_count++;
