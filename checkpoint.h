@@ -32,3 +32,5 @@ bool checkpoint_read_optimizer_type(const char* path, OptimizerType* type_out);
 #define MINIMA_MODEL_PATH "checkpoints/minima.model"
 #define MINIMA_TOKENIZER_PATH "checkpoints/minima.bpe"
 #define MINIMA_BEST_MODEL_PATH "checkpoints/minima.segment_best.model"
+#define MINIMA_LEGACY_MODEL_PATH "minima.model"
+#define MINIMA_LEGACY_TOKENIZER_PATH "minima.bpe"
