@@ -1483,7 +1483,7 @@ static void start_logic_evaluation(void) {
         !append_argument(command, _countof(command), L"--exe") ||
         !append_argument(command, _countof(command), g_engine_path) ||
         !append_argument(command, _countof(command), L"--workdir") ||
-        !append_argument(command, _countof(command), engine_dir) ||
+        !append_argument(command, _countof(command), root) ||
         !append_argument(command, _countof(command), L"--dataset") ||
         !append_argument(command, _countof(command), dataset) ||
         !append_argument(command, _countof(command), L"--output") ||
