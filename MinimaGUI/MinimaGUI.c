@@ -1000,6 +1000,22 @@ static HWND resolve_validation_batches_control(void) {
     return recovered;
 }
 
+static HWND resolve_total_steps_control(void) {
+    wchar_t actual_class[64] = L"";
+    if (g_total_steps && IsWindow(g_total_steps) &&
+        GetDlgCtrlID(g_total_steps) == IDC_TOTAL_STEPS &&
+        GetClassNameW(g_total_steps, actual_class, (int)_countof(actual_class)) &&
+        _wcsicmp(actual_class, L"Edit") == 0)
+        return g_total_steps;
+
+    HWND recovered = find_child_control_by_id_class(g_window, IDC_TOTAL_STEPS, L"Edit");
+    if (recovered) {
+        g_total_steps = recovered;
+        append_log(L"Recovered the total-steps EDIT control by matching its control ID and class.\\r\\n");
+    }
+    return recovered;
+}
+
 static BOOL append_option(wchar_t* command, size_t capacity,
     const wchar_t* name, HWND control) {
     wchar_t class_name[64] = L"", value[128] = L"";
@@ -1374,7 +1390,7 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
             MessageBoxW(g_window,L"Check the training settings.",L"ProjectMinima",MB_ICONWARNING);return;
         }
         if(SendMessageW(g_resume,BM_GETCHECK,0,0)!=BST_CHECKED &&
-           (!append_option(command,_countof(command),L"--total-steps",g_total_steps) ||
+           (!append_option(command,_countof(command),L"--total-steps",resolve_total_steps_control()) ||
             !append_option(command,_countof(command),L"--beta1",g_beta1) ||
             !append_option(command,_countof(command),L"--beta2",g_beta2) ||
             !append_option(command,_countof(command),L"--epsilon",g_epsilon))){
