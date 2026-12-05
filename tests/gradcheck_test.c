@@ -6,6 +6,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 #define CHECK(x) do { if (!(x)) { \
     fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); \
@@ -134,6 +137,7 @@ static int run_case(uint64_t seed) {
     /* Reuse the same forward/backward workspace twice. Clearing parameter
        gradients between calls must produce identical results, proving that
        scratch buffers do not retain stale values from the previous pass. */
+    bool parallel_passed = false;
     bool reuse_passed = false;
     if (passed) {
         arena_reset(&temp_arena);
@@ -144,6 +148,9 @@ static int run_case(uint64_t seed) {
             float* dlogits = arena_alloc(&temp_arena,
                 logit_count * sizeof(float));
             float* snapshot = (float*)malloc(model.weight_bytes);
+#ifdef _OPENMP
+            omp_set_num_threads(1);
+#endif
             float* logits = model_forward(&model, &act, tokens, BATCH, SEQUENCE);
             if (dlogits && snapshot && logits &&
                 isfinite(loss_cross_entropy(logits, targets, dlogits,
@@ -151,28 +158,43 @@ static int run_case(uint64_t seed) {
                 gradients_zero(&gradients, &model);
                 model_backward(&model, &gradients, &act, dlogits,
                     tokens, BATCH, SEQUENCE);
-                const bool saved = snapshot_gradients(
+                const bool one_thread_saved = snapshot_gradients(
                     &gradients, &model, snapshot);
+#ifdef _OPENMP
+                omp_set_num_threads(4);
+#endif
+                gradients_zero(&gradients, &model);
+                model_backward(&model, &gradients, &act, dlogits,
+                    tokens, BATCH, SEQUENCE);
+                parallel_passed = one_thread_saved &&
+                    gradients_match_snapshot(&gradients, &model, snapshot);
+                const bool parallel_saved = snapshot_gradients(
+                    &gradients, &model, snapshot);
+
                 float* repeated_logits = model_forward(
                     &model, &act, tokens, BATCH, SEQUENCE);
-                if (repeated_logits) {
+                if (repeated_logits &&
+                    isfinite(loss_cross_entropy(repeated_logits, targets,
+                        dlogits, BATCH, SEQUENCE, model.vocab_size))) {
                     gradients_zero(&gradients, &model);
                     model_backward(&model, &gradients, &act, dlogits,
                         tokens, BATCH, SEQUENCE);
-                    reuse_passed = saved &&
+                    reuse_passed = parallel_saved &&
                         gradients_match_snapshot(&gradients, &model, snapshot);
                 }
             }
             free(snapshot);
         }
     }
+    printf("  backward 1-vs-4 thread gradient parity %s\n",
+        parallel_passed ? "PASS" : "FAIL");
     printf("  backward workspace reuse %s\n",
         reuse_passed ? "PASS" : "FAIL");
 
     arena_free(&temp_arena);
     arena_free(&gradient_arena);
     arena_free(&model_arena);
-    return passed && reuse_passed ? 0 : 1;
+    return passed && parallel_passed && reuse_passed ? 0 : 1;
 }
 
 int main(void) {
