@@ -141,6 +141,12 @@ int main(void) {
     opt.m_tok_emb[0] = saved_moment;
     CHECK(checkpoint_load(path, &model, &opt, &rng, UINT64_C(0)));
 
+    const float saved_lr = opt.lr;
+    opt.lr = NAN;
+    CHECK(!checkpoint_save(path, &model, &opt, &rng, UINT64_C(0)));
+    opt.lr = saved_lr;
+    CHECK(checkpoint_load(path, &model, &opt, &rng, UINT64_C(0)));
+
     FILE* file = fopen(path, "rb");
     CHECK(file != NULL);
     CHECK(fseek(file, 0, SEEK_END) == 0);
