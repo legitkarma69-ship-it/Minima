@@ -27,7 +27,9 @@ def main() -> int:
     stop_file = workdir / "minima_ci_pause.stop"
     metrics_file = workdir / "minima_ci_pause_metrics.csv"
     second_corpus = workdir / "minima_ci_pause_corpus_copy.txt"
-    best_checkpoint = workdir / "minima.segment_best.model"
+    checkpoint_dir = workdir / "checkpoints"
+    checkpoint_dir.mkdir(exist_ok=True)
+    best_checkpoint = checkpoint_dir / "minima.segment_best.model"
     shutil.copyfile(corpus, second_corpus)
     for path in (pause_file, stop_file, metrics_file, best_checkpoint):
         path.unlink(missing_ok=True)
