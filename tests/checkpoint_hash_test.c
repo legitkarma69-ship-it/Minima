@@ -132,7 +132,7 @@ int main(void) {
     CHECK(file != NULL);
     CHECK(fseek(file, 0, SEEK_END) == 0);
     const long file_size = ftell(file);
-    CHECK(file_size > 112);
+    CHECK(file_size > 116);
     CHECK(fseek(file, 0, SEEK_SET) == 0);
     unsigned char* original = (unsigned char*)malloc((size_t)file_size);
     unsigned char* corrupted = (unsigned char*)malloc((size_t)file_size + 1);
@@ -140,7 +140,8 @@ int main(void) {
     CHECK(fread(original, 1, (size_t)file_size, file) == (size_t)file_size);
     CHECK(fclose(file) == 0);
 
-    /* Header offsets are part of checkpoint format version 3. */
+    /* Version 6 keeps the 116-byte header and appends a payload checksum. */
+    const size_t payload_offset = 116u;
     memcpy(corrupted, original, (size_t)file_size);
     corrupted[0] ^= 0x01; /* bad magic */
     CHECK(expect_rejected_without_mutation(path, corrupted,
@@ -161,10 +162,17 @@ int main(void) {
     CHECK(expect_rejected_without_mutation(path, corrupted,
         (size_t)file_size, UINT64_C(0), &model, &opt, &rng));
 
+    /* A finite bit flip in the weight payload must fail the v6 checksum. */
+    memcpy(corrupted, original, (size_t)file_size);
+    corrupted[payload_offset] ^= 0x01;
+    CHECK(expect_rejected_without_mutation(path, corrupted,
+        (size_t)file_size, UINT64_C(0), &model, &opt, &rng));
+
+    /* Non-finite payload values are rejected independently of the checksum. */
     memcpy(corrupted, original, (size_t)file_size);
     {
         const uint32_t quiet_nan = UINT32_C(0x7fc00000);
-        memcpy(corrupted + 112, &quiet_nan, sizeof(quiet_nan));
+        memcpy(corrupted + payload_offset, &quiet_nan, sizeof(quiet_nan));
     }
     CHECK(expect_rejected_without_mutation(path, corrupted,
         (size_t)file_size, UINT64_C(0), &model, &opt, &rng));
