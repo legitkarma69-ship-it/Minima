@@ -2,6 +2,8 @@
 #define CORPUS_H
 
 #include "arena.h"
+#include "tokenizer.h"
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -45,6 +47,13 @@ CorpusLoadResult corpus_sample_files_segmented(Arena* arena,
     size_t* segment_ends_out, size_t segment_capacity,
     size_t* segment_count_out,
     size_t* files_sampled_out, size_t* source_bytes_out);
+
+/* Chat sources use one Human:/Assistant: turn per line. Assistant turns
+   receive an EOS marker so the model can learn reply termination. */
+size_t corpus_chat_assistant_turn_count(const uint8_t* text, size_t length);
+int corpus_encode_training_source(const Tokenizer* tokenizer,
+    const uint8_t* text, size_t length, uint16_t* out, int out_capacity,
+    bool* is_chat_out);
 
 // Loads files containing non-whitespace text and joins them with blank-line separators.
 // Missing, empty, and whitespace-only files are skipped. Returns EMPTY when
