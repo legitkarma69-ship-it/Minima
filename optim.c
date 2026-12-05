@@ -98,6 +98,49 @@ bool optim_check_adamw(void) {
     return true;
 }
 
+/* Verify that Lion decays matrix weights but leaves RMSNorm gains alone. */
+bool optim_check_lion(void) {
+    Model model = { 0 }, grads = { 0 };
+    float weights[9], zero_grad = 0.0f, momentum = 0.0f;
+    for (size_t i = 0; i < 9; ++i) weights[i] = 1.0f;
+
+    model.vocab_size = 1;
+    model.dim = 1;
+    model.n_layers = 1;
+    model.qkv_dim = 1;
+    model.ffn_dim = 1;
+    model.tok_emb = &weights[0];
+    model.attn_qkv = &weights[1];
+    model.attn_proj = &weights[2];
+    model.ffn_up = &weights[3];
+    model.ffn_gate = &weights[4];
+    model.ffn_down = &weights[5];
+    model.rms1_scale = &weights[6];
+    model.rms2_scale = &weights[7];
+    model.rms_final_scale = &weights[8];
+
+    grads.tok_emb = grads.attn_qkv = grads.attn_proj = &zero_grad;
+    grads.ffn_up = grads.ffn_gate = grads.ffn_down = &zero_grad;
+    grads.rms1_scale = grads.rms2_scale = grads.rms_final_scale = &zero_grad;
+
+    Optim opt = { 0 };
+    opt.type = OPTIMIZER_LION;
+    opt.lr = 0.1f;
+    opt.beta1 = 0.9f;
+    opt.beta2 = 0.99f;
+    opt.weight_decay = 0.1f;
+    opt.m_tok_emb = opt.m_attn_qkv = opt.m_attn_proj = &momentum;
+    opt.m_ffn_up = opt.m_ffn_gate = opt.m_ffn_down = &momentum;
+    opt.m_rms1_scale = opt.m_rms2_scale = opt.m_rms_final_scale = &momentum;
+
+    optim_step(&opt, &model, &grads);
+    for (size_t i = 0; i < 6; ++i)
+        if (fabsf(weights[i] - 0.99f) > 1e-6f) return false;
+    for (size_t i = 6; i < 9; ++i)
+        if (weights[i] != 1.0f) return false;
+    return opt.step == 1;
+}
+
 // ------------------------------------------------------------------
 // Public API
 // ------------------------------------------------------------------
