@@ -67,6 +67,18 @@ int corpus_encode_training_source(const Tokenizer* tokenizer,
             position++;
         const size_t end = position;
         if (position < length) position++;
+        size_t content_end = end;
+        if (content_end > start && text[content_end - 1] == '\r')
+            content_end--;
+        bool blank_line = true;
+        for (size_t i = start; i < content_end; ++i) {
+            if (text[i] != ' ' && text[i] != '\t') {
+                blank_line = false;
+                break;
+            }
+        }
+        if (blank_line) continue; /* Blank lines delimit conversations. */
+
         const size_t line_length = position - start;
         const int encoded = tokenizer_encode(tokenizer, text + start,
             line_length, out + written, out_capacity - written);
