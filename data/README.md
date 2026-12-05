@@ -60,10 +60,10 @@ BPE learns its vocabulary from an evenly distributed 4 MiB sample taken only fro
 
 The default experiment has no fixed plaintext-size cap and targets a 5.74-million-parameter model: a 30,000-entry BPE vocabulary, dimension 128, 8 transformer layers, 4 attention heads, FFN dimension 512, and context length 128. It uses batch size 4, sequence length 128, a base learning rate of 2e-4, 3,000 warmup steps, and a 100,000-step cosine schedule. A normal invocation performs 10,000 steps, so long runs can be split into resumable segments. Validation and checkpoint intervals default to 1,000 steps. The vocabulary includes four reserved tokens and 256 raw-byte tokens; the remaining entries are learned BPE merges.
 
-After training, the program writes two files in its working directory:
+After training, the program writes the paired model artifacts under `checkpoints/` in its working directory:
 
-- `minima.bpe`: tokenizer vocabulary and ordered BPE merge rules.
-- `minima.model`: model weights, AdamW first and second moments, optimizer
+- `checkpoints/minima.bpe`: tokenizer vocabulary and ordered BPE merge rules.
+- `checkpoints/minima.model`: model weights, AdamW first and second moments, optimizer
   hyperparameters, and optimizer step count.
 
 The checkpoint format is version 3. It stores model weights, both AdamW
@@ -71,7 +71,7 @@ moment arrays, optimizer hyperparameters and global step, plus the training
 RNG state. It also stores a fingerprint of the exact tokenizer. Resume refuses to load
 if the model architecture or tokenizer differs, but the corpus may be expanded
 or updated between training segments.
-Keep `minima.bpe` paired with `minima.model`.
+Keep `checkpoints/minima.bpe` paired with `checkpoints/minima.model`.
 
 ### Resuming training
 
