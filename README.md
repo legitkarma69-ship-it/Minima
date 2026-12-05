@@ -236,7 +236,7 @@ Earlier model-size milestones remain useful experiment points: roughly 205k, 1M,
 |---|---|---|
 | E5.1 | Reorganize GUI tabs into Training, Chat, Settings, Resources, and Diagnostics. | [ ] |
 | E5.2 | Add corpus analysis for sizes, duplicates, encoding, document counts, and source contribution statistics. | [ ] |
-| E5.3 | Add model/checkpoint integrity checks, fingerprints, and compatibility validation. | [~] Checkpoint V6 hashes the serialized model/optimizer payload, rejects non-finite state, validates tokenizer/architecture compatibility, and recovers from the previous archive. A broader integrity manifest remains. |
+| E5.3 | Add model/checkpoint integrity checks, fingerprints, and compatibility validation. | [~] Checkpoint V6 hashes the serialized header and model/optimizer payload, rejects non-finite state, validates tokenizer/architecture compatibility, and recovers from the previous archive. A broader integrity manifest remains. |
 | E5.4 | Record structured benchmark results: commit, dimensions, vocabulary, corpus fingerprint, losses, peak RAM, milliseconds/step, tokens/second, and fixed-prompt generations. | [ ] |
 
 ## 6. Conversation, memory, retrieval, tools, and safety architecture
