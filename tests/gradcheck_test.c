@@ -131,6 +131,9 @@ static int run_case(uint64_t seed) {
 
     printf("\nDefault model gradient-check regression, seed=%llu\n",
         (unsigned long long)seed);
+#ifdef _OPENMP
+    omp_set_num_threads(1);
+#endif
     const bool passed = gradient_check(&model, &gradients, &temp_arena,
         tokens, targets, BATCH, SEQUENCE);
 
