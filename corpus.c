@@ -6,6 +6,81 @@
 #include <stdint.h>
 #include <limits.h>
 
+typedef struct {
+    bool is_chat;
+    size_t assistant_turns;
+} CorpusChatInfo;
+
+static bool corpus_line_starts_with(const uint8_t* text,
+    size_t start, size_t end, const char* prefix, size_t prefix_len) {
+    return end - start >= prefix_len &&
+        memcmp(text + start, prefix, prefix_len) == 0;
+}
+
+static CorpusChatInfo corpus_inspect_chat_source(const uint8_t* text,
+    size_t length) {
+    CorpusChatInfo info = { false, 0 };
+    if (!text || length == 0) return info;
+    bool has_human = false;
+    bool has_assistant = false;
+    size_t position = 0;
+    while (position < length) {
+        const size_t start = position;
+        while (position < length && text[position] != '\n')
+            position++;
+        const size_t end = position;
+        if (corpus_line_starts_with(text, start, end, "Human:", 6))
+            has_human = true;
+        if (corpus_line_starts_with(text, start, end, "Assistant:", 10)) {
+            has_assistant = true;
+            info.assistant_turns++;
+        }
+        if (position < length) position++;
+    }
+    info.is_chat = has_human && has_assistant;
+    if (!info.is_chat) info.assistant_turns = 0;
+    return info;
+}
+
+size_t corpus_chat_assistant_turn_count(const uint8_t* text, size_t length) {
+    return corpus_inspect_chat_source(text, length).assistant_turns;
+}
+
+int corpus_encode_training_source(const Tokenizer* tokenizer,
+    const uint8_t* text, size_t length, uint16_t* out, int out_capacity,
+    bool* is_chat_out) {
+    if (is_chat_out) *is_chat_out = false;
+    if (!tokenizer || (!text && length) || (!out && length) ||
+        out_capacity < 0 || length > (size_t)INT_MAX)
+        return -1;
+
+    const CorpusChatInfo info = corpus_inspect_chat_source(text, length);
+    if (!info.is_chat)
+        return tokenizer_encode(tokenizer, text, length, out, out_capacity);
+    if (is_chat_out) *is_chat_out = true;
+
+    int written = 0;
+    size_t position = 0;
+    while (position < length) {
+        const size_t start = position;
+        while (position < length && text[position] != '\n')
+            position++;
+        const size_t end = position;
+        if (position < length) position++;
+        const size_t line_length = position - start;
+        const int encoded = tokenizer_encode(tokenizer, text + start,
+            line_length, out + written, out_capacity - written);
+        if (encoded < 0) return -1;
+        written += encoded;
+
+        if (corpus_line_starts_with(text, start, end, "Assistant:", 10)) {
+            if (written >= out_capacity) return -1;
+            out[written++] = TOK_EOS_ID;
+        }
+    }
+    return written;
+}
+
 static bool is_text_whitespace(uint8_t c) {
     return c == ' ' || c == '\t' || c == '\n' ||
         c == '\r' || c == '\v' || c == '\f';
