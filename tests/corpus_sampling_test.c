@@ -41,7 +41,8 @@ static int test_large_file_offsets(Arena* arena) {
     FILE* file = fopen(path, "wb");
     if (!file) return 0;
     int ok = seek_absolute(file, offset) &&
-        fwrite("X", 1, 1, file) == 1 && fclose(file) == 0;
+        fwrite("X", 1, 1, file) == 1;
+    if (fclose(file) != 0) ok = 0;
     if (!ok) {
         remove(path);
         return 0;
