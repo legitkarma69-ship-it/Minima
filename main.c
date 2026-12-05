@@ -805,10 +805,25 @@ int main(int argc, char** argv) {
                 source_count, parsed_weight_count);
     }
     if (source_count == 0 || source_count > TRAIN_MAX_SOURCES ||
-        source_count > SIZE_MAX / 2u ||
-        corpus_len > SIZE_MAX - 2u * source_count)
+        source_count > SIZE_MAX / 2u)
         die("corpus source metadata or token mapping size is invalid");
-    const size_t token_capacity = corpus_len + 2u * source_count;
+    size_t chat_eos_capacity = 0;
+    if (have_corpus) {
+        for (size_t i = 0; i < source_count; ++i) {
+            const CorpusSource* source = &loaded_corpus.sources[i];
+            const size_t turns = corpus_chat_assistant_turn_count(
+                corpus + source->byte_start, source->byte_length);
+            if (turns > SIZE_MAX - chat_eos_capacity)
+                die("chat EOS marker count overflow");
+            chat_eos_capacity += turns;
+        }
+    }
+    const size_t boundary_capacity = 2u * source_count;
+    if (corpus_len > SIZE_MAX - boundary_capacity ||
+        chat_eos_capacity > SIZE_MAX - corpus_len - boundary_capacity)
+        die("corpus source metadata or token mapping size is invalid");
+    const size_t token_capacity =
+        corpus_len + boundary_capacity + chat_eos_capacity;
     if (token_capacity > (size_t)INT_MAX ||
         token_capacity > SIZE_MAX / sizeof(uint16_t))
         die("token ID mapping size overflow");
@@ -825,9 +840,9 @@ int main(int argc, char** argv) {
     int validation_tokens = 0;
     const int minimum_source_text_tokens = options.sequence_length * 2;
 
-    /* Tokenize each file independently so BPE merges cannot manufacture
-       cross-file text. EOS markers terminate each source's train and held-out
-       piece, and sampling never crosses either boundary. */
+    /* Tokenize files independently. Chat sources are additionally encoded
+       line-by-line, with EOS after every Assistant reply. Source-local train
+       and validation regions are also kept behind EOS boundaries. */
     for (size_t source_index = 0; source_index < source_count; ++source_index) {
         const uint8_t* source_text = corpus;
         size_t source_bytes = corpus_len;
@@ -846,9 +861,15 @@ int main(int argc, char** argv) {
         if (token_capacity - token_cursor < 2u)
             die("token mapping has no room for source boundary markers");
         const int out_capacity = (int)(token_capacity - token_cursor - 2u);
-        const int encoded = tokenizer_encode(&tok, source_text, source_bytes,
-            all_ids + token_cursor, out_capacity);
+        bool source_is_chat = false;
+        const int encoded = corpus_encode_training_source(&tok,
+            source_text, source_bytes, all_ids + token_cursor,
+            out_capacity, &source_is_chat);
         if (encoded <= 0) die("corpus tokenization failed for %s", source_name);
+        if (source_is_chat)
+            printf("Chat training source: %s (%zu assistant replies marked EOS)\\n",
+                source_name, corpus_chat_assistant_turn_count(
+                    source_text, source_bytes));
 
         if (encoded < minimum_source_text_tokens) {
             printf("Skipping training source too short for separate train/validation windows: %s (%zu tokens)\n",
@@ -862,31 +883,65 @@ int main(int argc, char** argv) {
             validation_text_count = options.sequence_length;
         if (validation_text_count > encoded - options.sequence_length)
             validation_text_count = encoded - options.sequence_length;
-        const int source_train_text_count = encoded - validation_text_count;
+        int source_train_text_count = encoded - validation_text_count;
+        if (source_is_chat) {
+            /* Keep complete assistant replies on one side of the holdout. */
+            int best_split = 0;
+            int best_distance = INT_MAX;
+            for (int split = options.sequence_length;
+                    split <= encoded - options.sequence_length; ++split) {
+                if (all_ids[source_token_start + (size_t)split - 1u] != TOK_EOS_ID)
+                    continue;
+                const int distance = abs(split - source_train_text_count);
+                if (distance < best_distance) {
+                    best_distance = distance;
+                    best_split = split;
+                }
+            }
+            if (best_split > 0) source_train_text_count = best_split;
+            validation_text_count = encoded - source_train_text_count;
+        }
         if (source_train_text_count < options.sequence_length ||
             validation_text_count < options.sequence_length) {
             token_cursor = source_token_start;
             continue;
         }
 
+        const bool train_already_ends_eos = source_is_chat &&
+            all_ids[source_token_start + (size_t)source_train_text_count - 1u]
+                == TOK_EOS_ID;
+        const bool validation_already_ends_eos = source_is_chat &&
+            all_ids[source_token_start + (size_t)encoded - 1u] == TOK_EOS_ID;
+        const size_t train_boundary_extra = train_already_ends_eos ? 0u : 1u;
+        const size_t validation_boundary_extra =
+            validation_already_ends_eos ? 0u : 1u;
         const size_t validation_text_start =
             source_token_start + (size_t)source_train_text_count;
-        memmove(all_ids + validation_text_start + 1u,
-            all_ids + validation_text_start,
-            (size_t)validation_text_count * sizeof(uint16_t));
-        all_ids[validation_text_start] = TOK_EOS_ID;
-        all_ids[validation_text_start + 1u + (size_t)validation_text_count] = TOK_EOS_ID;
+        if (train_boundary_extra) {
+            memmove(all_ids + validation_text_start + 1u,
+                all_ids + validation_text_start,
+                (size_t)validation_text_count * sizeof(uint16_t));
+            all_ids[validation_text_start] = TOK_EOS_ID;
+        }
+        const size_t validation_start =
+            validation_text_start + train_boundary_extra;
+        if (validation_boundary_extra)
+            all_ids[validation_start + (size_t)validation_text_count] =
+                TOK_EOS_ID;
 
         TrainSourceSpan* span = &train_sources[train_source_count++];
         span->name = source_name;
         span->train_start = (int)source_token_start;
-        span->train_tokens = source_train_text_count + 1;
-        span->validation_start = (int)validation_text_start + 1;
-        span->validation_tokens = validation_text_count + 1;
+        span->train_tokens = source_train_text_count +
+            (int)train_boundary_extra;
+        span->validation_start = (int)validation_start;
+        span->validation_tokens = validation_text_count +
+            (int)validation_boundary_extra;
         span->weight = source_weights[source_index];
         train_tokens += span->train_tokens;
         validation_tokens += span->validation_tokens;
-        token_cursor += (size_t)encoded + 2u;
+        token_cursor = validation_start + (size_t)validation_text_count +
+            validation_boundary_extra;
     }
 
     if (train_source_count == 0 || token_cursor == 0)
