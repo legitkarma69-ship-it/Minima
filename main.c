@@ -1022,7 +1022,7 @@ int main(int argc, char** argv) {
                     &previous_optimizer)) {
                 if (previous_optimizer != optimizer_type) {
                     if (options.optimizer_explicit) {
-                        printf("Previous checkpoint uses a different optimizer than the explicit request; skipping archive recovery.\\n");
+                        printf("Previous checkpoint uses a different optimizer than the explicit request; skipping archive recovery.\n");
                     } else {
                         const float recovery_lr = opt.lr;
                         const float recovery_beta1 = opt.beta1;
