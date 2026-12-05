@@ -50,6 +50,13 @@ static uint64_t checkpoint_hash_bytes(const void* data, size_t length) {
         (const unsigned char*)data, length);
 }
 
+static bool checkpoint_floats_are_finite(const float* values, size_t count) {
+    if (!values) return false;
+    for (size_t i = 0; i < count; ++i)
+        if (!isfinite(values[i])) return false;
+    return true;
+}
+
 static size_t model_parameter_count(const Model* m) {
     size_t layers = (size_t)m->n_layers;
     size_t dim = (size_t)m->dim;
@@ -191,6 +198,19 @@ bool checkpoint_save(const char* path, const Model* model, const Optim* opt,
         opt->schedule_warmup_steps >= opt->schedule_total_steps ||
         (opt->schedule_type != 0 && opt->schedule_type != 1))
         return false;
+
+#define CHECK_MODEL_FINITE(name, count) do { \
+    if (!checkpoint_floats_are_finite(m->name, (count))) return false; \
+} while (0)
+#define CHECK_OPT_FINITE(name, count) do { \
+    if (!checkpoint_floats_are_finite(opt->m_##name, (count))) return false; \
+    if (opt->type == OPTIMIZER_ADAMW && \
+        !checkpoint_floats_are_finite(opt->v_##name, (count))) return false; \
+} while (0)
+    MODEL_ARRAYS(CHECK_MODEL_FINITE);
+    OPT_ARRAYS(CHECK_OPT_FINITE);
+#undef CHECK_MODEL_FINITE
+#undef CHECK_OPT_FINITE
 
     char temp_path[1024];
     const int path_len = snprintf(temp_path, sizeof(temp_path), "%s.tmp", path);
