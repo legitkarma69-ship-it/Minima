@@ -149,6 +149,45 @@ int main(void) {
 
     /* Version 6 keeps the 116-byte header and appends a payload checksum. */
     const size_t payload_offset = 116u;
+    CHECK(memcmp(original, "MINIMA06", 8) == 0);
+    uint32_t saved_version = 0;
+    memcpy(&saved_version, original + 8, sizeof(saved_version));
+    CHECK(saved_version == 6u);
+
+    /* Version 5 is the same header/payload without the trailing checksum. */
+    const size_t v5_size = (size_t)file_size - sizeof(uint64_t);
+    memcpy(corrupted, original, v5_size);
+    memcpy(corrupted, "MINIMA05", 8);
+    const uint32_t version5 = 5u;
+    memcpy(corrupted + 8, &version5, sizeof(version5));
+    CHECK(write_checkpoint_bytes(path, corrupted, v5_size));
+    OptimizerType detected_type = OPTIMIZER_LION;
+    CHECK(checkpoint_read_optimizer_type(path, &detected_type));
+    CHECK(detected_type == OPTIMIZER_ADAMW);
+    CHECK(checkpoint_load(path, &model, &opt, &rng, UINT64_C(0)));
+
+    /* Version 4 has no optimizer-type field or payload checksum. */
+    const size_t payload_bytes =
+        (size_t)file_size - payload_offset - sizeof(uint64_t);
+    const size_t v4_size = 112u + payload_bytes;
+    memcpy(corrupted, original, 112u);
+    memcpy(corrupted + 112u, original + payload_offset, payload_bytes);
+    memcpy(corrupted, "MINIMA04", 8);
+    const uint32_t version4 = 4u;
+    memcpy(corrupted + 8, &version4, sizeof(version4));
+    CHECK(write_checkpoint_bytes(path, corrupted, v4_size));
+    CHECK(checkpoint_read_optimizer_type(path, &detected_type));
+    CHECK(detected_type == OPTIMIZER_ADAMW);
+    CHECK(checkpoint_load(path, &model, &opt, &rng, UINT64_C(0)));
+
+    /* Version 3 is deliberately unsupported and must not be auto-migrated. */
+    unsigned char legacy_v3[12] = { 0 };
+    memcpy(legacy_v3, "MINIMA03", 8);
+    const uint32_t version3 = 3u;
+    memcpy(legacy_v3 + 8, &version3, sizeof(version3));
+    CHECK(write_checkpoint_bytes(path, legacy_v3, sizeof(legacy_v3)));
+    CHECK(!checkpoint_read_optimizer_type(path, &detected_type));
+
     memcpy(corrupted, original, (size_t)file_size);
     corrupted[0] ^= 0x01; /* bad magic */
     CHECK(expect_rejected_without_mutation(path, corrupted,
@@ -175,7 +214,7 @@ int main(void) {
     CHECK(expect_rejected_without_mutation(path, corrupted,
         (size_t)file_size, UINT64_C(0), &model, &opt, &rng));
 
-    /* Non-finite payload values are rejected independently of the checksum. */
+    /* Non-finite payload values are rejected as well. */
     memcpy(corrupted, original, (size_t)file_size);
     {
         const uint32_t quiet_nan = UINT32_C(0x7fc00000);
