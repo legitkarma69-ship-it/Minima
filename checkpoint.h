@@ -25,8 +25,6 @@ bool checkpoint_load(const char* path, Model* model, Optim* opt,
 // Read the optimizer type from a checkpoint header before allocating state.
 bool checkpoint_read_optimizer_type(const char* path, OptimizerType* type_out);
 
-#endif
-
 /* Canonical paired model artifacts, relative to the engine working directory. */
 #define MINIMA_CHECKPOINT_DIRECTORY "checkpoints"
 #define MINIMA_MODEL_PATH "checkpoints/minima.model"
@@ -34,3 +32,5 @@ bool checkpoint_read_optimizer_type(const char* path, OptimizerType* type_out);
 #define MINIMA_BEST_MODEL_PATH "checkpoints/minima.segment_best.model"
 #define MINIMA_LEGACY_MODEL_PATH "minima.model"
 #define MINIMA_LEGACY_TOKENIZER_PATH "minima.bpe"
+
+#endif
