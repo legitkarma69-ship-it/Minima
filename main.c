@@ -491,13 +491,13 @@ static void ensure_checkpoint_storage(void) {
         die("could not create checkpoint directory: %s", MINIMA_CHECKPOINT_DIRECTORY);
 
     /* Move the legacy root-level pair once, without overwriting newer files. */
-    if (_access(MINIMA_MODEL_PATH, 0) != 0 && _access(MINIMA_MODEL_PATH, 0) == 0) {
-        if (rename(MINIMA_MODEL_PATH, MINIMA_MODEL_PATH) != 0)
+    if (_access(MINIMA_MODEL_PATH, 0) != 0 && _access(MINIMA_LEGACY_MODEL_PATH, 0) == 0) {
+        if (rename(MINIMA_LEGACY_MODEL_PATH, MINIMA_MODEL_PATH) != 0)
             die("could not migrate legacy minima.model into %s", MINIMA_CHECKPOINT_DIRECTORY);
         printf("Migrated legacy checkpoint into %s\n", MINIMA_MODEL_PATH);
     }
-    if (_access(MINIMA_TOKENIZER_PATH, 0) != 0 && _access(MINIMA_TOKENIZER_PATH, 0) == 0) {
-        if (rename(MINIMA_TOKENIZER_PATH, MINIMA_TOKENIZER_PATH) != 0)
+    if (_access(MINIMA_TOKENIZER_PATH, 0) != 0 && _access(MINIMA_LEGACY_TOKENIZER_PATH, 0) == 0) {
+        if (rename(MINIMA_LEGACY_TOKENIZER_PATH, MINIMA_TOKENIZER_PATH) != 0)
             die("could not migrate legacy minima.bpe into %s", MINIMA_CHECKPOINT_DIRECTORY);
         printf("Migrated legacy tokenizer into %s\n", MINIMA_TOKENIZER_PATH);
     }
