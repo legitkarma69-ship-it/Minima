@@ -5,7 +5,7 @@
 
 #define CHECK(condition) do { \
     if (!(condition)) { \
-        fprintf(stderr, "chat corpus encoding check failed at line %d: %s\\n", \
+        fprintf(stderr, "chat corpus encoding check failed at line %d: %s\n", \
             __LINE__, #condition); \
         failed = 1; \
     } \
@@ -21,10 +21,10 @@ int main(void) {
     CHECK(tokenizer_train(&tokenizer, &arena, seed, sizeof(seed) - 1, 260));
 
     const uint8_t chat[] =
-        "Human: hi\\n"
-        "Assistant: hello\\n"
-        "Human: again\\n"
-        "Assistant: bye\\n";
+        "Human: hi\n"
+        "Assistant: hello\n"
+        "Human: again\n"
+        "Assistant: bye\n";
     const size_t chat_len = sizeof(chat) - 1;
     CHECK(corpus_chat_assistant_turn_count(chat, chat_len) == 2);
 
@@ -40,7 +40,7 @@ int main(void) {
     int token_index = 0;
     while (position < chat_len) {
         const size_t start = position;
-        while (position < chat_len && chat[position] != '\\n')
+        while (position < chat_len && chat[position] != '\n')
             position++;
         const size_t end = position;
         if (position < chat_len) position++;
@@ -52,7 +52,7 @@ int main(void) {
     }
     CHECK(token_index == count);
 
-    const uint8_t plain[] = "A plain-text source.\\n";
+    const uint8_t plain[] = "A plain-text source.\n";
     is_chat = true;
     const int plain_count = corpus_encode_training_source(&tokenizer, plain,
         sizeof(plain) - 1, encoded, (int)(sizeof(encoded) / sizeof(encoded[0])),
@@ -61,12 +61,12 @@ int main(void) {
     CHECK(plain_count == (int)sizeof(plain) - 1);
     CHECK(corpus_chat_assistant_turn_count(plain, sizeof(plain) - 1) == 0);
 
-    const uint8_t incomplete[] = "Human: only one role\\n";
+    const uint8_t incomplete[] = "Human: only one role\n";
     CHECK(corpus_chat_assistant_turn_count(incomplete,
         sizeof(incomplete) - 1) == 0);
 
     arena_free(&arena);
     if (failed) return 1;
-    printf("Assistant-turn EOS corpus encoding: PASS\\n");
+    printf("Assistant-turn EOS corpus encoding: PASS\n");
     return 0;
 }
