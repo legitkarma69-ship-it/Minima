@@ -75,7 +75,7 @@ This is a useful CPU-first target, not a reason to tune the whole engine around 
 |---|---:|---|
 | OpenMP workers | 8 | Compare 4, 8, 12, and 16 using identical Release builds and workloads |
 | Engine memory budget | 8 GiB | Measure peak committed/private bytes while Windows and the GUI are running |
-| Default model | Existing 5.7M-parameter configuration | Keep architecture fixed during the first benchmark |
+| Default model | 5,808,256-parameter configuration | Keep architecture fixed during the first benchmark |
 | Training batch / sequence | Existing 4 x 128 | Benchmark alternatives only after a baseline is recorded |
 | Power | Plugged in, Windows best-performance mode for benchmark runs | Record power mode and temperatures; repeat a normal-use run separately |
 | GPU | CPU only | Revisit only with a measured, maintainable backend |
@@ -135,9 +135,9 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 | ID | Task | Status / notes |
 |---|---|---|
 | B1 | Reuse the logits buffer in-place for cross-entropy/backpropagation after the max, sum, and loss calculations. | [x] Implemented in the backward contract and training path, with equivalence tests. The original estimate was about 58 MiB saved at batch 4 / sequence 128 / vocabulary 30k; re-measure for other configurations. |
-| B2 | Replace source-only validation splitting with deterministic document-aware holdout. Keep each complete document on only one side and record the split in a manifest. | [ ] Not implemented. Current source-wise 95/5 split and boundary isolation are useful, but do not guarantee document-level separation within a source. |
+| B2 | Replace source-only validation splitting with deterministic document-aware holdout. Keep each complete document on only one side and record the split in a manifest. | [~] Chat sources now insert EOS after every Assistant reply and align the holdout to reply boundaries. Long-form sources still need explicit document boundaries and a recorded split manifest. |
 | B3 | Add selective activation recomputation if memory remains a limiting factor after existing buffer reuse. | [>] Later; more invasive and should be justified by measurements. |
-| B4 | Add structured stage profiling for attention, matrix multiplication, output projection, backward pass, optimizer, tokenizer, and validation. | [ ] Not present as a complete profiling harness. |
+| B4 | Add structured stage profiling for attention, matrix multiplication, output projection, backward pass, optimizer, tokenizer, and validation. | [~] Wall-time profiles now separate corpus loading, tokenizer sampling/training, corpus encoding, batch sampling, forward, loss, backward, optimizer, validation, and checkpoint I/O. Per-kernel attention/matmul/output-projection timings remain. |
 | B5 | Evaluate blocked and/or SIMD matrix multiplication while retaining the scalar implementation as the correctness reference. | [ ] Only after B4 identifies a meaningful bottleneck. |
 | B6 | Measure optimizer cost and memory. Evaluate AdamW moment-loop costs and the existing Lion implementation; expose optimizer choice in the GUI when ready. | [~] Lion already exists in the engine; GUI exposure and comparative measurements remain. |
 
@@ -148,7 +148,7 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 | ID | Task | Status / notes |
 |---|---|---|
 | C1 | Keep model vocabulary limits and tokenizer capacity at 32,768, with a default target of 30,000. | [x] Implemented. |
-| C2 | Use a 4 MiB spread sample for tokenizer rebuilds rather than sampling only the beginning of a corpus. | [x] Raised. |
+| C2 | Use a 4 MiB spread sample for tokenizer rebuilds rather than sampling only the beginning of a corpus. | [x] Raised; samples are restricted to the first 95% of each source's bytes to avoid tokenizer exposure to validation tails. |
 | C3 | Build repeatable vocabulary-size experiments at 512 / 1k / 2k / 4k / 8k / 16k / 30k using the same corpus. Record bytes per token, BPB, train/validation loss, step time, and representative generation quality. | [ ] Framework needed. Raw loss values across different tokenizers are not directly comparable. |
 | C4 | Expand frequency-aware construction, rare-token coverage, and unused-vocabulary diagnostics. | [~] Some diagnostics exist; coverage and reporting need work. |
 | C5 | Grow the corpus toward 1–5 GiB using carefully selected FineWeb-Edu / Cosmopedia slices, modern Wikipedia, OpenStax, Standard Ebooks, conversational datasets, and curated chat logs. | [ ] Data pipeline and curation work. |
@@ -166,7 +166,7 @@ The assembled Britannica text is approximately 906 MiB. It was merged from 195 s
 
 ## 4. Model architecture and scale
 
-The current default configuration is approximately 5.74 million parameters:
+The current default configuration is 5,808,256 parameters:
 
 - Vocabulary: 30,000
 - Model dimension: 128
@@ -236,7 +236,7 @@ Earlier model-size milestones remain useful experiment points: roughly 205k, 1M,
 |---|---|---|
 | E5.1 | Reorganize GUI tabs into Training, Chat, Settings, Resources, and Diagnostics. | [ ] |
 | E5.2 | Add corpus analysis for sizes, duplicates, encoding, document counts, and source contribution statistics. | [ ] |
-| E5.3 | Add model/checkpoint integrity checks, fingerprints, and compatibility validation. | [ ] |
+| E5.3 | Add model/checkpoint integrity checks, fingerprints, and compatibility validation. | [~] Checkpoint V6 hashes the serialized model/optimizer payload, rejects non-finite state, validates tokenizer/architecture compatibility, and recovers from the previous archive. A broader integrity manifest remains. |
 | E5.4 | Record structured benchmark results: commit, dimensions, vocabulary, corpus fingerprint, losses, peak RAM, milliseconds/step, tokens/second, and fixed-prompt generations. | [ ] |
 
 ## 6. Conversation, memory, retrieval, tools, and safety architecture
