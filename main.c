@@ -24,6 +24,7 @@
 #include <errno.h>
 #include <time.h>
 #include <io.h>
+#include <direct.h>
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -485,6 +486,23 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     return path_count;
 }
 
+static void ensure_checkpoint_storage(void) {
+    if (_mkdir(MINIMA_CHECKPOINT_DIRECTORY) != 0 && errno != EEXIST)
+        die("could not create checkpoint directory: %s", MINIMA_CHECKPOINT_DIRECTORY);
+
+    /* Move the legacy root-level pair once, without overwriting newer files. */
+    if (_access(MINIMA_MODEL_PATH, 0) != 0 && _access(MINIMA_MODEL_PATH, 0) == 0) {
+        if (rename(MINIMA_MODEL_PATH, MINIMA_MODEL_PATH) != 0)
+            die("could not migrate legacy minima.model into %s", MINIMA_CHECKPOINT_DIRECTORY);
+        printf("Migrated legacy checkpoint into %s\n", MINIMA_MODEL_PATH);
+    }
+    if (_access(MINIMA_TOKENIZER_PATH, 0) != 0 && _access(MINIMA_TOKENIZER_PATH, 0) == 0) {
+        if (rename(MINIMA_TOKENIZER_PATH, MINIMA_TOKENIZER_PATH) != 0)
+            die("could not migrate legacy minima.bpe into %s", MINIMA_CHECKPOINT_DIRECTORY);
+        printf("Migrated legacy tokenizer into %s\n", MINIMA_TOKENIZER_PATH);
+    }
+}
+
 int main(int argc, char** argv) {
     /* Keep redirected GUI output responsive instead of fully buffered. */
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -496,9 +514,10 @@ int main(int argc, char** argv) {
     TrainOptions options;
     const int user_path_count = parse_arguments(argc, argv,
         &resume, &diagnostics_only, &steps_to_run, user_paths, &options);
+    ensure_checkpoint_storage();
     OptimizerType optimizer_type = options.optimizer;
     if (resume && !options.optimizer_explicit &&
-        !checkpoint_read_optimizer_type("minima.model", &optimizer_type))
+        !checkpoint_read_optimizer_type(MINIMA_MODEL_PATH, &optimizer_type))
         die("could not read optimizer type from checkpoint; specify --optimizer adamw|lion");
 #ifdef _OPENMP
     omp_set_dynamic(0);
@@ -678,7 +697,7 @@ int main(int argc, char** argv) {
     // ------------------------------------------------------------------
     static Tokenizer tok;
     if (resume || options.use_existing_tokenizer) {
-        if (!tokenizer_load(&tok, &arena, "minima.bpe"))
+        if (!tokenizer_load(&tok, &arena, MINIMA_TOKENIZER_PATH))
             die(resume ? "resume requested, but minima.bpe could not be loaded" :
                 "--use-existing-tokenizer requested, but minima.bpe could not be loaded");
         if (tok.vocab_size != options.model.vocab_size)
@@ -716,7 +735,7 @@ int main(int argc, char** argv) {
         if (tok.vocab_size != options.model.vocab_size)
             die("valid tokenizer did not reach the exact configured vocabulary target (%d / %d); this run treats --vocab-size as a hard requirement. Increase or diversify the tokenizer sample, or lower --vocab-size",
                 tok.vocab_size, options.model.vocab_size);
-        if (!tokenizer_save(&tok, "minima.bpe"))
+        if (!tokenizer_save(&tok, MINIMA_TOKENIZER_PATH))
             die("failed to save tokenizer to minima.bpe");
     }
 
@@ -885,7 +904,7 @@ int main(int argc, char** argv) {
     rng_seed(&rng, options.seed ^ 0x9e3779b97f4a7c15ULL);
 
     if (resume) {
-        if (!checkpoint_load("minima.model", &model, &opt,
+        if (!checkpoint_load(MINIMA_MODEL_PATH, &model, &opt,
             &rng, tokenizer_hash))
             die("checkpoint load failed: model/tokenizer mismatch or invalid checkpoint");
         printf("Resumed checkpoint at optimizer step %lld\n",
@@ -996,9 +1015,9 @@ int main(int argc, char** argv) {
         opt.schedule_type = strcmp(options.lr_schedule,"constant")==0 ? 1 : 0;
     }
     if (!diagnostics_only && !resume) {
-        if (!checkpoint_archive_previous("minima.model", options.checkpoint_retention))
+        if (!checkpoint_archive_previous(MINIMA_MODEL_PATH, options.checkpoint_retention))
             printf("WARNING: could not rotate the previous checkpoint archive.\n");
-        if (!checkpoint_save("minima.model", &model, &opt, &rng, tokenizer_hash))
+        if (!checkpoint_save(MINIMA_MODEL_PATH, &model, &opt, &rng, tokenizer_hash))
             die("initial checkpoint save failed");
     }
 
@@ -1036,7 +1055,7 @@ int main(int argc, char** argv) {
     // 8. Tokenizer and checkpoint round-trip regression checks
     // ------------------------------------------------------------------
     Tokenizer* loaded_tok = (Tokenizer*)arena_alloc(&arena, sizeof(Tokenizer));
-    if (!loaded_tok || !tokenizer_load(loaded_tok, &arena, "minima.bpe"))
+    if (!loaded_tok || !tokenizer_load(loaded_tok, &arena, MINIMA_TOKENIZER_PATH))
         die("tokenizer round-trip load failed");
 
     const char* tokenizer_test_text = "The quick brown fox";
@@ -1083,7 +1102,7 @@ int main(int argc, char** argv) {
     opt.v_tok_emb[0] += 1.0f;
     rng.state ^= 0x55aa55aa55aa55aaULL;
 
-    if (!checkpoint_load("minima.model", &model, &opt,
+    if (!checkpoint_load(MINIMA_MODEL_PATH, &model, &opt,
         &rng, tokenizer_hash))
         die("checkpoint round-trip load failed");
     if (model.tok_emb[0] != saved_weight ||
@@ -1105,7 +1124,7 @@ int main(int argc, char** argv) {
 
     /* A truncated checkpoint must not alter any live destination state. */
     {
-        FILE* source = fopen("minima.model", "rb");
+        FILE* source = fopen(MINIMA_MODEL_PATH, "rb");
         FILE* truncated = fopen("minima_truncated.model", "wb");
         uint8_t prefix[128];
         size_t bytes = source ? fread(prefix, 1, sizeof(prefix), source) : 0;
