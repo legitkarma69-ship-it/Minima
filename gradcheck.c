@@ -41,11 +41,13 @@ static bool check_tensor(Model* model, Activations* act,
     }
 
     const float original = tensor->weights[best_index];
-    /* The model forward pass is float32. A 0.01 perturbation can make the
-       loss delta comparable to float rounding for small gradients, producing
-       noisy central differences. A larger symmetric step improves signal
-       while remaining small relative to initialized parameter magnitudes. */
-    const float epsilon = 5.0e-2f;
+    /* Use a smaller symmetric step for checkpointed weights. The old
+       0.05 step was useful for freshly initialized parameters, but becomes
+       too large after embeddings have moved during training and can make
+       the finite difference disagree with the local analytical derivative.
+       0.01 keeps the loss delta measurable in float32 while reducing
+       truncation error for trained parameters. */
+    const float epsilon = 1.0e-2f;
 
     tensor->weights[best_index] = original + epsilon;
     const float loss_plus = evaluate_loss(model, act, tokens, targets,
