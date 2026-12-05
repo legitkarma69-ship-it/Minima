@@ -475,10 +475,12 @@ void model_backward(Model* model, Gradients* grads, Activations* act,
     // matrix transposed, so both paths contribute to tok_emb gradients.
     // Each position owns one dx_norm row, so this pass is race-free by row.
     memset(dx_norm, 0, dim_bytes);
+    int position_index;
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
 #endif
-    for (int i = 0; i < (int)n; i++) {
+    for (position_index = 0; position_index < (int)n; position_index++) {
+        const int i = position_index;
         const float* dl = dlogits + (size_t)i * vocab;
         const float* normalized = act->x_norm + (size_t)i * dim;
         float* dx_row = dx_norm + (size_t)i * dim;
@@ -496,10 +498,11 @@ void model_backward(Model* model, Gradients* grads, Activations* act,
     // so dlogits remains contiguous within each token position while threads
     // own disjoint embedding-gradient rows.
     enum { LM_HEAD_GRAD_VOCAB_TILE = 16 };
+    int vocab_base;
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
 #endif
-    for (int vocab_base = 0; vocab_base < vocab;
+    for (vocab_base = 0; vocab_base < vocab;
             vocab_base += LM_HEAD_GRAD_VOCAB_TILE) {
         const int vocab_end = vocab_base + LM_HEAD_GRAD_VOCAB_TILE < vocab
             ? vocab_base + LM_HEAD_GRAD_VOCAB_TILE : vocab;
