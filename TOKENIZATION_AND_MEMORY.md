@@ -54,7 +54,7 @@ Minima.exe --optimizer lion --steps 2000 data/books.txt data/chatlogs.txt
 ```
 
 Checkpoints store the optimizer choice and state. New saves use version 6 with
-a checksum over the serialized model/optimizer payload, finite-value validation,
+a checksum over the serialized header and model/optimizer payload, finite-value validation,
 and durable file commits. Version-4 and version-5 checkpoints remain readable.
 If the primary file fails validation, Minima tries the `.prev.1` archive and
 restores it as the primary checkpoint.
