@@ -152,7 +152,7 @@ def run(args: argparse.Namespace) -> int:
     output.parent.mkdir(parents=True, exist_ok=True)
     failed = 0
     completed_count = 0
-    with output.open("w", encoding="utf-8", newline="\\n") as stream:
+    with output.open("w", encoding="utf-8", newline="\n") as stream:
         process = subprocess.Popen(
             command, cwd=workdir, stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -161,7 +161,7 @@ def run(args: argparse.Namespace) -> int:
         try:
             assert process.stdin is not None and process.stdout is not None
             for index, case in enumerate(cases, 1):
-                process.stdin.write(f"/clear\\n{case['prompt']}\\n")
+                process.stdin.write(f"/clear\n{case['prompt']}\n")
                 process.stdin.flush()
                 current: list[str] | None = None
                 response: str | None = None
@@ -172,12 +172,12 @@ def run(args: argparse.Namespace) -> int:
                             f"Minima ended while answering {case['id']}. "
                             f"Exit status: {process.poll()}"
                         )
-                    clean = line.rstrip("\\r\\n")
+                    clean = line.rstrip("\r\n")
                     if current is None:
                         if clean.startswith("BOT: "):
                             current = [clean[len("BOT: "):]]
                     elif clean == "CHAT_READY":
-                        response = "\\n".join(current).strip()
+                        response = "\n".join(current).strip()
                         break
                     else:
                         current.append(clean)
@@ -197,15 +197,15 @@ def run(args: argparse.Namespace) -> int:
                     "reference_answer": case["reference_answer"],
                     "scoring_notes": case["scoring_notes"],
                 }
-                stream.write(json.dumps(record, ensure_ascii=False) + "\\n")
+                stream.write(json.dumps(record, ensure_ascii=False) + "\n")
                 stream.flush()
                 completed_count += 1
-                print(f"\\n[{index}/{len(cases)}] {case['id']} ({case['category']})",
+                print(f"\n[{index}/{len(cases)}] {case['id']} ({case['category']})",
                       flush=True)
                 print("Question: " + case["prompt"], flush=True)
-                print("Answer: " + (response or "[empty response]") + "\\n", flush=True)
+                print("Answer: " + (response or "[empty response]") + "\n", flush=True)
 
-            process.stdin.write("/quit\\n")
+            process.stdin.write("/quit\n")
             process.stdin.flush()
             process.stdin.close()
             return_code = process.wait(timeout=args.timeout)
