@@ -194,10 +194,6 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         ? options.checkpoint_path : MINIMA_MODEL_PATH;
     const char* best_checkpoint_path = options.best_checkpoint_path
         ? options.best_checkpoint_path : MINIMA_BEST_MODEL_PATH;
-    const char* checkpoint_path = options.checkpoint_path
-        ? options.checkpoint_path : checkpoint_path;
-    const char* best_checkpoint_path = options.best_checkpoint_path
-        ? options.best_checkpoint_path : best_checkpoint_path;
     const char* validation_error = NULL;
     if (!train_run_validate_inputs(model, opt, grads, temp, all_ids,
             train_tokens, validation_tokens, rng, options, &validation_error))
