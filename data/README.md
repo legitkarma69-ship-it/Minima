@@ -80,8 +80,10 @@ The GUI always targets the repository-root `checkpoints/` folder even though its
 The command-line syntax is:
 
 ```text
-Minima.exe [--resume] [--steps N] [corpus.txt ...]
+Minima.exe [--resume] [--steps N] [--checkpoint-dir PATH] [corpus.txt ...]
 ```
+
+`--checkpoint-dir PATH` selects where the active model/tokenizer pair is stored. It defaults to `checkpoints/` under the current working directory.
 
 - A normal run starts a new model and tokenizer and runs 2,000 steps by default.
 - `--steps N` changes the number of additional optimizer steps in that run.
@@ -131,7 +133,7 @@ The first benchmark is intentionally small. It establishes a repeatable starting
 A normal fresh training run trains a tokenizer from the current corpus. Resume
 loads the tokenizer paired with the checkpoint. The GUI's **Rebuild tokenizer**
 button runs a tokenizer-only pass and backs up the previous tokenizer as
-`minima.bpe.previous`. After it completes, use **Start training** with Resume
+`checkpoints/minima.bpe.previous`. After it completes, use **Start training** with Resume
 unchecked. The GUI reuses the prebuilt tokenizer if the corpus selection and
 tokenizer settings have not changed.
 
