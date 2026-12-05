@@ -178,18 +178,19 @@ void optim_step(Optim* opt, Model* model, const Model* grads) {
     size_t rms_n = (size_t)model->n_layers * model->dim;
 
     if (opt->type == OPTIMIZER_LION) {
-#define LION_UPDATE(field, count) \
+#define LION_UPDATE(field, count, decay) \
         lion_update(model->field, opt->m_##field, grads->field, (count), \
-                    opt->lr, opt->beta1, opt->beta2, opt->weight_decay)
-        LION_UPDATE(tok_emb, tok_n);
-        LION_UPDATE(attn_qkv, qkv_n);
-        LION_UPDATE(attn_proj, proj_n);
-        LION_UPDATE(ffn_up, up_n);
-        LION_UPDATE(ffn_gate, gate_n);
-        LION_UPDATE(ffn_down, down_n);
-        LION_UPDATE(rms1_scale, rms_n);
-        LION_UPDATE(rms2_scale, rms_n);
-        LION_UPDATE(rms_final_scale, model->dim);
+                    opt->lr, opt->beta1, opt->beta2, (decay))
+        LION_UPDATE(tok_emb, tok_n, opt->weight_decay);
+        LION_UPDATE(attn_qkv, qkv_n, opt->weight_decay);
+        LION_UPDATE(attn_proj, proj_n, opt->weight_decay);
+        LION_UPDATE(ffn_up, up_n, opt->weight_decay);
+        LION_UPDATE(ffn_gate, gate_n, opt->weight_decay);
+        LION_UPDATE(ffn_down, down_n, opt->weight_decay);
+        /* Match AdamW: normalization gains are not weight-decayed. */
+        LION_UPDATE(rms1_scale, rms_n, 0.0f);
+        LION_UPDATE(rms2_scale, rms_n, 0.0f);
+        LION_UPDATE(rms_final_scale, model->dim, 0.0f);
 #undef LION_UPDATE
         return;
     }
