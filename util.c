@@ -28,8 +28,9 @@ float rng_f32(Rng* r) {
 
 int rng_int(Rng* r, int lo, int hi) {
     if (lo >= hi) return lo;
-    uint64_t range = (uint64_t)(hi - lo + 1);
-    return lo + (int)(rng_u64(r) % range);
+    const int64_t span = (int64_t)hi - (int64_t)lo + 1;
+    const uint64_t range = (uint64_t)span;
+    return (int)((int64_t)lo + (int64_t)(rng_u64(r) % range));
 }
 
 // -------------------- File --------------------
@@ -54,9 +55,10 @@ bool read_entire_file(const char* path, void* buf, size_t buf_size, size_t* out_
     FILE* f = fopen(path, "rb");
     if (!f) return false;
     size_t n = fread(buf, 1, buf_size, f);
-    fclose(f);
+    bool ok = !ferror(f);
+    if (fclose(f) != 0) ok = false;
     if (out_read) *out_read = n;
-    return true;
+    return ok;
 }
 
 // -------------------- Timing --------------------
