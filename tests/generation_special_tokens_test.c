@@ -222,6 +222,21 @@ int main(void) {
         repeated_prompt, 2, output, 32, &eos_options, &rng);
     CHECK(delayed_eos == 3 && output[2] == 4);
 
+    /* Historical EOS markers must remain sampleable and must not be
+       banned or penalized by repetition filters. */
+    const uint16_t eos_history_prompt[2] = { TOK_EOS_ID, 4 };
+    GenerationOptions reserved_history_options = fixture;
+    reserved_history_options.max_new_tokens = 1;
+    reserved_history_options.min_new_tokens = 0;
+    reserved_history_options.no_repeat_ngram_size = 1;
+    reserved_history_options.repetition_penalty = 2.0f;
+    reserved_history_options.frequency_penalty = 1.0f;
+    reserved_history_options.presence_penalty = 1.0f;
+    rng_seed(&rng, 10);
+    CHECK(generate_with_options(&model, &tokenizer, &cache,
+        eos_history_prompt, 2, output, 32, &reserved_history_options,
+        &rng) == 2);
+
     /* Byte stops still match when a decoded token contains the stop text
        but its token ID differs from the standalone encoding of that text. */
     char* saved_token_text = tokenizer.token_str[4];
