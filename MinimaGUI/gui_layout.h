@@ -92,4 +92,5 @@ extern HWND g_status_bar;
 #define IDC_LR 1069
 #define IDC_GRAD_CLIP 1070
 #define IDC_LOG_INTERVAL 1071
+#define IDC_VALIDATION_BATCHES 1072
 #endif
