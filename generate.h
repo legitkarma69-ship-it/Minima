@@ -59,6 +59,10 @@ typedef struct {
     int no_repeat_ngram_size;
     const uint16_t* stop_sequence_ids;
     int stop_sequence_len;
+    /* Optional byte substring stop. The token containing it is returned;
+       callers that decode text should truncate at the matched byte sequence. */
+    const char* stop_sequence_text;
+    int stop_sequence_text_len;
 } GenerationOptions;
 
 int generate_with_options(Model* model, Tokenizer* tok, KVCache* cache,
