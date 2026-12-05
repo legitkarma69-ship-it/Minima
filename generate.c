@@ -623,8 +623,8 @@ int generate_with_options(Model* model, Tokenizer* tok, KVCache* cache,
             const int decoded_len = tokenizer_decode(tok,
                 out_ids + prompt_len, generated_count, generated_text,
                 (int)sizeof(generated_text));
-            if (decoded_len < 0) return 0;
-            if (generation_contains_bytes(generated_text, (size_t)decoded_len,
+            if (decoded_len >= 0 &&
+                generation_contains_bytes(generated_text, (size_t)decoded_len,
                     options->stop_sequence_text,
                     (size_t)options->stop_sequence_text_len))
                 return prompt_len + generated_count;
