@@ -289,7 +289,7 @@ jobs:
           $output | ForEach-Object { Write-Host $_ }
           $output | Set-Content -Path ".\tokenizer_rebuild.log" -Encoding utf8
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (!(Test-Path ".\minima.bpe")) { throw "Tokenizer rebuild did not produce minima.bpe." }
+          if (!(Test-Path ".\checkpoints\minima.bpe")) { throw "Tokenizer rebuild did not produce minima.bpe." }
           $text = $output -join "`n"
           $expected = "valid tokenizer produced $([int]$env:VOCAB_SIZE) / $([int]$env:VOCAB_SIZE)"
           if ($text -notmatch [regex]::Escape($expected)) { throw "Tokenizer did not reach the exact requested vocabulary size." }
@@ -331,7 +331,7 @@ jobs:
           $text = $output -join "`n"
           if ($text -notmatch "Gradient allocation layout: PASS") { throw "Runtime gradient allocation layout check did not pass." }
           if ($text -notmatch "Gradient checks passed: 9 / 9") { throw "Numerical forward/backward gradient checks did not pass." }
-          foreach ($path in @(".\minima.model", ".\minima.bpe", ".\minima_training_metrics.csv", ".\minima_training_metrics.csv.meta.json")) {
+          foreach ($path in @(".\checkpoints\minima.model", ".\checkpoints\minima.bpe", ".\minima_training_metrics.csv", ".\minima_training_metrics.csv.meta.json")) {
             if (!(Test-Path $path) -or (Get-Item $path).Length -eq 0) { throw "Training output missing or empty: $path" }
           }
           $metadata = Get-Content ".\minima_training_metrics.csv.meta.json" -Raw | ConvertFrom-Json
@@ -383,8 +383,8 @@ jobs:
             tokenizer_rebuild.log
             training.log
             diagnostics.log
-            minima.model
-            minima.bpe
+            checkpoints/minima.model
+            checkpoints/minima.bpe
             minima_training_metrics.csv
             minima_training_metrics.csv.meta.json
             minima_diagnostics_metrics.csv
@@ -392,4 +392,4 @@ jobs:
             minima_token_frequency.csv
             minima_frequency_loss.csv
             minima_generation_diagnostics.csv
-            minima.segment_best.model
+            checkpoints/minima.segment_best.model
