@@ -28,7 +28,7 @@ static int check_case(const Tokenizer* tok, const uint8_t* input,
         memcmp(chunked, reference,
             (size_t)reference_count * sizeof(uint16_t)) != 0;
     if (failed)
-        fprintf(stderr, "chunked tokenizer mismatch: %s (chunked=%d parallel=%d reference=%d)\\n",
+        fprintf(stderr, "chunked tokenizer mismatch: %s (chunked=%d parallel=%d reference=%d)\n",
             label, chunked_count, parallel_count, reference_count);
     return failed;
 }
@@ -47,7 +47,7 @@ int main(void) {
     Tokenizer tok;
     if (!tokenizer_train(&tok, &arena, sample, sample_len, 330) ||
         tok.vocab_size != 330) {
-        fprintf(stderr, "could not train boundary-test tokenizer to 330 entries\\n");
+        fprintf(stderr, "could not train boundary-test tokenizer to 330 entries\n");
         arena_free(&arena);
         free(sample);
         return 1;
@@ -58,7 +58,7 @@ int main(void) {
     for (int i = 0; i < tok.vocab_size; ++i)
         if (tok.token_len[i] > max_token_len) max_token_len = tok.token_len[i];
     if (max_token_len < TOK_MAX_TOKEN_LEN) {
-        fprintf(stderr, "boundary-test tokenizer did not learn a 64-byte token (max=%d)\\n",
+        fprintf(stderr, "boundary-test tokenizer did not learn a 64-byte token (max=%d)\n",
             max_token_len);
         arena_free(&arena);
         return 1;
@@ -112,6 +112,6 @@ int main(void) {
     free(input); free(chunked); free(parallel); free(reference);
     arena_free(&arena);
     if (failed) return 1;
-    printf("Chunked tokenizer boundary and overlap equivalence: PASS\\n");
+    printf("Chunked tokenizer boundary and overlap equivalence: PASS\n");
     return 0;
 }
