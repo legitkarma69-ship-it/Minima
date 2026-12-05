@@ -316,10 +316,10 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             options.batch_size, options.sequence_length, model->vocab_size);
         if (!isfinite(loss)) {
             if (checkpoint_save(checkpoint_path, model, opt, rng, tokenizer_hash))
-                printf("Recovery checkpoint saved at optimizer step %lld before abort.\\n",
+                printf("Recovery checkpoint saved at optimizer step %lld before abort.\n",
                     (long long)opt->step);
             else
-                printf("WARNING: recovery checkpoint rejected; the previous checkpoint was preserved.\\n");
+                printf("WARNING: recovery checkpoint rejected; the previous checkpoint was preserved.\n");
             die("training loss became non-finite");
         }
 
@@ -331,10 +331,10 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             options.grad_clip_norm, &gradient_was_clipped);
         if (!isfinite(gradient_norm)) {
             if (checkpoint_save(checkpoint_path, model, opt, rng, tokenizer_hash))
-                printf("Recovery checkpoint saved at optimizer step %lld before abort.\\n",
+                printf("Recovery checkpoint saved at optimizer step %lld before abort.\n",
                     (long long)opt->step);
             else
-                printf("WARNING: recovery checkpoint rejected; the previous checkpoint was preserved.\\n");
+                printf("WARNING: recovery checkpoint rejected; the previous checkpoint was preserved.\n");
             die("gradient norm became non-finite; optimizer update was skipped");
         }
         gradient_norm_sum += gradient_norm;
