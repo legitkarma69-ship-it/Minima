@@ -70,8 +70,9 @@ bool optim_init_type(Optim* opt, const Model* model, Arena* arena,
 // One optimizer step. `grads` has the same parameter layout as `model`.
 void optim_step(Optim* opt, Model* model, const Model* grads);
 
-// Deterministic scalar regression test for the AdamW update.
+// Deterministic scalar regression checks for optimizer update semantics.
 bool optim_check_adamw(void);
+bool optim_check_lion(void);
 
 // Optional: learning-rate schedule helper
 float optim_lr_cosine(float base_lr, int64_t step, int64_t warmup, int64_t total);
