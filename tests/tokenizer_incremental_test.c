@@ -24,20 +24,20 @@ static int compare_trainers(const uint8_t* sample, size_t sample_len,
 
     if (!tokenizer_train_reference(&reference_tokenizer, &reference_arena,
             sample, sample_len, target_vocab)) {
-        fprintf(stderr, "Reference trainer failed (bytes=%zu, vocab=%d).\\n",
+        fprintf(stderr, "Reference trainer failed (bytes=%zu, vocab=%d).\n",
             sample_len, target_vocab);
         return 0;
     }
     if (!tokenizer_train_incremental(&incremental_tokenizer,
             &incremental_arena, sample, sample_len, target_vocab)) {
-        fprintf(stderr, "Incremental trainer failed (bytes=%zu, vocab=%d).\\n",
+        fprintf(stderr, "Incremental trainer failed (bytes=%zu, vocab=%d).\n",
             sample_len, target_vocab);
         return 0;
     }
 
     if (!tokenizer_fingerprint(&reference_tokenizer) ||
         !tokenizer_fingerprint(&incremental_tokenizer)) {
-        fprintf(stderr, "Trainer produced an invalid tokenizer (bytes=%zu).\\n",
+        fprintf(stderr, "Trainer produced an invalid tokenizer (bytes=%zu).\n",
             sample_len);
         return 0;
     }
@@ -55,7 +55,7 @@ static int compare_trainers(const uint8_t* sample, size_t sample_len,
         incremental_reference_count != incremental_fast_count ||
         memcmp(reference_ids, incremental_ids,
             (size_t)incremental_reference_count * sizeof(uint16_t)) != 0) {
-        fprintf(stderr, "Incremental encoder mismatch against reference (bytes=%zu).\\n",
+        fprintf(stderr, "Incremental encoder mismatch against reference (bytes=%zu).\n",
             sample_len);
         return 0;
     }
@@ -65,7 +65,7 @@ static int compare_trainers(const uint8_t* sample, size_t sample_len,
         (int)sizeof(incremental_decoded));
     if (decoded != (int)sample_len ||
         memcmp(incremental_decoded, sample, sample_len) != 0) {
-        fprintf(stderr, "Incremental tokenizer failed lossless round-trip (bytes=%zu).\\n",
+        fprintf(stderr, "Incremental tokenizer failed lossless round-trip (bytes=%zu).\n",
             sample_len);
         return 0;
     }
@@ -81,7 +81,7 @@ static int compare_trainers(const uint8_t* sample, size_t sample_len,
         legacy_reference_count != legacy_fast_count ||
         memcmp(reference_ids, incremental_ids,
             (size_t)legacy_reference_count * sizeof(uint16_t)) != 0) {
-        fprintf(stderr, "Legacy encoder mismatch against reference (bytes=%zu).\\n",
+        fprintf(stderr, "Legacy encoder mismatch against reference (bytes=%zu).\n",
             sample_len);
         return 0;
     }
