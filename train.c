@@ -190,6 +190,10 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     // ------------------------------------------------------------------
     // 7. Continue training; optimizer step and RNG state are global
     // ------------------------------------------------------------------
+    const char* checkpoint_path = options.checkpoint_path
+        ? options.checkpoint_path : MINIMA_MODEL_PATH;
+    const char* best_checkpoint_path = options.best_checkpoint_path
+        ? options.best_checkpoint_path : MINIMA_BEST_MODEL_PATH;
     const char* validation_error = NULL;
     if (!train_run_validate_inputs(model, opt, grads, temp, all_ids,
             train_tokens, validation_tokens, rng, options, &validation_error))
