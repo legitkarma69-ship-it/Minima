@@ -8,9 +8,6 @@
 
 #include <io.h>
 #include <windows.h>
-#ifdef _MSC_VER
-#include <intrin.h>
-#endif
 
 // ------------------------------------------------------------------
 // Internal helpers
@@ -392,16 +389,6 @@ typedef struct {
     uint32_t heap_pos_plus1;
 } BpePairState;
 
-static uint32_t bpe_ctz64(uint64_t value) {
-#ifdef _MSC_VER
-    unsigned long bit = 0;
-    _BitScanForward64(&bit, value);
-    return (uint32_t)bit;
-#else
-    return (uint32_t)__builtin_ctzll(value);
-#endif
-}
-
 static bool bpe_pair_better(const BpePairState* states,
     uint32_t left_slot, uint32_t right_slot) {
     if (states[left_slot].count != states[right_slot].count)
@@ -526,7 +513,6 @@ static bool bpe_pair_add(BpeNode* nodes, const Tokenizer* tok,
     if (slot == BPE_NONE || states[slot].count == UINT32_MAX)
         return false;
 
-    const bool was_empty = states[slot].count == 0;
     nodes[left_index].pair_slot = slot;
     nodes[left_index].occ_prev = states[slot].tail;
     nodes[left_index].occ_next = BPE_NONE;
