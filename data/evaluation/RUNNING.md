@@ -20,7 +20,7 @@ The default executable path is the repository's `x64/Release/Minima.exe`. The ru
 ```powershell
 python tools/evaluate_logic.py `
   --exe "path\to\Minima.exe" `
-  --workdir "path\to\checkpoint-folder" `
+  --workdir "path\to\repository-root" `
   --output "logic_results.jsonl"
 ```
 
