@@ -25,7 +25,7 @@ Formatting rules for `chatlogs.txt`:
 
 - Use `Human:` for user turns and `Assistant:` for assistant turns. Keep spelling and capitalization consistent.
 - Put one speaker turn on each line. Keep the speaker label and message on the same line.
-- Separate conversations with one blank line.
+- Separate conversations with one blank line. Blank separator lines are structural and are omitted from the training token stream.
 - Keep consecutive turns in the same conversation together, in their original order.
 - The trainer inserts EOS after every Assistant line and keeps the train/validation split at a complete Assistant-reply boundary. Human lines do not receive EOS.
 - Prefer complete exchanges. Do not leave an unanswered final Human turn or an incomplete Assistant response.
