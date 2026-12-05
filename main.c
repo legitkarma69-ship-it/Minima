@@ -1019,12 +1019,30 @@ int main(int argc, char** argv) {
         if (!checkpoint_loaded && !resume_from_previous) {
             OptimizerType previous_optimizer = optimizer_type;
             if (checkpoint_read_optimizer_type(previous_model_path,
-                    &previous_optimizer) &&
-                previous_optimizer == optimizer_type &&
-                checkpoint_load(previous_model_path, &model, &opt,
-                    &rng, tokenizer_hash)) {
-                resume_from_previous = true;
-                checkpoint_loaded = true;
+                    &previous_optimizer)) {
+                if (previous_optimizer != optimizer_type) {
+                    if (options.optimizer_explicit) {
+                        printf("Previous checkpoint uses a different optimizer than the explicit request; skipping archive recovery.\\n");
+                    } else {
+                        const float recovery_lr = opt.lr;
+                        const float recovery_beta1 = opt.beta1;
+                        const float recovery_beta2 = opt.beta2;
+                        const float recovery_eps = opt.eps;
+                        const float recovery_weight_decay = opt.weight_decay;
+                        if (!optim_init_type(&opt, &model, &arena,
+                                previous_optimizer, recovery_lr,
+                                recovery_beta1, recovery_beta2,
+                                recovery_eps, recovery_weight_decay))
+                            die("could not initialize optimizer for previous checkpoint recovery");
+                        optimizer_type = previous_optimizer;
+                    }
+                }
+                if (previous_optimizer == optimizer_type &&
+                    checkpoint_load(previous_model_path, &model, &opt,
+                        &rng, tokenizer_hash)) {
+                    resume_from_previous = true;
+                    checkpoint_loaded = true;
+                }
             }
         }
         if (!checkpoint_loaded)
