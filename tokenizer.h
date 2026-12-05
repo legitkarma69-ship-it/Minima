@@ -67,7 +67,7 @@ bool tokenizer_train_reference_segments(Tokenizer* tok, Arena* arena,
     const uint8_t* sample, size_t sample_len,
     const size_t* segment_ends, size_t segment_count, int target_vocab);
 
-/* Incremental linked-sequence / indexed-heap trainer under equivalence test. */
+/* Incremental linked-sequence / indexed-heap BPE trainer. */
 bool tokenizer_train_incremental(Tokenizer* tok, Arena* arena,
     const uint8_t* sample, size_t sample_len, int target_vocab);
 bool tokenizer_train_incremental_segments(Tokenizer* tok, Arena* arena,
