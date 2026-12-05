@@ -90,4 +90,5 @@ extern HWND g_status_bar;
 #define IDC_RELIABLE_DEFAULTS 1067
 #define IDC_VOCAB4096_DEFAULTS 1068
 #define IDC_LR 1069
+#define IDC_GRAD_CLIP 1070
 #endif
