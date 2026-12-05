@@ -23,6 +23,7 @@ int main(void) {
     const uint8_t chat[] =
         "Human: hi\n"
         "Assistant: hello\n"
+        "\n"
         "Human: again\n"
         "Assistant: bye\n";
     const size_t chat_len = sizeof(chat) - 1;
@@ -34,7 +35,7 @@ int main(void) {
         chat_len, encoded, (int)(sizeof(encoded) / sizeof(encoded[0])),
         &is_chat);
     CHECK(is_chat);
-    CHECK(count == (int)chat_len + 2);
+    CHECK(count == (int)chat_len + 1);
 
     size_t position = 0;
     int token_index = 0;
@@ -44,11 +45,17 @@ int main(void) {
             position++;
         const size_t end = position;
         if (position < chat_len) position++;
-        for (size_t i = start; i < position; ++i)
-            CHECK(encoded[token_index++] == (uint16_t)(TOK_BYTE_START + chat[i]));
-        if (end - start >= 10 &&
-            memcmp(chat + start, "Assistant:", 10) == 0)
-            CHECK(encoded[token_index++] == TOK_EOS_ID);
+        bool blank_line = true;
+        for (size_t i = start; i < end; ++i)
+            if (chat[i] != ' ' && chat[i] != '\t' && chat[i] != '\r')
+                blank_line = false;
+        if (!blank_line) {
+            for (size_t i = start; i < position; ++i)
+                CHECK(encoded[token_index++] == (uint16_t)(TOK_BYTE_START + chat[i]));
+            if (end - start >= 10 &&
+                memcmp(chat + start, "Assistant:", 10) == 0)
+                CHECK(encoded[token_index++] == TOK_EOS_ID);
+        }
     }
     CHECK(token_index == count);
 
