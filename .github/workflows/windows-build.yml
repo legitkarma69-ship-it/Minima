@@ -113,7 +113,7 @@ jobs:
           & cmd.exe /d /s /c $command
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Test source-balanced streaming corpus sampler
+      - name: Test source-balanced corpus sampling and 64-bit file offsets
         shell: pwsh
         run: |
           $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
