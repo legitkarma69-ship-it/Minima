@@ -45,11 +45,6 @@ static uint64_t checkpoint_hash_update(uint64_t hash,
     return hash;
 }
 
-static uint64_t checkpoint_hash_bytes(const void* data, size_t length) {
-    return checkpoint_hash_update(CHECKPOINT_HASH_OFFSET,
-        (const unsigned char*)data, length);
-}
-
 static bool checkpoint_floats_are_finite(const float* values, size_t count) {
     if (!values) return false;
     for (size_t i = 0; i < count; ++i)
@@ -254,25 +249,25 @@ bool checkpoint_save(const char* path, const Model* model, const Optim* opt,
     MODEL_ARRAYS(WRITE_MODEL);
     OPT_ARRAYS(WRITE_OPT_MOMENTS);
 
-    /* Hash the serialized payload itself, not a reconstructed in-memory view. */
+    /* Hash the complete serialized header and payload before appending the hash. */
     if (fflush(f) != 0) goto fail;
-    const __int64 payload_end = _ftelli64(f);
-    if (payload_end < ( __int64)CHECKPOINT_V6_PAYLOAD_OFFSET ||
-        _fseeki64(f, ( __int64)CHECKPOINT_V6_PAYLOAD_OFFSET, SEEK_SET) != 0)
+    const __int64 checkpoint_end = _ftelli64(f);
+    if (checkpoint_end < (__int64)CHECKPOINT_V6_PAYLOAD_OFFSET ||
+        _fseeki64(f, 0, SEEK_SET) != 0)
         goto fail;
     unsigned char hash_buffer[65536];
-    uint64_t payload_hash = CHECKPOINT_HASH_OFFSET;
-    uint64_t remaining = (uint64_t)(payload_end -
-        ( __int64)CHECKPOINT_V6_PAYLOAD_OFFSET);
+    uint64_t checkpoint_hash = CHECKPOINT_HASH_OFFSET;
+    uint64_t remaining = (uint64_t)checkpoint_end;
     while (remaining > 0) {
         const size_t chunk = remaining > sizeof(hash_buffer)
             ? sizeof(hash_buffer) : (size_t)remaining;
         if (fread(hash_buffer, 1, chunk, f) != chunk) goto fail;
-        payload_hash = checkpoint_hash_update(payload_hash, hash_buffer, chunk);
+        checkpoint_hash = checkpoint_hash_update(
+            checkpoint_hash, hash_buffer, chunk);
         remaining -= chunk;
     }
-    if (_fseeki64(f, payload_end, SEEK_SET) != 0 ||
-        !write_bytes(f, &payload_hash, sizeof(payload_hash), 1) ||
+    if (ferror(f) || _fseeki64(f, checkpoint_end, SEEK_SET) != 0 ||
+        !write_bytes(f, &checkpoint_hash, sizeof(checkpoint_hash), 1) ||
         fflush(f) != 0 || _commit(_fileno(f)) != 0)
         goto fail;
     if (fclose(f) != 0) {
@@ -459,13 +454,27 @@ bool checkpoint_load(const char* path, Model* model, Optim* opt,
     OPT_ARRAYS(READ_OPT_MOMENTS);
 
     if (version == CHECKPOINT_VERSION_V6) {
-        uint64_t expected_payload_hash = 0;
-        if (!read_bytes(f, &expected_payload_hash,
-                sizeof(expected_payload_hash), 1))
+        uint64_t expected_checkpoint_hash = 0;
+        const __int64 checkpoint_end = _ftelli64(f);
+        if (checkpoint_end < (__int64)CHECKPOINT_V6_PAYLOAD_OFFSET ||
+            _fseeki64(f, 0, SEEK_SET) != 0)
             goto fail;
-        const uint64_t actual_payload_hash = checkpoint_hash_bytes(
-            staging, staged_floats * sizeof(float));
-        if (actual_payload_hash != expected_payload_hash) goto fail;
+        unsigned char hash_buffer[65536];
+        uint64_t actual_checkpoint_hash = CHECKPOINT_HASH_OFFSET;
+        uint64_t remaining = (uint64_t)checkpoint_end;
+        while (remaining > 0) {
+            const size_t chunk = remaining > sizeof(hash_buffer)
+                ? sizeof(hash_buffer) : (size_t)remaining;
+            if (fread(hash_buffer, 1, chunk, f) != chunk) goto fail;
+            actual_checkpoint_hash = checkpoint_hash_update(
+                actual_checkpoint_hash, hash_buffer, chunk);
+            remaining -= chunk;
+        }
+        if (ferror(f) || _fseeki64(f, checkpoint_end, SEEK_SET) != 0 ||
+            !read_bytes(f, &expected_checkpoint_hash,
+                sizeof(expected_checkpoint_hash), 1) ||
+            actual_checkpoint_hash != expected_checkpoint_hash)
+            goto fail;
     }
 
     // Reject truncated files, unexpected trailing bytes, and non-finite state.
