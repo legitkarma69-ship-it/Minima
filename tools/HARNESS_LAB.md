@@ -38,7 +38,7 @@ Preview the built-in experiment hypotheses:
 
 Run the baseline and three controlled variants:
 
-    python tools/harness_lab.py run --workdir "path\to\checkpoint-folder"
+    python tools/harness_lab.py run --workdir "path\to\repository-root"
 
 A run is stored under runs/harness_lab/<UTC timestamp>/. Each profile gets:
 
@@ -54,14 +54,14 @@ run sequentially to avoid CPU contention and keep comparisons interpretable.
 
 To run a subset:
 
-    python tools/harness_lab.py run --workdir "path\to\checkpoint-folder" --profiles baseline,repeat_guard
+    python tools/harness_lab.py run --workdir "path\to\repository-root" --profiles baseline,repeat_guard
 
 Custom proposals can be supplied as a JSON object mapping profile names to
 generation-setting overrides. Built-in profiles remain available alongside
 the custom ones:
 
     python tools/harness_lab.py plan --profiles careful --profiles-file experiments.json
-    python tools/harness_lab.py run --workdir "path\to\checkpoint-folder" --profiles baseline,careful --profiles-file experiments.json
+    python tools/harness_lab.py run --workdir "path\to\repository-root" --profiles baseline,careful --profiles-file experiments.json
 
 For a checkpoint trained with non-default dimensions, pass the matching
 architecture values to run, for example --vocab-size 2048 --dim 128 --layers 8
