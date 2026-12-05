@@ -250,7 +250,7 @@ void gui_pages_create_content(HWND parent, GuiPageControls* page_controls,
     SendMessageW(g_corpus_mix,CB_ADDSTRING,0,(LPARAM)L"equal");
     SendMessageW(g_corpus_mix,CB_SETCURSEL,0,0);
     REGISTER_ADVANCED(CreateWindowW(L"STATIC",L"Clip norm",WS_CHILD|WS_VISIBLE,300,362,82,18,parent,NULL,NULL,NULL));
-    g_grad_clip=CreateWindowW(L"EDIT",L"1.0",WS_CHILD|WS_VISIBLE|WS_BORDER,390,358,60,23,parent,NULL,NULL,NULL); REGISTER_ADVANCED(g_grad_clip);
+    g_grad_clip=CreateWindowW(L"EDIT",L"1.0",WS_CHILD|WS_VISIBLE|WS_BORDER,390,358,60,23,parent,(HMENU)(INT_PTR)IDC_GRAD_CLIP,NULL,NULL); REGISTER_ADVANCED(g_grad_clip);
     REGISTER_ADVANCED(CreateWindowW(L"STATIC",L"Total steps",WS_CHILD|WS_VISIBLE,535,329,65,18,parent,NULL,NULL,NULL));
     g_total_steps=CreateWindowW(L"EDIT",L"100000",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,600,326,70,23,parent,NULL,NULL,NULL); REGISTER_ADVANCED(g_total_steps);
 
