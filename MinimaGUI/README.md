@@ -12,7 +12,7 @@ The frontend is a separate native Win32 application written in C. It launches `M
 
 The GUI saves its settings and corpus-file list in `minima_gui.ini` beside the executables, and restores them on the next launch.
 
-The engine working directory is the executable directory. Keep the `data` folder and checkpoint/tokenizer files in the locations expected by the engine.
+The engine working directory is the executable directory. Training corpora and ordinary run logs retain their existing locations. The GUI passes `--checkpoint-dir ..\\..\\checkpoints`, so the active model and matching tokenizer are stored in the repository-root `checkpoints/` folder rather than inside the ignored `x64/Release` build output.
 
 ## Training controls
 
