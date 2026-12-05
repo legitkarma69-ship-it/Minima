@@ -1200,7 +1200,7 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
         return;
     }
     if(chat_mode && (!checkpoint_artifact_exists(L"minima.model") ||
-                     !engine_sidecar_exists(L"checkpoints\\minima.bpe"))){
+                     !checkpoint_artifact_exists(L"minima.bpe"))){
         MessageBoxW(g_window,L"No checkpoint/tokenizer found. Train a model first, then start chat.",
             L"ProjectMinima",MB_ICONWARNING);
         return;
@@ -1460,7 +1460,7 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
 
 static void start_logic_evaluation(void) {
     if (InterlockedCompareExchange(&g_running, 0, 0)) return;
-    if (!engine_sidecar_exists(L"checkpoints\\minima.model") || !engine_sidecar_exists(L"checkpoints\\minima.bpe")) {
+    if (!checkpoint_artifact_exists(L"minima.model") || !checkpoint_artifact_exists(L"minima.bpe")) {
         MessageBoxW(g_window, L"Train a model and create minima.bpe before running the evaluation.", L"24-question evaluation", MB_ICONWARNING);
         return;
     }
