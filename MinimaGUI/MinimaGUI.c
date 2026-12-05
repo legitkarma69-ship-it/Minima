@@ -983,6 +983,23 @@ static HWND resolve_log_interval_control(void) {
     return recovered;
 }
 
+static HWND resolve_validation_batches_control(void) {
+    wchar_t actual_class[64] = L"";
+    if (g_validation_batches && IsWindow(g_validation_batches) &&
+        GetParent(g_validation_batches) == g_window &&
+        GetDlgCtrlID(g_validation_batches) == IDC_VALIDATION_BATCHES &&
+        GetClassNameW(g_validation_batches, actual_class, (int)_countof(actual_class)) &&
+        _wcsicmp(actual_class, L"Edit") == 0)
+        return g_validation_batches;
+
+    HWND recovered = find_child_control_by_id_class(g_window, IDC_VALIDATION_BATCHES, L"Edit");
+    if (recovered) {
+        g_validation_batches = recovered;
+        append_log(L"Recovered the validation-batches EDIT control by matching its control ID and class.\\r\\n");
+    }
+    return recovered;
+}
+
 static BOOL append_option(wchar_t* command, size_t capacity,
     const wchar_t* name, HWND control) {
     wchar_t class_name[64] = L"", value[128] = L"";
@@ -1335,7 +1352,7 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
            !append_integer_option(command,_countof(command),L"--warmup",g_warmup,2147483647u) ||
 
            !append_option(command,_countof(command),L"--log-interval",resolve_log_interval_control()) ||
-           !append_option(command,_countof(command),L"--validation-batches",g_validation_batches) ||
+           !append_option(command,_countof(command),L"--validation-batches",resolve_validation_batches_control()) ||
            !append_option(command,_countof(command),L"--validation-interval",g_validation_interval) ||
            !append_option(command,_countof(command),L"--checkpoint-interval",g_checkpoint_interval) ||
            !append_option(command,_countof(command),L"--checkpoint-retention",g_checkpoint_retention) ||
