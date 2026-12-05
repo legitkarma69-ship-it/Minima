@@ -21,7 +21,7 @@ static const wchar_t* const g_edit_keys[43] = {
     L"min_new_tokens", L"sampling_seed", L"stop_sequence", L"checkpoint_retention"
 };
 static const wchar_t* const g_edit_defaults[43] = {
-    L"2000", L"4096", L"128", L"2", L"4", L"256", L"128", L"1", L"128",
+    L"2000", L"4096", L"128", L"2", L"4", L"256", L"128", L"4", L"128",
     L"0.0003", L"500", L"100000", L"500", L"1000", L"8", L"1000", L"1234",
     L"4194304", L"0.8", L"40", L"0.9", L"1.1", L"64", L"1.0",
     L"0.01", L"8", L"85", L"10", L"8", L"95", L"8", L"", L"0.9", L"0.95", L"0.00000001",
