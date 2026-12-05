@@ -70,8 +70,7 @@ After training, the program writes the paired model artifacts under `checkpoints
   for AdamW or one momentum array for Lion), hyperparameters, and optimizer step.
 
 New saves use checkpoint format version 6. It stores the training RNG state,
-the exact tokenizer fingerprint, and a checksum of the serialized model and
-optimizer payload. The loader also rejects non-finite state. Version-4 and
+the exact tokenizer fingerprint, and a checksum covering the serialized header, model, and optimizer payload. The loader also rejects non-finite state. Version-4 and
 version-5 checkpoints remain readable; version-3 and older checkpoints are
 unsupported. If the primary checkpoint is invalid, Minima tries
 `minima.model.prev.1` and restores the validated archive as the primary file.
