@@ -27,12 +27,13 @@ Formatting rules for `chatlogs.txt`:
 - Put one speaker turn on each line. Keep the speaker label and message on the same line.
 - Separate conversations with one blank line.
 - Keep consecutive turns in the same conversation together, in their original order.
+- The trainer inserts EOS after every Assistant line and keeps the train/validation split at a complete Assistant-reply boundary. Human lines do not receive EOS.
 - Prefer complete exchanges. Do not leave an unanswered final Human turn or an incomplete Assistant response.
 - Preserve natural wording, punctuation, and meaningful paragraph breaks. Avoid artificial spelling, excessive filler, and duplicated conversations.
 - Do not mix book chapters, metadata, source notes, or preference-ranking records into this file.
 - Do not add a `System:` role yet. The current conversational format supports Human and Assistant turns only.
 
-The interactive chat engine uses the same serialized structure at inference time: it supplies `Human: <message>\nAssistant:` and carries the generated assistant response into the next turn. Use `/clear` in chat to discard the current conversation history and begin a fresh context. Generation Lab intentionally remains a raw text-continuation test and does not add conversational role tags.
+The interactive chat engine uses the same serialized structure at inference time: it supplies `Human: <message>\nAssistant:` and carries the generated assistant response into the next turn. Generation now stops when the model emits EOS, and the chat corpus teaches that boundary after each Assistant reply. Use `/clear` in chat to discard the current conversation history and begin a fresh context. Generation Lab intentionally remains a raw text-continuation test and does not add conversational role tags.
 
 UTF-8 files with or without a byte-order mark (BOM) are supported. LF and CRLF line endings are both accepted.
 
@@ -42,13 +43,14 @@ When launched from the Visual Studio project working directory, ProjectMinima ch
 
 - `../data/books.txt`
 - `../data/chatlogs.txt`
+- `../data/britannica.txt` (when present)
 
 When launched from the repository root, it checks the same files under `data/`.
 
 You can also pass explicit paths as command-line arguments:
 
 ```text
-Minima.exe ..\data\books.txt ..\data\chatlogs.txt
+Minima.exe ..\data\books.txt ..\data\chatlogs.txt ..\data\britannica.txt
 ```
 
 Empty or missing default files are skipped. If neither contains text, the program uses its small built-in synthetic corpus so the smoke tests remain runnable.
@@ -89,9 +91,10 @@ Minima.exe [--resume] [--steps N] [--checkpoint-dir PATH] [corpus.txt ...]
 
 `--checkpoint-dir PATH` selects where the active model/tokenizer pair is stored. It defaults to `checkpoints/` under the current working directory.
 
-- A normal run starts a new model and tokenizer and runs 2,000 steps by default.
+- A normal CLI run starts a new model and tokenizer and runs 10,000 steps by
+  default. GUI presets may choose a smaller run length.
 - `--steps N` changes the number of additional optimizer steps in that run.
-- `--resume --steps 2000` loads the existing tokenizer, model, AdamW moments,
+- `--resume --steps 2000` loads the existing tokenizer, model, optimizer state,
   global optimizer step, and training RNG state, then performs 2,000 more steps.
 - Corpus paths can follow the options. If none are supplied, the normal default
   paths are used.
@@ -101,8 +104,8 @@ every 1,000 steps by default and at the end of each run. Checkpoint replacement
 is atomic, and the previous archives are retained. An interrupted run therefore
 loses at most 999 completed optimizer steps between scheduled saves. A
 non-finite loss or gradient norm triggers an attempt to save the latest finite
-model/optimizer state before the process aborts. The AdamW bias-correction counter and
-random training-sample sequence continue from their saved states.
+model/optimizer state before the process aborts. The optimizer step counter, optimizer state, and random training-sample
+sequence continue from their saved states.
 
 The learning-rate schedule uses the absolute optimizer step and is stored in
 the checkpoint. A resumed run continues the same warmup/cosine schedule rather
