@@ -171,7 +171,7 @@ int main(void) {
         CHECK(compare_trainers(sample, length, 300 + (int)(next_random() % 100)));
     }
 
-    puts("Incremental trainer equivalence tests passed.");
+    puts("Incremental trainer correctness tests passed.");
     arena_free(&reference_arena);
     arena_free(&incremental_arena);
     return 0;
