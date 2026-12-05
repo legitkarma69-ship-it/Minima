@@ -262,6 +262,14 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
 
     double train_loss_sum = 0.0;
     int train_loss_count = 0;
+    double profile_sampling_seconds = 0.0;
+    double profile_forward_seconds = 0.0;
+    double profile_loss_seconds = 0.0;
+    double profile_backward_seconds = 0.0;
+    double profile_optimizer_seconds = 0.0;
+    double profile_validation_seconds = 0.0;
+    double profile_checkpoint_seconds = 0.0;
+    double stage_started = 0.0;
     double gradient_norm_sum = 0.0;
     double gradient_norm_max = 0.0;
     int gradient_norm_count = 0;
@@ -285,6 +293,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
                 (long long)opt->step);
             break;
         }
+        stage_started = now_seconds();
         arena_reset(temp);
         if (!activations_init(&act, temp, options.batch_size, options.sequence_length, model))
             die("activation allocation failed");
@@ -305,15 +314,20 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
                 batch_targets[b * options.sequence_length + t] = all_ids[start + t + 1];
             }
         }
+        profile_sampling_seconds += now_seconds() - stage_started;
 
+        stage_started = now_seconds();
         float* logits = model_forward(model, &act,
             batch_tokens, options.batch_size, options.sequence_length);
+        profile_forward_seconds += now_seconds() - stage_started;
         if (!logits) die("model_forward failed");
 
         /* Reuse the logits allocation for the gradient; no second
            vocabulary-sized temporary buffer is needed during training. */
+        stage_started = now_seconds();
         const float loss = loss_cross_entropy(logits, batch_targets, logits,
             options.batch_size, options.sequence_length, model->vocab_size);
+        profile_loss_seconds += now_seconds() - stage_started;
         if (!isfinite(loss)) {
             if (checkpoint_save(checkpoint_path, model, opt, rng, tokenizer_hash))
                 printf("Recovery checkpoint saved at optimizer step %lld before abort.\n",
@@ -323,12 +337,14 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             die("training loss became non-finite");
         }
 
+        stage_started = now_seconds();
         gradients_zero(grads, model);
         model_backward(model, grads, &act, logits,
             batch_tokens, options.batch_size, options.sequence_length);
         bool gradient_was_clipped = false;
         const double gradient_norm = gradients_clip_global_norm(grads, model,
             options.grad_clip_norm, &gradient_was_clipped);
+        profile_backward_seconds += now_seconds() - stage_started;
         if (!isfinite(gradient_norm)) {
             if (checkpoint_save(checkpoint_path, model, opt, rng, tokenizer_hash))
                 printf("Recovery checkpoint saved at optimizer step %lld before abort.\n",
@@ -343,11 +359,14 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         if (gradient_was_clipped) clipped_steps++;
 
         // Use the next absolute optimizer step, independent of process restarts.
+        stage_started = now_seconds();
         const int64_t scheduled_step = opt->step + 1;
         opt->lr = opt->schedule_type == 1 ? opt->schedule_base_lr :
             optim_lr_cosine(opt->schedule_base_lr, scheduled_step,
                 opt->schedule_warmup_steps, opt->schedule_total_steps);
         optim_step(opt, model, grads);
+        profile_optimizer_seconds += now_seconds() - stage_started;
+        stage_started = now_seconds();
         const bool manual_save_requested=consume_file_signal(options.save_file);
         if (opt->step % options.checkpoint_interval == 0 || manual_save_requested) {
             if (!checkpoint_archive_previous(checkpoint_path, options.checkpoint_retention))
@@ -357,6 +376,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             printf("Checkpoint saved at optimizer step %lld (archive retention %d)\n",
                 (long long)opt->step, options.checkpoint_retention);
         }
+        profile_checkpoint_seconds += now_seconds() - stage_started;
 
         train_loss_sum += loss;
         train_loss_count++;
@@ -367,10 +387,12 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             if ((opt->step % options.validation_interval)==0 ||
                 local_step==options.steps-1 || stop_file_exists(options.stop_file) ||
                 !isfinite(last_validation_loss)) {
+                stage_started = now_seconds();
                 last_validation_loss=evaluate_loss(model,temp,all_ids,
                     options.corpus_sources,options.corpus_source_count,
                     options.corpus_mix,true,options.validation_batches,
                     options.batch_size,options.sequence_length);
+                profile_validation_seconds += now_seconds() - stage_started;
                 if(!isfinite(last_validation_loss))die("validation loss evaluation failed");
             }
             const float validation_loss=last_validation_loss;
@@ -378,9 +400,11 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
                 best_validation_loss = validation_loss;
                 best_validation_step = opt->step;
                 if (!options.diagnostics_only) {
+                    stage_started = now_seconds();
                     if (!checkpoint_save(best_checkpoint_path, model, opt,
                         rng, tokenizer_hash))
                         die("best-segment checkpoint save failed");
+                    profile_checkpoint_seconds += now_seconds() - stage_started;
                     printf("Best segment checkpoint saved at optimizer step %lld (valid %.4f)\n",
                         (long long)best_validation_step, best_validation_loss);
                 }
@@ -427,16 +451,19 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
 
     const int64_t final_step = opt->step;
     if (!options.diagnostics_only && (final_step == initial_step || final_step % options.checkpoint_interval != 0)) {
+        stage_started = now_seconds();
         if (!checkpoint_archive_previous(checkpoint_path, options.checkpoint_retention))
             printf("WARNING: could not rotate checkpoint archives before the final save.\n");
         if (!checkpoint_save(checkpoint_path, model, opt, rng, tokenizer_hash))
             die("final checkpoint save failed");
+        profile_checkpoint_seconds += now_seconds() - stage_started;
     }
     const double training_seconds=(double)(clock()-training_started)/CLOCKS_PER_SEC;
     fclose(metrics);
     printf("\nTraining segment complete: %lld -> %lld\n",
         (long long)initial_step, (long long)final_step);
 
+    stage_started = now_seconds();
     const float final_train_loss = evaluate_loss(model, temp, all_ids,
         options.corpus_sources, options.corpus_source_count, options.corpus_mix,
         false, options.validation_batches, options.batch_size,
@@ -445,6 +472,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         options.corpus_sources, options.corpus_source_count, options.corpus_mix,
         true, options.validation_batches, options.batch_size,
         options.sequence_length);
+    profile_validation_seconds += now_seconds() - stage_started;
     if (!isfinite(final_train_loss) || !isfinite(final_validation_loss))
         die("final loss diagnostics are unavailable");
     if (final_validation_loss < best_validation_loss) {
@@ -461,6 +489,21 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     printf("  valid loss      : %.4f\n", final_validation_loss);
     printf("  valid perplexity: %.2f\n", expf(final_validation_loss));
     printf("  training duration: %.2f seconds\n",training_seconds);
+    const double profiled_seconds = profile_sampling_seconds +
+        profile_forward_seconds + profile_loss_seconds +
+        profile_backward_seconds + profile_optimizer_seconds +
+        profile_validation_seconds + profile_checkpoint_seconds;
+    if (profiled_seconds > 0.0) {
+        const double steps = (double)(final_step - initial_step);
+        printf("  stage profile (wall seconds): sample %.3f | forward %.3f | loss %.3f | backward %.3f | optimizer %.3f | validation %.3f | checkpoint %.3f\n",
+            profile_sampling_seconds, profile_forward_seconds,
+            profile_loss_seconds, profile_backward_seconds,
+            profile_optimizer_seconds, profile_validation_seconds,
+            profile_checkpoint_seconds);
+        if (steps > 0.0)
+            printf("  profiled stage time per optimizer step: %.3f ms (measured stages only)\n",
+                profiled_seconds * 1000.0 / steps);
+    }
     printf("  total optimizer steps: %lld\n",(long long)opt->step);
     printf("  checkpoint status: %s (minima.model)\n",
         options.diagnostics_only ? "unchanged" : "saved");
