@@ -85,15 +85,20 @@ def run(args: argparse.Namespace) -> int:
         candidates = (Path.cwd(), Path.cwd() / "Minima")
         workdir = next(
             (candidate.resolve() for candidate in candidates
-             if (candidate / "minima.model").is_file()
-             and (candidate / "minima.bpe").is_file()),
+             if ((candidate / "checkpoints" / "minima.model").is_file()
+                 and (candidate / "checkpoints" / "minima.bpe").is_file())
+             or ((candidate / "minima.model").is_file()
+                 and (candidate / "minima.bpe").is_file())),
             Path.cwd().resolve(),
         )
     output = args.output.resolve()
     if not executable.is_file():
         raise FileNotFoundError(f"Minima executable not found: {executable}")
-    model_path = workdir / "minima.model"
-    tokenizer_path = workdir / "minima.bpe"
+    checkpoint_dir = workdir / "checkpoints"
+    if not (checkpoint_dir / "minima.model").is_file() or not (checkpoint_dir / "minima.bpe").is_file():
+        checkpoint_dir = workdir  # Backward compatibility for explicit legacy workdirs.
+    model_path = checkpoint_dir / "minima.model"
+    tokenizer_path = checkpoint_dir / "minima.bpe"
     if not model_path.is_file():
         raise FileNotFoundError(f"Checkpoint not found: {model_path}")
     if not tokenizer_path.is_file():
@@ -237,7 +242,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--exe", type=Path, default=DEFAULT_EXE,
                         help="Path to Minima.exe (default: x64/Release/Minima.exe)")
     parser.add_argument("--workdir", type=Path, default=None,
-                        help="Directory containing minima.model and minima.bpe (auto-detected in the current directory or ./Minima by default)")
+                        help="Repository/work directory containing checkpoints/minima.model and checkpoints/minima.bpe (legacy root-level pairs are also accepted)")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET,
                         help="Evaluation JSONL file (default: data/evaluation/logic.jsonl)")
     parser.add_argument("--output", type=Path, default=Path("logic_results.jsonl"),
