@@ -13,15 +13,25 @@ This directory contains evaluation material for Minima's intended text-only reas
 
 ## Initial scoring rubric
 
-Score each response from 0 to 2:
+Score **conclusion** and **explanation** independently. Each dimension receives 0, 1, or 2 points, for a maximum of 4 per case.
 
-- **0:** Incorrect conclusion, contradiction, invented premise, or failure to recognize insufficient information.
-- **1:** Correct conclusion but missing, weak, or partly incorrect explanation; or a mostly correct explanation with a minor omission.
-- **2:** Correct conclusion supported by reasoning that follows from the stated premises, with uncertainty handled appropriately.
+### Conclusion (0-2)
+
+- **0:** Incorrect, contradictory, unsupported, or answers beyond what the premises establish. Treating an insufficient-information case as known is incorrect.
+- **1:** Directionally correct but incomplete, imprecise, or insufficiently qualified.
+- **2:** Correct conclusion, including a correctly stated "cannot be determined" or ambiguity judgment where appropriate.
+
+### Explanation (0-2)
+
+- **0:** Missing when the case requires justification, logically invalid, contradictory, or relies on an invented premise.
+- **1:** Mostly sound but incomplete, vague, or missing an important premise or qualification.
+- **2:** Concise reasoning that connects the stated premises to the conclusion and handles uncertainty without adding unsupported assumptions.
+
+Do not award explanation points merely because the final answer happens to be correct. Conversely, do not penalize a concise explanation for omitting irrelevant detail. Use each case's `scoring_notes` to resolve what that particular prompt requires.
 
 For each model run, report:
-- Total score and maximum possible score.
-- Accuracy by category.
+- Conclusion points / 48 and explanation points / 48, separately, plus combined points / 96.
+- Accuracy by category, with conclusion and explanation scores kept separate.
 - Number of unsupported assumptions.
 - Number of cases where the model confidently answered despite insufficient information.
 - Concision/readability notes.
