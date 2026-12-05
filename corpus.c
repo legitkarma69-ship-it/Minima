@@ -1,3 +1,10 @@
+#if !defined(_WIN32) && !defined(_FILE_OFFSET_BITS)
+#define _FILE_OFFSET_BITS 64
+#endif
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
+
 #include "corpus.h"
 
 #include <stdio.h>
@@ -5,11 +12,40 @@
 #include <string.h>
 #include <stdint.h>
 #include <limits.h>
+#if !defined(_WIN32)
+#include <sys/types.h>
+#endif
 
 typedef struct {
     bool is_chat;
     size_t assistant_turns;
 } CorpusChatInfo;
+
+/* Use native 64-bit stdio offsets on Windows and large-file POSIX builds. */
+static bool corpus_seek_absolute(FILE* file, uint64_t offset) {
+    if (!file || offset > (uint64_t)INT64_MAX) return false;
+#ifdef _WIN32
+    return _fseeki64(file, (__int64)offset, SEEK_SET) == 0;
+#else
+    return fseeko(file, (off_t)offset, SEEK_SET) == 0;
+#endif
+}
+
+static bool corpus_file_size(FILE* file, uint64_t* size_out) {
+    if (!file || !size_out) return false;
+#ifdef _WIN32
+    if (_fseeki64(file, 0, SEEK_END) != 0) return false;
+    const __int64 end = _ftelli64(file);
+    if (end < 0) return false;
+    *size_out = (uint64_t)end;
+#else
+    if (fseeko(file, 0, SEEK_END) != 0) return false;
+    const off_t end = ftello(file);
+    if (end < 0) return false;
+    *size_out = (uint64_t)end;
+#endif
+    return true;
+}
 
 static bool corpus_line_starts_with(const uint8_t* text,
     size_t start, size_t end, const char* prefix, size_t prefix_len) {
@@ -221,12 +257,10 @@ CorpusLoadResult corpus_sample_files_segmented(Arena* arena,
             if (errno == ENOENT) continue;
             return CORPUS_LOAD_ERROR;
         }
-        if (fseek(f, 0, SEEK_END) != 0) {
-            fclose(f);
-            return CORPUS_LOAD_ERROR;
-        }
-        long end = ftell(f);
-        if (end < 0 || fseek(f, 0, SEEK_SET) != 0) {
+        uint64_t end = 0;
+        if (!corpus_file_size(f, &end) ||
+            end > (uint64_t)SIZE_MAX ||
+            !corpus_seek_absolute(f, 0)) {
             fclose(f);
             return CORPUS_LOAD_ERROR;
         }
@@ -235,7 +269,7 @@ CorpusLoadResult corpus_sample_files_segmented(Arena* arena,
             fclose(f);
             return CORPUS_LOAD_ERROR;
         }
-        if (fseek(f, 0, SEEK_SET) != 0) {
+        if (!corpus_seek_absolute(f, 0)) {
             fclose(f);
             return CORPUS_LOAD_ERROR;
         }
@@ -362,8 +396,8 @@ CorpusLoadResult corpus_sample_files_segmented(Arena* arena,
                 (chunk < extra_chunk_bytes ? 1u : 0u);
             const size_t start = chunks == 1 ? 0 :
                 ((files[i].usable_bytes - this_len) * chunk) / (chunks - 1);
-            if (start > (size_t)LONG_MAX - bom ||
-                fseek(f, (long)(bom + start), SEEK_SET) != 0) {
+            if ((uint64_t)start > UINT64_MAX - (uint64_t)bom ||
+                !corpus_seek_absolute(f, (uint64_t)bom + (uint64_t)start)) {
                 fclose(f);
                 return CORPUS_LOAD_ERROR;
             }
@@ -428,13 +462,10 @@ CorpusLoadResult corpus_load_files(Corpus* corpus, Arena* arena,
             return CORPUS_LOAD_ERROR;
         }
 
-        if (fseek(f, 0, SEEK_END) != 0) {
-            fclose(f);
-            return CORPUS_LOAD_ERROR;
-        }
-
-        long end = ftell(f);
-        if (end < 0 || fseek(f, 0, SEEK_SET) != 0) {
+        uint64_t end = 0;
+        if (!corpus_file_size(f, &end) ||
+            end > (uint64_t)SIZE_MAX ||
+            !corpus_seek_absolute(f, 0)) {
             fclose(f);
             return CORPUS_LOAD_ERROR;
         }
