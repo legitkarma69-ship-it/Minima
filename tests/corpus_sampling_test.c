@@ -5,7 +5,8 @@
 #include <stdint.h>
 #include <limits.h>
 #ifdef _WIN32
-#include <io.h>
+#include <windows.h>
+#include <winioctl.h>
 #else
 #include <sys/types.h>
 #include <unistd.h>
@@ -35,15 +36,36 @@ static int seek_absolute(FILE* file, uint64_t offset) {
 #endif
 }
 
+static int create_large_sparse_fixture(const char* path, uint64_t offset) {
+#ifdef _WIN32
+    HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) return 0;
+    DWORD bytes_returned = 0;
+    int ok = DeviceIoControl(file, FSCTL_SET_SPARSE, NULL, 0, NULL, 0,
+        &bytes_returned, NULL) != 0;
+    LARGE_INTEGER position;
+    position.QuadPart = (LONGLONG)offset;
+    if (ok) ok = SetFilePointerEx(file, position, NULL, FILE_BEGIN) != 0;
+    const char marker = 'X';
+    DWORD written = 0;
+    if (ok) ok = WriteFile(file, &marker, 1, &written, NULL) != 0 &&
+        written == 1;
+    if (!CloseHandle(file)) ok = 0;
+    return ok;
+#else
+    FILE* file = fopen(path, "wb");
+    if (!file) return 0;
+    int ok = seek_absolute(file, offset) && fwrite("X", 1, 1, file) == 1;
+    if (fclose(file) != 0) ok = 0;
+    return ok;
+#endif
+}
+
 static int test_large_file_offsets(Arena* arena) {
     const char* path = "corpus_sample_over_2gb.tmp";
     const uint64_t offset = (uint64_t)INT32_MAX + 8192u;
-    FILE* file = fopen(path, "wb");
-    if (!file) return 0;
-    int ok = seek_absolute(file, offset) &&
-        fwrite("X", 1, 1, file) == 1;
-    if (fclose(file) != 0) ok = 0;
-    if (!ok) {
+    if (!create_large_sparse_fixture(path, offset)) {
         remove(path);
         return 0;
     }
