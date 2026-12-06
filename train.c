@@ -384,7 +384,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         if (!optim_step(opt, model, grads)) {
             fprintf(stderr,
                 "ERROR: optimizer update for step %lld produced a non-finite parameter or moment.\n"
-                "The in-memory update may be partial; it will not be checkpointed.\n"
+                "No part of the optimizer update was committed.\n"
                 "Resume from the last successfully written checkpoint.\n",
                 (long long)scheduled_step);
             die("optimizer numerical update failed");
