@@ -13,7 +13,7 @@ This directory contains evaluation material for Minima's intended text-only reas
 
 ## Initial scoring rubric
 
-Score **conclusion** and **explanation** independently. Each dimension receives 0, 1, or 2 points, for a maximum of 4 per case.
+Score **conclusion** and **explanation** independently. Each dimension receives 0, 1, or 2 points, for a maximum of 4 per case. The 25-case set therefore has a maximum of 100 points.
 
 ### Conclusion (0-2)
 
@@ -30,7 +30,7 @@ Score **conclusion** and **explanation** independently. Each dimension receives 
 Do not award explanation points merely because the final answer happens to be correct. Conversely, do not penalize a concise explanation for omitting irrelevant detail. Use each case's `scoring_notes` to resolve what that particular prompt requires.
 
 For each model run, report:
-- Conclusion points / 48 and explanation points / 48, separately, plus combined points / 96.
+- Conclusion points / 50 and explanation points / 50, separately, plus combined points / 100.
 - Accuracy by category, with conclusion and explanation scores kept separate.
 - Number of unsupported assumptions.
 - Number of cases where the model confidently answered despite insufficient information.
@@ -40,7 +40,7 @@ The initial set is a small behavioral smoke test, not a comprehensive reasoning 
 
 ## Files
 
-- `logic.jsonl`: 24 short prompts covering deduction, conditionals, ordering, constraints, classification, causal reasoning, consistency, insufficient information, simple counting, and ambiguity.
+- `logic.jsonl`: 25 prompts covering deduction, conditionals, ordering, constraints, classification, causal reasoning, consistency, insufficient information, simple counting, ambiguity, and literary interpretation. The final case checks metaphor/personification and supports multiple defensible readings.
 
 The JSONL schema is one object per line:
 
