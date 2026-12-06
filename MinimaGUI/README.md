@@ -23,7 +23,7 @@ The engine working directory is the executable directory. Training corpora and o
 - Configure batch size and training sequence length.
 - Configure learning rate, warmup, and cosine or constant learning-rate schedule.
 - Choose AdamW or Lion for fresh runs, configure weight decay, and set OpenMP worker threads (0 selects the runtime default). Resume automatically retains the optimizer type stored in the checkpoint; weight decay and thread count remain configurable.
-- Set a Windows Job Object hard CPU cap (0 disables it; 1-100 is a percentage of total logical-processor capacity), a hard process-group committed-memory cap in GiB (0 disables it; 1-64 GiB), and a separate shared engine allocation budget in GiB (0 disables it; 1-64 GiB). Limits are applied before the engine starts, including chat and tokenizer rebuilds. The 24-question evaluation process tree receives the same limits.
+- Set a Windows Job Object hard CPU cap (0 disables it; 1-100 is a percentage of total logical-processor capacity), a hard process-group committed-memory cap in GiB (0 disables it; 1-64 GiB), and a separate shared engine allocation budget in GiB (0 disables it; 1-64 GiB). Limits are applied before the engine starts, including chat and tokenizer rebuilds. The 25-question evaluation process tree receives the same limits.
 - Configure training-log interval, validation interval, validation batch count, checkpoint interval, and previous-checkpoint retention independently. When a fresh GUI training run starts, the previous `minima_metrics.csv` and its metadata sidecar are automatically archived with a timestamp instead of being deleted. This preserves the prior run for comparison. Each training invocation also writes a `minima_metrics.csv.meta.json` sidecar (next to the selected metrics file) containing model dimensions, optimizer hyperparameters, schedule, batch/sequence settings, seed, memory budget, corpus mix, and per-source weights. Use **Compare runs** on the Logs page to select two or more metrics CSVs; Minima ranks them by best validation loss, writes `minima_run_comparison.csv` in the repository root, and opens it when finished. This requires Python 3 and the Windows `py` launcher.
 - Choose the random seed.
 - Configure tokenizer sample byte limit (4 MiB maximum) and either evenly spread sampling or prefix sampling.
@@ -68,11 +68,11 @@ Chat requires `checkpoints/minima.model` and `checkpoints/minima.bpe`.
 The engine stores the active model/tokenizer pair in the repository-root `checkpoints/` folder. The GUI passes that repository folder explicitly to the engine, even though the executable itself runs from `x64/Release`.
  Set the model configuration controls to match the checkpoint before starting chat if it was trained with non-default architecture settings.
 
-### 24-question evaluation
+### 25-question evaluation
 
-- Click **Run 24-question test** in the Chat tab to run the held-out `data/evaluation/logic.jsonl` set.
+- Click **Run 25-question test** in the Chat tab to run the held-out `data/evaluation/logic.jsonl` set.
 - The GUI launches `tools/evaluate_logic.py` through the Windows `py -3` launcher. Python 3 and the repository's `tools` and `data/evaluation` folders must be available beside the x64 build folder.
-- The runner loads the checkpoint once, clears model conversation context between prompts, uses greedy decoding, and prints each question and answer to Logs as soon as it completes.
+- The runner loads the checkpoint once and presents the 25 prompts sequentially, one independent prompt at a time. It clears model conversation context before each prompt, uses greedy decoding, and prints each question and answer to Logs as soon as it completes. The final prompt tests metaphor and literary interpretation.
 - Results are written incrementally to `logic_results.jsonl` beside the executables. Reference answers and scoring notes are never sent to Minima.
 - **Stop evaluation** terminates the evaluation process and its Minima child process. Completed result records remain on disk.
 
