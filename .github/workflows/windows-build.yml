@@ -330,6 +330,18 @@ jobs:
               $metadata.training.checkpoint_retention -ne 3) {
             throw "Run metadata sidecar does not match the requested smoke-test configuration."
           }
+          # The active checkpoint should contain step 1, while .prev.1 preserves
+          # the step-0 initialization checkpoint written before training began.
+          $activeCheckpoint = [System.IO.File]::ReadAllBytes(".\checkpoints\minima.model")
+          $recoveryCheckpoint = [System.IO.File]::ReadAllBytes(".\checkpoints\minima.model.prev.1")
+          if ($activeCheckpoint.Length -lt 124 -or $recoveryCheckpoint.Length -lt 124) {
+            throw "Training or recovery checkpoint is truncated."
+          }
+          $activeStep = [BitConverter]::ToInt64($activeCheckpoint, 44)
+          $recoveryStep = [BitConverter]::ToInt64($recoveryCheckpoint, 44)
+          if ($activeStep -ne 1 -or $recoveryStep -ne 0) {
+            throw "The initial recovery checkpoint was not preserved across the first optimizer update (active=$activeStep, recovery=$recoveryStep)."
+          }
 
       - name: Run fresh-training smoke test (non-default configuration B)
         shell: pwsh
