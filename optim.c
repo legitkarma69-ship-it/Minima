@@ -3,6 +3,7 @@
 #include <math.h>
 #include <string.h>
 #include <stdio.h>
+#include <limits.h>
 
 // ------------------------------------------------------------------
 // Internal: allocate a moment buffer of `count` floats and zero it
@@ -16,41 +17,71 @@ static float* alloc_moment(Arena* arena, size_t count) {
 // ------------------------------------------------------------------
 // Core AdamW update for a single contiguous parameter block
 // ------------------------------------------------------------------
-static void adamw_update(float* param, float* m, float* v, const float* grad,
-    size_t n, float lr, float beta1, float beta2,
+static bool adamw_update(float* param, float* m, float* v,
+    const float* grad, size_t n, float lr, float beta1, float beta2,
     float eps, float weight_decay, float bias1, float bias2) {
+    const float decay = 1.0f - lr * weight_decay;
+    if (!isfinite(decay) || !isfinite(bias1) || bias1 <= 0.0f ||
+        !isfinite(bias2) || bias2 <= 0.0f)
+        return false;
 
     for (size_t i = 0; i < n; i++) {
         const float g = grad[i];
+        if (!isfinite(param[i]) || !isfinite(m[i]) ||
+            !isfinite(v[i]) || !isfinite(g))
+            return false;
 
-        // Decoupled weight decay (AdamW).
-        param[i] *= 1.0f - lr * weight_decay;
+        const float next_m = beta1 * m[i] + (1.0f - beta1) * g;
+        const float next_v = beta2 * v[i] +
+            (1.0f - beta2) * g * g;
+        const float m_hat = next_m / bias1;
+        const float v_hat = next_v / bias2;
+        const float decayed_param = param[i] * decay;
+        const float next_param = decayed_param -
+            lr * m_hat / (sqrtf(v_hat) + eps);
 
-        // Exponential moving averages of gradient and squared gradient.
-        m[i] = beta1 * m[i] + (1.0f - beta1) * g;
-        v[i] = beta2 * v[i] + (1.0f - beta2) * g * g;
+        if (!isfinite(next_m) || !isfinite(next_v) ||
+            !isfinite(m_hat) || !isfinite(v_hat) ||
+            !isfinite(decayed_param) || !isfinite(next_param) ||
+            v_hat < 0.0f)
+            return false;
 
-        // Standard bias correction. Keep epsilon outside sqrt, after
-        // correcting the second moment.
-        const float m_hat = m[i] / bias1;
-        const float v_hat = v[i] / bias2;
-        param[i] -= lr * m_hat / (sqrtf(v_hat) + eps);
+        m[i] = next_m;
+        v[i] = next_v;
+        param[i] = next_param;
     }
+    return true;
 }
 
 // Lion uses the sign of a blended momentum/gradient update and keeps only
 // one momentum buffer. Weight decay remains decoupled, as in AdamW.
-static void lion_update(float* param, float* momentum, const float* grad,
-    size_t n, float lr, float beta1, float beta2, float weight_decay) {
+static bool lion_update(float* param, float* momentum,
+    const float* grad, size_t n, float lr, float beta1, float beta2,
+    float weight_decay) {
+    const float decay = 1.0f - lr * weight_decay;
+    if (!isfinite(decay)) return false;
 
     for (size_t i = 0; i < n; i++) {
         const float g = grad[i];
-        const float update = beta1 * momentum[i] + (1.0f - beta1) * g;
+        if (!isfinite(param[i]) || !isfinite(momentum[i]) ||
+            !isfinite(g))
+            return false;
 
-        param[i] *= 1.0f - lr * weight_decay;
-        param[i] -= lr * (update > 0.0f ? 1.0f : update < 0.0f ? -1.0f : 0.0f);
-        momentum[i] = beta2 * momentum[i] + (1.0f - beta2) * g;
+        const float update = beta1 * momentum[i] + (1.0f - beta1) * g;
+        const float decayed_param = param[i] * decay;
+        const float next_param = decayed_param -
+            lr * (update > 0.0f ? 1.0f : update < 0.0f ? -1.0f : 0.0f);
+        const float next_momentum =
+            beta2 * momentum[i] + (1.0f - beta2) * g;
+
+        if (!isfinite(update) || !isfinite(decayed_param) ||
+            !isfinite(next_param) || !isfinite(next_momentum))
+            return false;
+
+        param[i] = next_param;
+        momentum[i] = next_momentum;
     }
+    return true;
 }
 
 // Small scalar regression test for bias correction and decoupled decay.
@@ -209,58 +240,92 @@ bool optim_init(Optim* opt, const Model* model, Arena* arena,
         lr, beta1, beta2, eps, weight_decay);
 }
 
-void optim_step(Optim* opt, Model* model, const Model* grads) {
-    opt->step++;
+bool optim_step(Optim* opt, Model* model, const Model* grads) {
+    if (!opt || !model || !grads || opt->step < 0 ||
+        opt->step == INT64_MAX || !isfinite(opt->lr) || opt->lr < 0.0f ||
+        !isfinite(opt->beta1) || opt->beta1 < 0.0f || opt->beta1 >= 1.0f ||
+        !isfinite(opt->beta2) || opt->beta2 < 0.0f || opt->beta2 >= 1.0f ||
+        !isfinite(opt->weight_decay) || opt->weight_decay < 0.0f ||
+        model->vocab_size <= 0 || model->dim <= 0 ||
+        model->n_layers <= 0 || model->qkv_dim <= 0 ||
+        model->ffn_dim <= 0)
+        return false;
 
-    size_t tok_n = (size_t)model->vocab_size * model->dim;
-    size_t qkv_n = (size_t)model->n_layers * model->qkv_dim * model->dim;
-    size_t proj_n = (size_t)model->n_layers * model->dim * model->dim;
-    size_t up_n = (size_t)model->n_layers * model->ffn_dim * model->dim;
-    size_t gate_n = (size_t)model->n_layers * model->ffn_dim * model->dim;
-    size_t down_n = (size_t)model->n_layers * model->dim * model->ffn_dim;
-    size_t rms_n = (size_t)model->n_layers * model->dim;
+    const size_t tok_n = (size_t)model->vocab_size * model->dim;
+    const size_t qkv_n = (size_t)model->n_layers * model->qkv_dim * model->dim;
+    const size_t proj_n = (size_t)model->n_layers * model->dim * model->dim;
+    const size_t up_n = (size_t)model->n_layers * model->ffn_dim * model->dim;
+    const size_t down_n = (size_t)model->n_layers * model->dim * model->ffn_dim;
+    const size_t rms_n = (size_t)model->n_layers * model->dim;
 
+#define REQUIRE_TENSORS(field) \
+    do { if (!model->field || !grads->field || !opt->m_##field) return false; } while (0)
+    REQUIRE_TENSORS(tok_emb);
+    REQUIRE_TENSORS(attn_qkv);
+    REQUIRE_TENSORS(attn_proj);
+    REQUIRE_TENSORS(ffn_up);
+    REQUIRE_TENSORS(ffn_gate);
+    REQUIRE_TENSORS(ffn_down);
+    REQUIRE_TENSORS(rms1_scale);
+    REQUIRE_TENSORS(rms2_scale);
+    REQUIRE_TENSORS(rms_final_scale);
+#undef REQUIRE_TENSORS
+
+    const int64_t next_step = opt->step + 1;
     if (opt->type == OPTIMIZER_LION) {
 #define LION_UPDATE(field, count, decay) \
-        lion_update(model->field, opt->m_##field, grads->field, (count), \
-                    opt->lr, opt->beta1, opt->beta2, (decay))
+        do { if (!lion_update(model->field, opt->m_##field, grads->field, \
+                    (count), opt->lr, opt->beta1, opt->beta2, (decay))) \
+            return false; } while (0)
         LION_UPDATE(tok_emb, tok_n, opt->weight_decay);
         LION_UPDATE(attn_qkv, qkv_n, opt->weight_decay);
         LION_UPDATE(attn_proj, proj_n, opt->weight_decay);
         LION_UPDATE(ffn_up, up_n, opt->weight_decay);
-        LION_UPDATE(ffn_gate, gate_n, opt->weight_decay);
+        LION_UPDATE(ffn_gate, up_n, opt->weight_decay);
         LION_UPDATE(ffn_down, down_n, opt->weight_decay);
-        /* Match AdamW: normalization gains are not weight-decayed. */
         LION_UPDATE(rms1_scale, rms_n, 0.0f);
         LION_UPDATE(rms2_scale, rms_n, 0.0f);
-        LION_UPDATE(rms_final_scale, model->dim, 0.0f);
+        LION_UPDATE(rms_final_scale, (size_t)model->dim, 0.0f);
 #undef LION_UPDATE
-        return;
+        opt->step = next_step;
+        return true;
     }
 
-    float b1 = opt->beta1;
-    float b2 = opt->beta2;
-    float bias1 = 1.0f - powf(b1, (float)opt->step);
-    float bias2 = 1.0f - powf(b2, (float)opt->step);
+    if (opt->type != OPTIMIZER_ADAMW || !isfinite(opt->eps) ||
+        opt->eps <= 0.0f)
+        return false;
+#define REQUIRE_SECOND_MOMENTS(field) \
+    do { if (!opt->v_##field) return false; } while (0)
+    REQUIRE_SECOND_MOMENTS(tok_emb);
+    REQUIRE_SECOND_MOMENTS(attn_qkv);
+    REQUIRE_SECOND_MOMENTS(attn_proj);
+    REQUIRE_SECOND_MOMENTS(ffn_up);
+    REQUIRE_SECOND_MOMENTS(ffn_gate);
+    REQUIRE_SECOND_MOMENTS(ffn_down);
+    REQUIRE_SECOND_MOMENTS(rms1_scale);
+    REQUIRE_SECOND_MOMENTS(rms2_scale);
+    REQUIRE_SECOND_MOMENTS(rms_final_scale);
+#undef REQUIRE_SECOND_MOMENTS
 
-    // Helper macro to keep the call sites short
-#define UPDATE_WITH_DECAY(field, count, decay) \
-        adamw_update(model->field, opt->m_##field, opt->v_##field, \
-                     grads->field, (count), \
-                     opt->lr, b1, b2, opt->eps, (decay), bias1, bias2)
+    const float bias1 = 1.0f - powf(opt->beta1, (float)next_step);
+    const float bias2 = 1.0f - powf(opt->beta2, (float)next_step);
+#define ADAMW_UPDATE(field, count, decay) \
+    do { if (!adamw_update(model->field, opt->m_##field, opt->v_##field, \
+                grads->field, (count), opt->lr, opt->beta1, opt->beta2, \
+                opt->eps, (decay), bias1, bias2)) return false; } while (0)
+    ADAMW_UPDATE(tok_emb, tok_n, opt->weight_decay);
+    ADAMW_UPDATE(attn_qkv, qkv_n, opt->weight_decay);
+    ADAMW_UPDATE(attn_proj, proj_n, opt->weight_decay);
+    ADAMW_UPDATE(ffn_up, up_n, opt->weight_decay);
+    ADAMW_UPDATE(ffn_gate, up_n, opt->weight_decay);
+    ADAMW_UPDATE(ffn_down, down_n, opt->weight_decay);
+    ADAMW_UPDATE(rms1_scale, rms_n, 0.0f);
+    ADAMW_UPDATE(rms2_scale, rms_n, 0.0f);
+    ADAMW_UPDATE(rms_final_scale, (size_t)model->dim, 0.0f);
+#undef ADAMW_UPDATE
 
-    /* Decay embedding and matrix weights, but not RMSNorm scale vectors. */
-    UPDATE_WITH_DECAY(tok_emb, tok_n, opt->weight_decay);
-    UPDATE_WITH_DECAY(attn_qkv, qkv_n, opt->weight_decay);
-    UPDATE_WITH_DECAY(attn_proj, proj_n, opt->weight_decay);
-    UPDATE_WITH_DECAY(ffn_up, up_n, opt->weight_decay);
-    UPDATE_WITH_DECAY(ffn_gate, gate_n, opt->weight_decay);
-    UPDATE_WITH_DECAY(ffn_down, down_n, opt->weight_decay);
-    UPDATE_WITH_DECAY(rms1_scale, rms_n, 0.0f);
-    UPDATE_WITH_DECAY(rms2_scale, rms_n, 0.0f);
-    UPDATE_WITH_DECAY(rms_final_scale, model->dim, 0.0f);
-
-#undef UPDATE_WITH_DECAY
+    opt->step = next_step;
+    return true;
 }
 
 // Simple cosine decay with linear warmup
