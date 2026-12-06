@@ -71,6 +71,9 @@ int main(void) {
             OPTIMIZER_ADAMW, 0.001f, 0.9f, 0.999f, 0.0f, 0.01f));
         CHECK(!optim_init_type(&invalid_opt, &init_model, &arena,
             OPTIMIZER_ADAMW, 0.001f, 0.9f, 0.999f, 1e-8f, -0.01f));
+        Model invalid_model = { 0 };
+        CHECK(!optim_init_type(&invalid_opt, &invalid_model, &arena,
+            OPTIMIZER_ADAMW, 0.001f, 0.9f, 0.999f, 1e-8f, 0.01f));
         CHECK(optim_init_type(&valid_opt, &init_model, &arena,
             OPTIMIZER_ADAMW, 0.001f, 0.9f, 0.999f, 1e-8f, 0.01f));
         CHECK(valid_opt.n_params > 0 && valid_opt.m_tok_emb &&
