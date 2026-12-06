@@ -19,7 +19,8 @@ static float* alloc_moment(Arena* arena, size_t count) {
 // ------------------------------------------------------------------
 static bool adamw_update(float* param, float* m, float* v,
     const float* grad, size_t n, float lr, float beta1, float beta2,
-    float eps, float weight_decay, float bias1, float bias2) {
+    float eps, float weight_decay, float bias1, float bias2,
+    bool commit) {
     const float decay = 1.0f - lr * weight_decay;
     if (!isfinite(decay) || !isfinite(bias1) || bias1 <= 0.0f ||
         !isfinite(bias2) || bias2 <= 0.0f)
@@ -43,12 +44,14 @@ static bool adamw_update(float* param, float* m, float* v,
         if (!isfinite(next_m) || !isfinite(next_v) ||
             !isfinite(m_hat) || !isfinite(v_hat) ||
             !isfinite(decayed_param) || !isfinite(next_param) ||
-            v_hat < 0.0f)
+            v[i] < 0.0f || next_v < 0.0f || v_hat < 0.0f)
             return false;
 
-        m[i] = next_m;
-        v[i] = next_v;
-        param[i] = next_param;
+        if (commit) {
+            m[i] = next_m;
+            v[i] = next_v;
+            param[i] = next_param;
+        }
     }
     return true;
 }
@@ -57,7 +60,7 @@ static bool adamw_update(float* param, float* m, float* v,
 // one momentum buffer. Weight decay remains decoupled, as in AdamW.
 static bool lion_update(float* param, float* momentum,
     const float* grad, size_t n, float lr, float beta1, float beta2,
-    float weight_decay) {
+    float weight_decay, bool commit) {
     const float decay = 1.0f - lr * weight_decay;
     if (!isfinite(decay)) return false;
 
@@ -78,8 +81,10 @@ static bool lion_update(float* param, float* momentum,
             !isfinite(next_param) || !isfinite(next_momentum))
             return false;
 
-        param[i] = next_param;
-        momentum[i] = next_momentum;
+        if (commit) {
+            param[i] = next_param;
+            momentum[i] = next_momentum;
+        }
     }
     return true;
 }
@@ -101,7 +106,7 @@ bool optim_check_adamw(void) {
         const float bias2 = 1.0f - powf(beta2, (float)step);
 
         adamw_update(&actual_param, &actual_m, &actual_v, &g, 1,
-            lr, beta1, beta2, eps, weight_decay, bias1, bias2);
+            lr, beta1, beta2, eps, weight_decay, bias1, bias2, true);
 
         expected_m = beta1 * expected_m + (1.0f - beta1) * g;
         expected_v = beta2 * expected_v + (1.0f - beta2) * g * g;
@@ -122,7 +127,7 @@ bool optim_check_adamw(void) {
     const float zero_grad = 0.0f;
     adamw_update(&norm_param, &norm_m, &norm_v, &zero_grad, 1,
         lr, beta1, beta2, eps, 0.0f,
-        1.0f - beta1, 1.0f - beta2);
+        1.0f - beta1, 1.0f - beta2, true);
     if (norm_param != 1.25f || norm_m != 0.0f || norm_v != 0.0f)
         return false;
 
@@ -164,7 +169,7 @@ bool optim_check_lion(void) {
     opt.m_ffn_up = opt.m_ffn_gate = opt.m_ffn_down = &momentum;
     opt.m_rms1_scale = opt.m_rms2_scale = opt.m_rms_final_scale = &momentum;
 
-    optim_step(&opt, &model, &grads);
+    if (!optim_step(&opt, &model, &grads)) return false;
     for (size_t i = 0; i < 6; ++i)
         if (fabsf(weights[i] - 0.99f) > 1e-6f) return false;
     for (size_t i = 6; i < 9; ++i)
@@ -273,19 +278,30 @@ bool optim_step(Optim* opt, Model* model, const Model* grads) {
 
     const int64_t next_step = opt->step + 1;
     if (opt->type == OPTIMIZER_LION) {
-#define LION_UPDATE(field, count, decay) \
+#define LION_UPDATE(field, count, decay, commit) \
         do { if (!lion_update(model->field, opt->m_##field, grads->field, \
-                    (count), opt->lr, opt->beta1, opt->beta2, (decay))) \
-            return false; } while (0)
-        LION_UPDATE(tok_emb, tok_n, opt->weight_decay);
-        LION_UPDATE(attn_qkv, qkv_n, opt->weight_decay);
-        LION_UPDATE(attn_proj, proj_n, opt->weight_decay);
-        LION_UPDATE(ffn_up, up_n, opt->weight_decay);
-        LION_UPDATE(ffn_gate, up_n, opt->weight_decay);
-        LION_UPDATE(ffn_down, down_n, opt->weight_decay);
-        LION_UPDATE(rms1_scale, rms_n, 0.0f);
-        LION_UPDATE(rms2_scale, rms_n, 0.0f);
-        LION_UPDATE(rms_final_scale, (size_t)model->dim, 0.0f);
+                    (count), opt->lr, opt->beta1, opt->beta2, (decay), \
+                    (commit))) return false; } while (0)
+        /* Validate every tensor before changing any model or optimizer data. */
+        LION_UPDATE(tok_emb, tok_n, opt->weight_decay, false);
+        LION_UPDATE(attn_qkv, qkv_n, opt->weight_decay, false);
+        LION_UPDATE(attn_proj, proj_n, opt->weight_decay, false);
+        LION_UPDATE(ffn_up, up_n, opt->weight_decay, false);
+        LION_UPDATE(ffn_gate, up_n, opt->weight_decay, false);
+        LION_UPDATE(ffn_down, down_n, opt->weight_decay, false);
+        LION_UPDATE(rms1_scale, rms_n, 0.0f, false);
+        LION_UPDATE(rms2_scale, rms_n, 0.0f, false);
+        LION_UPDATE(rms_final_scale, (size_t)model->dim, 0.0f, false);
+        /* The second pass is now guaranteed to reproduce the validated values. */
+        LION_UPDATE(tok_emb, tok_n, opt->weight_decay, true);
+        LION_UPDATE(attn_qkv, qkv_n, opt->weight_decay, true);
+        LION_UPDATE(attn_proj, proj_n, opt->weight_decay, true);
+        LION_UPDATE(ffn_up, up_n, opt->weight_decay, true);
+        LION_UPDATE(ffn_gate, up_n, opt->weight_decay, true);
+        LION_UPDATE(ffn_down, down_n, opt->weight_decay, true);
+        LION_UPDATE(rms1_scale, rms_n, 0.0f, true);
+        LION_UPDATE(rms2_scale, rms_n, 0.0f, true);
+        LION_UPDATE(rms_final_scale, (size_t)model->dim, 0.0f, true);
 #undef LION_UPDATE
         opt->step = next_step;
         return true;
@@ -309,19 +325,30 @@ bool optim_step(Optim* opt, Model* model, const Model* grads) {
 
     const float bias1 = 1.0f - powf(opt->beta1, (float)next_step);
     const float bias2 = 1.0f - powf(opt->beta2, (float)next_step);
-#define ADAMW_UPDATE(field, count, decay) \
+#define ADAMW_UPDATE(field, count, decay, commit) \
     do { if (!adamw_update(model->field, opt->m_##field, opt->v_##field, \
                 grads->field, (count), opt->lr, opt->beta1, opt->beta2, \
-                opt->eps, (decay), bias1, bias2)) return false; } while (0)
-    ADAMW_UPDATE(tok_emb, tok_n, opt->weight_decay);
-    ADAMW_UPDATE(attn_qkv, qkv_n, opt->weight_decay);
-    ADAMW_UPDATE(attn_proj, proj_n, opt->weight_decay);
-    ADAMW_UPDATE(ffn_up, up_n, opt->weight_decay);
-    ADAMW_UPDATE(ffn_gate, up_n, opt->weight_decay);
-    ADAMW_UPDATE(ffn_down, down_n, opt->weight_decay);
-    ADAMW_UPDATE(rms1_scale, rms_n, 0.0f);
-    ADAMW_UPDATE(rms2_scale, rms_n, 0.0f);
-    ADAMW_UPDATE(rms_final_scale, (size_t)model->dim, 0.0f);
+                opt->eps, (decay), bias1, bias2, (commit))) return false; } while (0)
+    /* Preflight the complete optimizer step without mutating any state. */
+    ADAMW_UPDATE(tok_emb, tok_n, opt->weight_decay, false);
+    ADAMW_UPDATE(attn_qkv, qkv_n, opt->weight_decay, false);
+    ADAMW_UPDATE(attn_proj, proj_n, opt->weight_decay, false);
+    ADAMW_UPDATE(ffn_up, up_n, opt->weight_decay, false);
+    ADAMW_UPDATE(ffn_gate, up_n, opt->weight_decay, false);
+    ADAMW_UPDATE(ffn_down, down_n, opt->weight_decay, false);
+    ADAMW_UPDATE(rms1_scale, rms_n, 0.0f, false);
+    ADAMW_UPDATE(rms2_scale, rms_n, 0.0f, false);
+    ADAMW_UPDATE(rms_final_scale, (size_t)model->dim, 0.0f, false);
+    /* Commit only after every parameter and moment has passed validation. */
+    ADAMW_UPDATE(tok_emb, tok_n, opt->weight_decay, true);
+    ADAMW_UPDATE(attn_qkv, qkv_n, opt->weight_decay, true);
+    ADAMW_UPDATE(attn_proj, proj_n, opt->weight_decay, true);
+    ADAMW_UPDATE(ffn_up, up_n, opt->weight_decay, true);
+    ADAMW_UPDATE(ffn_gate, up_n, opt->weight_decay, true);
+    ADAMW_UPDATE(ffn_down, down_n, opt->weight_decay, true);
+    ADAMW_UPDATE(rms1_scale, rms_n, 0.0f, true);
+    ADAMW_UPDATE(rms2_scale, rms_n, 0.0f, true);
+    ADAMW_UPDATE(rms_final_scale, (size_t)model->dim, 0.0f, true);
 #undef ADAMW_UPDATE
 
     opt->step = next_step;
