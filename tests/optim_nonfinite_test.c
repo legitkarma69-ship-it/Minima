@@ -55,6 +55,21 @@ static void reset_state(float weights[9], float gradient_values[9],
 }
 
 int main(void) {
+    {
+        Model invalid_model = { 0 };
+        Optim invalid_opt = { 0 };
+        Arena invalid_arena = { 0 };
+        CHECK(!optim_init_type(&invalid_opt, &invalid_model, &invalid_arena,
+            OPTIMIZER_ADAMW, NAN, 0.9f, 0.999f, 1e-8f, 0.01f));
+        CHECK(!optim_init_type(&invalid_opt, &invalid_model, &invalid_arena,
+            OPTIMIZER_ADAMW, 0.001f, 1.0f, 0.999f, 1e-8f, 0.01f));
+        CHECK(!optim_init_type(&invalid_opt, &invalid_model, &invalid_arena,
+            OPTIMIZER_ADAMW, 0.001f, 0.9f, 0.999f, 0.0f, 0.01f));
+        CHECK(!optim_init_type(&invalid_opt, &invalid_model, &invalid_arena,
+            OPTIMIZER_ADAMW, 0.001f, 0.9f, 0.999f, 1e-8f, -0.01f));
+        puts("  invalid optimizer initialization rejected: PASS");
+    }
+
     Model model = { 0 }, grads = { 0 };
     Optim opt = { 0 };
     float weights[9], gradient_values[9], first_moments[9], second_moments[9];
