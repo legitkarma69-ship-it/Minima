@@ -397,8 +397,7 @@ static void update_status_bar(double cpu_percent, SIZE_T committed_bytes,
             wcscpy_s(memory_field, _countof(memory_field), L"--");
         }
         if (g_last_tokens_per_second > 0.0)
-            _snwprintf_s(tps_field, _countof(tps_field), _TRUNCATE,
-                L"%.0f", g_last_tokens_per_second);
+            _snwprintf_s(tps_field, _countof(tps_field), _TRUNCATE,                L"%.0f", g_last_tokens_per_second);
         else
             wcscpy_s(tps_field, _countof(tps_field), L"--");
     }
@@ -797,8 +796,7 @@ static void start_run_comparison(void) {
             MessageBoxW(g_window, L"Select no more than 32 metrics files at once.", L"Compare runs", MB_ICONWARNING);
             return;
         }
-    }
-    if (path_count < 2) {
+    }    if (path_count < 2) {
         MessageBoxW(g_window, L"Select at least two metrics CSV files to compare.", L"Compare runs", MB_ICONINFORMATION);
         return;
     }
@@ -1197,8 +1195,7 @@ static BOOL archive_existing_metrics(void) {
                 L"%s_%04u%02u%02u_%02u%02u%02u%s.csv", stem,
                 now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
                 now.wSecond, suffix) < 0)
-            return FALSE;
-        const DWORD archive_attributes = GetFileAttributesW(archive_path);
+            return FALSE;        const DWORD archive_attributes = GetFileAttributesW(archive_path);
         if (archive_attributes != INVALID_FILE_ATTRIBUTES) continue;
 
         if (have_metadata) {
@@ -1573,7 +1570,7 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
 static void start_logic_evaluation(void) {
     if (InterlockedCompareExchange(&g_running, 0, 0)) return;
     if (!checkpoint_artifact_exists(L"minima.model") || !checkpoint_artifact_exists(L"minima.bpe")) {
-        MessageBoxW(g_window, L"Train a model and create minima.bpe before running the evaluation.", L"24-question evaluation", MB_ICONWARNING);
+        MessageBoxW(g_window, L"Train a model and create minima.bpe before running the evaluation.", L"25-question evaluation", MB_ICONWARNING);
         return;
     }
     wchar_t engine_dir[MAX_PATH], root[MAX_PATH];
@@ -1587,7 +1584,7 @@ static void start_logic_evaluation(void) {
     _snwprintf_s(dataset, _countof(dataset), _TRUNCATE, L"%s\\data\\evaluation\\logic.jsonl", root);
     _snwprintf_s(output, _countof(output), _TRUNCATE, L"%s\\logic_results.jsonl", engine_dir);
     if (GetFileAttributesW(script) == INVALID_FILE_ATTRIBUTES || GetFileAttributesW(dataset) == INVALID_FILE_ATTRIBUTES) {
-        MessageBoxW(g_window, L"Could not find the evaluation script or dataset. Keep the repository folders beside the x64 build folder.", L"24-question evaluation", MB_ICONERROR);
+        MessageBoxW(g_window, L"Could not find the evaluation script or dataset. Keep the repository folders beside the x64 build folder.", L"25-question evaluation", MB_ICONERROR);
         return;
     }
     wchar_t command[8192] = L"py -3";
@@ -1597,8 +1594,7 @@ static void start_logic_evaluation(void) {
         !append_argument(command, _countof(command), L"--workdir") ||
         !append_argument(command, _countof(command), root) ||
         !append_argument(command, _countof(command), L"--dataset") ||
-        !append_argument(command, _countof(command), dataset) ||
-        !append_argument(command, _countof(command), L"--output") ||
+        !append_argument(command, _countof(command), dataset) ||        !append_argument(command, _countof(command), L"--output") ||
         !append_argument(command, _countof(command), output) ||
         !append_option(command, _countof(command), L"--vocab-size", g_vocab) ||
         !append_option(command, _countof(command), L"--dim", g_dim) ||
@@ -1606,7 +1602,7 @@ static void start_logic_evaluation(void) {
         !append_option(command, _countof(command), L"--heads", g_heads) ||
         !append_option(command, _countof(command), L"--ffn-dim", g_ffn) ||
         !append_option(command, _countof(command), L"--max-seq", g_max_seq)) {
-        MessageBoxW(g_window, L"Check the model settings and evaluation command length.", L"24-question evaluation", MB_ICONWARNING);
+        MessageBoxW(g_window, L"Check the model settings and evaluation command length.", L"25-question evaluation", MB_ICONWARNING);
         return;
     }
     wcscat_s(command, _countof(command), L" --max-new-tokens 64");
@@ -1643,7 +1639,7 @@ static void start_logic_evaluation(void) {
     si.hStdInput = nul; si.hStdOutput = wr; si.hStdError = wr;
     if (!CreateProcessW(NULL, command, NULL, NULL, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, NULL, root, &si, &pi)) {
         CloseHandle(eval_job); CloseHandle(nul); CloseHandle(rd); CloseHandle(wr);
-        MessageBoxW(g_window, L"Could not launch Python. Install Python 3 and ensure the 'py' launcher is available.", L"24-question evaluation", MB_ICONERROR);
+        MessageBoxW(g_window, L"Could not launch Python. Install Python 3 and ensure the 'py' launcher is available.", L"25-question evaluation", MB_ICONERROR);
         return;
     }
     CloseHandle(nul); CloseHandle(wr);
@@ -1664,7 +1660,7 @@ static void start_logic_evaluation(void) {
     EnableWindow(GetDlgItem(g_window, IDC_CHAT_STOP), TRUE);
     SetWindowTextW(GetDlgItem(g_window, IDC_CHAT_STOP), L"Stop evaluation");
     SetWindowTextW(g_status, L"Evaluation running");
-    append_log(L"\r\n--- Starting 24-question logic evaluation (greedy decoding) ---\r\n");
+    append_log(L"\r\n--- Starting 25-question logic evaluation (greedy decoding) ---\r\n");
     g_thread = minima_engine_start_reader(rd, g_window, g_process, WM_APPEND_LOG, WM_ENGINE_EXIT, WM_CHAT_READY);
     if (!g_thread) {
         if (g_eval_job) { CloseHandle(g_eval_job); g_eval_job = NULL; }
@@ -1997,8 +1993,7 @@ static void create_controls(HWND hwnd) {
     ZeroMemory(&page_controls, sizeof(page_controls));
     page_controls.corpus = &g_corpus;
     page_controls.steps = &g_steps;
-    page_controls.resume = &g_resume;
-    page_controls.vocab = &g_vocab;
+    page_controls.resume = &g_resume;    page_controls.vocab = &g_vocab;
     page_controls.dim = &g_dim;
     page_controls.layers = &g_layers;
     page_controls.heads = &g_heads;
@@ -2114,7 +2109,7 @@ static void create_controls(HWND hwnd) {
         600, 570, 112, 24, hwnd, (HMENU)(INT_PTR)IDC_SAVE_PROFILE, NULL, NULL);
     CreateWindowW(L"BUTTON", L"Load profile", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
         720, 570, 112, 24, hwnd, (HMENU)(INT_PTR)IDC_LOAD_PROFILE, NULL, NULL);
-    g_eval_button = CreateWindowW(L"BUTTON", L"Run 24-question test", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+    g_eval_button = CreateWindowW(L"BUTTON", L"Run 25-question test", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
         12, 665, 150, 26, hwnd, (HMENU)(INT_PTR)IDC_RUN_EVAL, NULL, NULL);
 
     HWND controls[] = { g_corpus,g_steps,g_resume,g_log,g_chat_display,g_clear_chat,g_clear_logs,g_eval_button,g_log_label,g_lr,g_warmup,g_log_interval,
@@ -2397,8 +2392,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         info->ptMinTrackSize.x=scale_px(960);
         info->ptMinTrackSize.y=scale_px(780);
         return 0;
-    }
-    case WM_SIZE:
+    }    case WM_SIZE:
         if (wp != SIZE_MINIMIZED) gui_layout_layout_controls(hwnd);
         return 0;
     case WM_DPICHANGED: {
