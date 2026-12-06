@@ -43,6 +43,20 @@ static ULONGLONG wait_while_paused(const char* pause_path, const char* stop_path
     }
     return announced ? GetTickCount64() - pause_started : 0;
 }
+ 
+static void save_recovery_checkpoint(const char* path, const char* reason,
+    const Model* model, const Optim* opt, const Rng* rng,
+    uint64_t tokenizer_hash) {
+    if (checkpoint_save(path, model, opt, rng, tokenizer_hash)) {
+        printf("Recovery checkpoint saved at optimizer step %lld (%s).\n",
+            (long long)opt->step, reason);
+    }
+    else {
+        printf("WARNING: recovery checkpoint rejected (%s); the last valid checkpoint was preserved.\n",
+            reason);
+    }
+}
+
 
 typedef struct {
     size_t source_index;
@@ -260,6 +274,15 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         (double)options.activation_bytes/(1024.0*1024.0),
         2.0*model->n_layers*model->max_seq*model->kv_dim*sizeof(float)/(1024.0*1024.0));
 
+    /* Establish a known-good recovery point before the first optimizer update.
+       This also covers a numerical failure on the very first batch. */
+    if (!options.diagnostics_only && options.steps > 0) {
+        if (!checkpoint_save(checkpoint_path, model, opt, rng, tokenizer_hash))
+            die("initial recovery checkpoint save failed");
+        printf("Initial recovery checkpoint saved at optimizer step %lld.\n",
+            (long long)opt->step);
+    }
+
     double train_loss_sum = 0.0;
     int train_loss_count = 0;
     double profile_sampling_seconds = 0.0;
@@ -329,12 +352,9 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             options.batch_size, options.sequence_length, model->vocab_size);
         profile_loss_seconds += now_seconds() - stage_started;
         if (!isfinite(loss)) {
-            if (checkpoint_save(checkpoint_path, model, opt, rng, tokenizer_hash))
-                printf("Recovery checkpoint saved at optimizer step %lld before abort.\n",
-                    (long long)opt->step);
-            else
-                printf("WARNING: recovery checkpoint rejected; the previous checkpoint was preserved.\n");
-            die("training loss became non-finite");
+            save_recovery_checkpoint(checkpoint_path, "non-finite training loss",
+                model, opt, rng, tokenizer_hash);
+            die("training loss became non-finite; model and optimizer were not updated");
         }
 
         stage_started = now_seconds();
@@ -346,11 +366,8 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             options.grad_clip_norm, &gradient_was_clipped);
         profile_backward_seconds += now_seconds() - stage_started;
         if (!isfinite(gradient_norm)) {
-            if (checkpoint_save(checkpoint_path, model, opt, rng, tokenizer_hash))
-                printf("Recovery checkpoint saved at optimizer step %lld before abort.\n",
-                    (long long)opt->step);
-            else
-                printf("WARNING: recovery checkpoint rejected; the previous checkpoint was preserved.\n");
+            save_recovery_checkpoint(checkpoint_path, "non-finite gradient norm",
+                model, opt, rng, tokenizer_hash);
             die("gradient norm became non-finite; optimizer update was skipped");
         }
         gradient_norm_sum += gradient_norm;
@@ -364,7 +381,14 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         opt->lr = opt->schedule_type == 1 ? opt->schedule_base_lr :
             optim_lr_cosine(opt->schedule_base_lr, scheduled_step,
                 opt->schedule_warmup_steps, opt->schedule_total_steps);
-        optim_step(opt, model, grads);
+        if (!optim_step(opt, model, grads)) {
+            fprintf(stderr,
+                "ERROR: optimizer update for step %lld produced a non-finite parameter or moment.\n"
+                "The in-memory update may be partial; it will not be checkpointed.\n"
+                "Resume from the last successfully written checkpoint.\n",
+                (long long)scheduled_step);
+            die("optimizer numerical update failed");
+        }
         profile_optimizer_seconds += now_seconds() - stage_started;
         stage_started = now_seconds();
         const bool manual_save_requested=consume_file_signal(options.save_file);
@@ -393,7 +417,12 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
                     options.corpus_mix,true,options.validation_batches,
                     options.batch_size,options.sequence_length);
                 profile_validation_seconds += now_seconds() - stage_started;
-                if(!isfinite(last_validation_loss))die("validation loss evaluation failed");
+                if (!isfinite(last_validation_loss)) {
+                    save_recovery_checkpoint(checkpoint_path,
+                        "validation loss evaluation failure", model, opt,
+                        rng, tokenizer_hash);
+                    die("validation loss evaluation failed");
+                }
             }
             const float validation_loss=last_validation_loss;
             if (validation_loss < best_validation_loss) {
