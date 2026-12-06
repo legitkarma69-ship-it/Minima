@@ -12,8 +12,8 @@ class EvaluationHarnessTests(unittest.TestCase):
     def test_dataset_has_unique_ids_and_expected_count(self):
         dataset = MODULE_PATH.parents[1] / "data" / "evaluation" / "logic.jsonl"
         cases = evaluate_logic.load_cases(dataset)
-        self.assertEqual(len(cases), 24)
-        self.assertEqual(len({case["id"] for case in cases}), 24)
+        self.assertEqual(len(cases), 25)
+        self.assertEqual(len({case["id"] for case in cases}), 25)
 
     def test_chat_input_contains_prompts_but_not_reference_material(self):
         cases = [{
