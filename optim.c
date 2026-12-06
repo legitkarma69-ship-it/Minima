@@ -9,6 +9,8 @@
 // Internal: allocate a moment buffer of `count` floats and zero it
 // ------------------------------------------------------------------
 static float* alloc_moment(Arena* arena, size_t count) {
+    if (!arena || count == 0 || count > SIZE_MAX / sizeof(float))
+        return NULL;
     float* p = arena_alloc_zero(arena, count * sizeof(float));
     if (!p) die("optim moment allocation failed");
     return p;
@@ -186,7 +188,13 @@ bool optim_init_type(Optim* opt, const Model* model, Arena* arena,
     float eps, float weight_decay) {
 
     if (!opt || !model || !arena ||
-        (type != OPTIMIZER_ADAMW && type != OPTIMIZER_LION))
+        (type != OPTIMIZER_ADAMW && type != OPTIMIZER_LION) ||
+        !isfinite(lr) || lr < 0.0f ||
+        !isfinite(beta1) || beta1 < 0.0f || beta1 >= 1.0f ||
+        !isfinite(beta2) || beta2 < 0.0f || beta2 >= 1.0f ||
+        !isfinite(eps) || eps <= 0.0f ||
+        !isfinite(weight_decay) || weight_decay < 0.0f ||
+        !model_validate(model))
         return false;
 
     memset(opt, 0, sizeof(*opt));
