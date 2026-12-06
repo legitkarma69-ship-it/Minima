@@ -228,7 +228,7 @@ Earlier model-size milestones remain useful experiment points: roughly 205k, 1M,
 | E4.2 | Add token-probability inspection, generation history, and reusable prompt templates. | [ ] |
 | E4.3 | Save, load, and export conversations. | [ ] |
 | E4.4 | Implement proper EOS and stop-sequence handling. Reserved tokens are currently suppressed; generation should use explicit stopping semantics. | [ ] |
-| E4.5 | Run the held-out 24-question logic evaluation from the GUI, sequentially logging each isolated answer and preserving partial results. | [x] GUI launcher and streaming JSONL result output implemented; requires Python 3 via the Windows `py` launcher. |
+| E4.5 | Run the held-out 25-question logic evaluation from the GUI, sequentially logging each isolated answer and preserving partial results. | [x] GUI launcher and streaming JSONL result output implemented; requires Python 3 via the Windows `py` launcher. |
 
 ### 5.5 Diagnostics and organization
 
@@ -397,7 +397,6 @@ Security and quality requirements:
 ### 6.8 Safety and trust boundaries
 
 **Planned:** use defense in depth. A prompt or keyword filter alone is not a security system.
-
 Safety responsibilities should be split across layers:
 
 - **Input boundary:** validate encoding, lengths, malformed protocol data, and resource limits. Apply policy checks where appropriate.
