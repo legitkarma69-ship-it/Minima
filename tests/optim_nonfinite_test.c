@@ -1,4 +1,5 @@
 #include "optim.h"
+#include "config.h"
 
 #include <float.h>
 #include <math.h>
@@ -56,18 +57,26 @@ static void reset_state(float weights[9], float gradient_values[9],
 
 int main(void) {
     {
-        Model invalid_model = { 0 };
-        Optim invalid_opt = { 0 };
-        Arena invalid_arena = { 0 };
-        CHECK(!optim_init_type(&invalid_opt, &invalid_model, &invalid_arena,
+        Arena arena = { 0 };
+        Model init_model = { 0 };
+        Optim invalid_opt = { 0 }, valid_opt = { 0 };
+        const ModelConfig config = { 260, 2, 1, 1, 2, 32 };
+        CHECK(arena_init(&arena, 1024 * 1024));
+        CHECK(model_init_config(&init_model, &arena, 1234, &config));
+        CHECK(!optim_init_type(&invalid_opt, &init_model, &arena,
             OPTIMIZER_ADAMW, NAN, 0.9f, 0.999f, 1e-8f, 0.01f));
-        CHECK(!optim_init_type(&invalid_opt, &invalid_model, &invalid_arena,
+        CHECK(!optim_init_type(&invalid_opt, &init_model, &arena,
             OPTIMIZER_ADAMW, 0.001f, 1.0f, 0.999f, 1e-8f, 0.01f));
-        CHECK(!optim_init_type(&invalid_opt, &invalid_model, &invalid_arena,
+        CHECK(!optim_init_type(&invalid_opt, &init_model, &arena,
             OPTIMIZER_ADAMW, 0.001f, 0.9f, 0.999f, 0.0f, 0.01f));
-        CHECK(!optim_init_type(&invalid_opt, &invalid_model, &invalid_arena,
+        CHECK(!optim_init_type(&invalid_opt, &init_model, &arena,
             OPTIMIZER_ADAMW, 0.001f, 0.9f, 0.999f, 1e-8f, -0.01f));
-        puts("  invalid optimizer initialization rejected: PASS");
+        CHECK(optim_init_type(&valid_opt, &init_model, &arena,
+            OPTIMIZER_ADAMW, 0.001f, 0.9f, 0.999f, 1e-8f, 0.01f));
+        CHECK(valid_opt.n_params > 0 && valid_opt.m_tok_emb &&
+            valid_opt.v_tok_emb);
+        arena_free(&arena);
+        puts("  optimizer initialization validates settings and model: PASS");
     }
 
     Model model = { 0 }, grads = { 0 };
