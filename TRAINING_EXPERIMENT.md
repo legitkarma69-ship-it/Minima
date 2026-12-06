@@ -107,9 +107,9 @@ based on the clipped-step count alone.
 To compare thresholds 1.0 and 2.0 from the same saved checkpoint, run this
 from the repository root in PowerShell:
 
-\`\`\`powershell
+```powershell
 powershell -ExecutionPolicy Bypass -File tools/compare_gradient_clipping.ps1
-\`\`\`
+```
 
 The script defaults match the checkpoint configuration in the December 5
 training log: vocabulary 2,048, dimension 128, two layers, four heads, FFN 256,
@@ -117,13 +117,13 @@ context 128, batch 4, and sequence 128. It uses the top-level data/*.txt files
 as its corpus. If the checkpoint or corpus differs, pass the matching
 parameters, for example:
 
-\`\`\`powershell
-powershell -ExecutionPolicy Bypass -File tools/compare_gradient_clipping.ps1 \`
-  -CheckpointDirectory checkpoints \`
-  -Steps 2000 \`
-  -VocabSize 2048 -Dim 128 -Layers 2 -Heads 4 -FfnDim 256 -MaxSeq 128 \`
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/compare_gradient_clipping.ps1 `
+  -CheckpointDirectory checkpoints `
+  -Steps 2000 `
+  -VocabSize 2048 -Dim 128 -Layers 2 -Heads 4 -FfnDim 256 -MaxSeq 128 `
   -BatchSize 4 -SequenceLength 128 -Threads 8
-\`\`\`
+```
 
 Each arm receives a byte-identical copy of the model and tokenizer. The
 checkpoint's optimizer state, global step, learning-rate schedule, and RNG

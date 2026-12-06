@@ -310,6 +310,7 @@ jobs:
           TOTAL_STEPS: ${{ inputs.total_steps }}
           WARMUP_STEPS: ${{ inputs.warmup_steps }}
           LEARNING_RATE: ${{ inputs.learning_rate }}
+          GRAD_CLIP_NORM: ${{ inputs.grad_clip_norm }}
           VOCAB_SIZE: ${{ inputs.vocab_size }}
           DIM: ${{ inputs.dim }}
           LAYERS: ${{ inputs.layers }}
