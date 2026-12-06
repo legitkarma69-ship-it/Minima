@@ -113,9 +113,10 @@ powershell -ExecutionPolicy Bypass -File tools/compare_gradient_clipping.ps1
 
 The script defaults match the checkpoint configuration in the December 5
 training log: vocabulary 2,048, dimension 128, two layers, four heads, FFN 256,
-context 128, batch 4, and sequence 128. It uses the top-level data/*.txt files
-as its corpus. If the checkpoint or corpus differs, pass the matching
-parameters, for example:
+context 128, batch 4, and sequence 128. Its default corpus list and ordering
+match the 14 sources in the training log. If any source is missing, or you
+deliberately want a different corpus, pass -CorpusPaths explicitly. If the
+checkpoint configuration differs, pass the matching model parameters, for example:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools/compare_gradient_clipping.ps1 `

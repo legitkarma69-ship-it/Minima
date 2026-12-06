@@ -74,17 +74,31 @@ if (!(Get-Command python -ErrorAction SilentlyContinue)) {
 
 if ($CorpusPaths.Count -eq 0) {
     $dataDirectory = Join-Path $repoRoot "data"
+    $defaultCorpusNames = @(
+        "en.txt",
+        "training-data-small.txt",
+        "book_sample.txt",
+        "cc_2023-06_sample.txt",
+        "c4_sample.txt",
+        "reddit.txt",
+        "fiction_100mb.txt",
+        "shard_00245.txt",
+        "shard_00248.txt",
+        "shard_00249.txt",
+        "shard_00250.txt",
+        "shard_00247.txt",
+        "shard_00246.txt",
+        "test.txt"
+    )
     $CorpusPaths = @(
-        Get-ChildItem -LiteralPath $dataDirectory -File -Filter "*.txt" |
-            Sort-Object Name |
-            ForEach-Object { $_.FullName }
+        $defaultCorpusNames | ForEach-Object { Join-Path $dataDirectory $_ }
     )
 }
 else {
     $CorpusPaths = @($CorpusPaths | ForEach-Object { Resolve-RepoPath $_ })
 }
 if ($CorpusPaths.Count -eq 0) {
-    throw "No top-level .txt corpus files were found in data. Pass -CorpusPaths explicitly."
+    throw "No corpus files were configured. Pass -CorpusPaths explicitly."
 }
 foreach ($path in $CorpusPaths) {
     if (!(Test-Path -LiteralPath $path -PathType Leaf)) {

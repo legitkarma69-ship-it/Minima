@@ -72,7 +72,7 @@ jobs:
           $scriptText = Get-Content "tools/compare_gradient_clipping.ps1" -Raw
           [void][scriptblock]::Create($scriptText)
           $workflowText = Get-Content ".github/workflows/training-experiment.yml" -Raw
-          if (($workflowText.Split("GRAD_CLIP_NORM:").Length - 1) -ne 2) {
+          if ([regex]::Matches($workflowText, "GRAD_CLIP_NORM:").Count -ne 2) {
             throw "Gradient clipping threshold must be passed into both training workflow steps."
           }
           if (!$workflowText.Contains("--grad-clip ([double]$env:GRAD_CLIP_NORM)")) {
