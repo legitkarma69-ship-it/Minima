@@ -274,15 +274,6 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         (double)options.activation_bytes/(1024.0*1024.0),
         2.0*model->n_layers*model->max_seq*model->kv_dim*sizeof(float)/(1024.0*1024.0));
 
-    /* Establish a known-good recovery point before the first optimizer update.
-       This also covers a numerical failure on the very first batch. */
-    if (!options.diagnostics_only && options.steps > 0) {
-        if (!checkpoint_save(checkpoint_path, model, opt, rng, tokenizer_hash))
-            die("initial recovery checkpoint save failed");
-        printf("Initial recovery checkpoint saved at optimizer step %lld.\n",
-            (long long)opt->step);
-    }
-
     double train_loss_sum = 0.0;
     int train_loss_count = 0;
     double profile_sampling_seconds = 0.0;
