@@ -75,7 +75,7 @@ jobs:
           if ([regex]::Matches($workflowText, "GRAD_CLIP_NORM:").Count -ne 2) {
             throw "Gradient clipping threshold must be passed into both training workflow steps."
           }
-          if (!$workflowText.Contains("--grad-clip ([double]$env:GRAD_CLIP_NORM)")) {
+          if (!$workflowText.Contains('--grad-clip ([double]$env:GRAD_CLIP_NORM)')) {
             throw "Training workflow does not pass the configured clipping threshold to the engine."
           }
 
