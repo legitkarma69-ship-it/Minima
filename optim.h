@@ -68,7 +68,10 @@ bool optim_init_type(Optim* opt, const Model* model, Arena* arena,
     float eps, float weight_decay);
 
 // One optimizer step. `grads` has the same parameter layout as `model`.
-void optim_step(Optim* opt, Model* model, const Model* grads);
+/* Returns false if an update would produce non-finite parameters or moments.
+   A failed update must be treated as fatal: earlier tensor blocks may already
+   have been updated, so callers must not continue using the in-memory state. */
+bool optim_step(Optim* opt, Model* model, const Model* grads);
 
 // Deterministic scalar regression checks for optimizer update semantics.
 bool optim_check_adamw(void);
