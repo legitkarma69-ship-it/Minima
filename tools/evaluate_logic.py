@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run Minima's held-out logic benchmark using isolated, greedy chat prompts.
+"""Run Minima's held-out language and reasoning benchmark using isolated, greedy chat prompts.
 
 Reference answers and scoring notes are read only by this Python process.
 Only each prompt, wrapped in the normal Human:/Assistant: chat format, is sent
@@ -238,7 +238,7 @@ def run(args: argparse.Namespace) -> int:
     return 0
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Run Minima's held-out basic-logic evaluation.")
+    parser = argparse.ArgumentParser(description="Run Minima's held-out language and reasoning evaluation.")
     parser.add_argument("--exe", type=Path, default=DEFAULT_EXE,
                         help="Path to Minima.exe (default: x64/Release/Minima.exe)")
     parser.add_argument("--workdir", type=Path, default=None,
