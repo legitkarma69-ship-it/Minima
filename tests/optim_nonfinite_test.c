@@ -86,6 +86,20 @@ int main(void) {
     puts("  AdamW overflow rejected without committing the failing parameter: PASS");
 
     reset_state(weights, gradient_values, first_moments, second_moments);
+    opt.step = 0;
+    gradient_values[8] = NAN; /* Fail in the final tensor, after all others preflight. */
+    const float original_weight = weights[0];
+    CHECK(!optim_step(&opt, &model, &grads));
+    CHECK(opt.step == 0);
+    for (int i = 0; i < 9; ++i) {
+        CHECK(weights[i] == 1.0f);
+        CHECK(first_moments[i] == 0.0f);
+        CHECK(second_moments[i] == 0.0f);
+    }
+    CHECK(weights[0] == original_weight);
+    puts("  AdamW late-tensor failure leaves the entire update untouched: PASS");
+
+    reset_state(weights, gradient_values, first_moments, second_moments);
     opt.type = OPTIMIZER_LION;
     opt.lr = FLT_MAX;
     opt.beta1 = 0.0f;
@@ -99,6 +113,17 @@ int main(void) {
     CHECK(weights[0] == FLT_MAX);
     CHECK(first_moments[0] == 0.0f);
     puts("  Lion overflow rejected without committing the failing parameter: PASS");
+
+    reset_state(weights, gradient_values, first_moments, second_moments);
+    opt.lr = 0.01f;
+    gradient_values[8] = NAN;
+    CHECK(!optim_step(&opt, &model, &grads));
+    CHECK(opt.step == 0);
+    for (int i = 0; i < 9; ++i) {
+        CHECK(weights[i] == 1.0f);
+        CHECK(first_moments[i] == 0.0f);
+    }
+    puts("  Lion late-tensor failure leaves the entire update untouched: PASS");
 
     puts("Optimizer non-finite update tests passed.");
     return 0;
