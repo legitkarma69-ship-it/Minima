@@ -373,11 +373,16 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             optim_lr_cosine(opt->schedule_base_lr, scheduled_step,
                 opt->schedule_warmup_steps, opt->schedule_total_steps);
         if (!optim_step(opt, model, grads)) {
+            /* optim_step preflights every tensor, so the previous optimizer
+               step remains intact and can be checkpointed safely. */
+            save_recovery_checkpoint(checkpoint_path,
+                "optimizer numerical update failure", model, opt, rng,
+                tokenizer_hash);
             fprintf(stderr,
                 "ERROR: optimizer update for step %lld produced a non-finite parameter or moment.\n"
-                "No part of the optimizer update was committed.\n"
-                "Resume from the last successfully written checkpoint.\n",
-                (long long)scheduled_step);
+                "No part of the optimizer update was committed; the in-memory state remains at step %lld.\n"
+                "Resume from the recovery checkpoint if it was saved.\n",
+                (long long)scheduled_step, (long long)opt->step);
             die("optimizer numerical update failed");
         }
         profile_optimizer_seconds += now_seconds() - stage_started;
