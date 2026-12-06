@@ -153,7 +153,7 @@ static int run_case(uint64_t seed, const ModelConfig* config,
         Activations act;
         if (activations_init(&act, &temp_arena, BATCH, sequence_length, &model)) {
             const size_t logit_count =
-                (size_t)BATCH * SEQUENCE * (size_t)model.vocab_size;
+                (size_t)BATCH * (size_t)sequence_length * (size_t)model.vocab_size;
             float* dlogits = arena_alloc(&temp_arena,
                 logit_count * sizeof(float));
             float* snapshot = (float*)malloc(model.weight_bytes);
