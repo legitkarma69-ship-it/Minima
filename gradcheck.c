@@ -11,13 +11,44 @@ typedef struct {
     size_t count;
 } GradientCheckTensor;
 
-static float evaluate_loss(Model* model, Activations* act,
+/* Evaluate the same float32 forward pass with double-precision
+   log-sum-exp and batch accumulation. The analytical gradient still uses
+   the production float32 cross-entropy derivative. Keeping the scalar loss
+   in double avoids quantizing small finite-difference deltas when the
+   vocabulary and batch are large. */
+static double evaluate_loss(Model* model, Activations* act,
     const uint16_t* tokens, const uint16_t* targets,
     float* dlogits, int batch, int seq) {
     float* logits = model_forward(model, act, tokens, batch, seq);
     if (!logits) return NAN;
-    return loss_cross_entropy(logits, targets, dlogits,
-        batch, seq, model->vocab_size);
+
+    const int rows = batch * seq;
+    const int vocab = model->vocab_size;
+    if (dlogits && !isfinite(loss_cross_entropy(logits, targets, dlogits,
+        batch, seq, vocab)))
+        return NAN;
+
+    double total_loss = 0.0;
+    for (int row_index = 0; row_index < rows; row_index++) {
+        const float* row = logits + (size_t)row_index * (size_t)vocab;
+        const int target = targets[row_index];
+        if (target < 0 || target >= vocab) return NAN;
+
+        double max_logit = (double)row[0];
+        for (int v = 1; v < vocab; v++)
+            if ((double)row[v] > max_logit)
+                max_logit = (double)row[v];
+
+        double sum_exp = 0.0;
+        for (int v = 0; v < vocab; v++)
+            sum_exp += exp((double)row[v] - max_logit);
+
+        if (!(sum_exp > 0.0) || !isfinite(sum_exp))
+            return NAN;
+        total_loss += log(sum_exp) -
+            ((double)row[target] - max_logit);
+    }
+    return total_loss / (double)rows;
 }
 
 static bool check_tensor(Model* model, Activations* act,
@@ -50,12 +81,12 @@ static bool check_tensor(Model* model, Activations* act,
     const float epsilon = 1.0e-2f;
 
     tensor->weights[best_index] = original + epsilon;
-    const float loss_plus = evaluate_loss(model, act, tokens, targets,
-        dlogits, batch, seq);
+    const double loss_plus = evaluate_loss(model, act, tokens, targets,
+        NULL, batch, seq);
 
     tensor->weights[best_index] = original - epsilon;
-    const float loss_minus = evaluate_loss(model, act, tokens, targets,
-        dlogits, batch, seq);
+    const double loss_minus = evaluate_loss(model, act, tokens, targets,
+        NULL, batch, seq);
 
     tensor->weights[best_index] = original;
 
@@ -95,7 +126,7 @@ bool gradient_check(Model* model, Gradients* grads, Arena* temp_arena,
     float* dlogits = arena_alloc(temp_arena, logit_count * sizeof(float));
     if (!dlogits) return false;
 
-    const float base_loss = evaluate_loss(model, &act, tokens, targets,
+    const double base_loss = evaluate_loss(model, &act, tokens, targets,
         dlogits, batch, seq);
     if (!isfinite(base_loss)) return false;
 
