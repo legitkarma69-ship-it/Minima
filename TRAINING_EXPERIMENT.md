@@ -17,6 +17,7 @@ training segment:
 | Learning-rate schedule horizon | 100,000 |
 | Warmup | 300 steps |
 | Learning rate | 0.0002 |
+| Global gradient clipping threshold | 1.0 (0 disables clipping) |
 | Optimizer / schedule | AdamW / cosine |
 | Vocabulary | 30,000 |
 | Model width / layers / heads | 128 / 8 / 4 |
@@ -93,3 +94,57 @@ process-RAM prediction. The engine also prints its broader pre-training memory
 estimate. The configurable aggregate memory budget applies to tracked arena
 and heap allocations; disk-backed token-ID mappings and operating-system
 overhead are accounted for separately by the engine's estimate.
+
+
+## Paired gradient-clipping comparison
+
+The training engine reports the **pre-clipping global gradient norm** and the
+number of clipped updates. A run showing every update clipped does not, by
+itself, prove that the threshold is wrong: global norm depends on the model,
+batch, sequence length, and loss scaling. Do not change the default threshold
+based on the clipped-step count alone.
+
+To compare thresholds 1.0 and 2.0 from the same saved checkpoint, run this
+from the repository root in PowerShell:
+
+\`\`\`powershell
+powershell -ExecutionPolicy Bypass -File tools/compare_gradient_clipping.ps1
+\`\`\`
+
+The script defaults match the checkpoint configuration in the December 5
+training log: vocabulary 2,048, dimension 128, two layers, four heads, FFN 256,
+context 128, batch 4, and sequence 128. It uses the top-level data/*.txt files
+as its corpus. If the checkpoint or corpus differs, pass the matching
+parameters, for example:
+
+\`\`\`powershell
+powershell -ExecutionPolicy Bypass -File tools/compare_gradient_clipping.ps1 \`
+  -CheckpointDirectory checkpoints \`
+  -Steps 2000 \`
+  -VocabSize 2048 -Dim 128 -Layers 2 -Heads 4 -FfnDim 256 -MaxSeq 128 \`
+  -BatchSize 4 -SequenceLength 128 -Threads 8
+\`\`\`
+
+Each arm receives a byte-identical copy of the model and tokenizer. The
+checkpoint's optimizer state, global step, learning-rate schedule, and RNG
+state are restored independently in both arms. Both runs use the same corpus,
+source weighting, batch size, sequence length, thread count, validation
+intervals, and training duration. The clipping threshold is the only intended
+training difference. The original checkpoint is never modified.
+
+The script writes its outputs under the ignored artifacts/ directory:
+- experiment_config.json records source checkpoint/tokenizer hashes and corpus
+  file hashes.
+- Each arm has its own checkpoint, training log, metrics CSV and metadata,
+  plus held-out logic-evaluation results.
+- comparison.csv summarizes best/final validation loss and recorded settings.
+
+Review the two logic_results.jsonl files independently using the rubric in
+data/evaluation/README.md. The runner does not assign scores automatically.
+The two arms run sequentially, so treat throughput differences cautiously if
+the machine heats up or changes power state between runs.
+
+The GitHub Actions workflow also exposes grad_clip_norm for fresh,
+reproducible training experiments. Those workflow runs rebuild the tokenizer
+and initialize a new model; they are useful for clean-run comparisons but are
+not substitutes for the paired resume experiment above.

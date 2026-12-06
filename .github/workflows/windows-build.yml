@@ -66,6 +66,12 @@ jobs:
       - name: Test training-run comparison utility
         run: python tools/test_compare_runs.py
 
+      - name: Validate paired gradient-clipping experiment script
+        shell: pwsh
+        run: |
+          $scriptText = Get-Content "tools/compare_gradient_clipping.ps1" -Raw
+          [void][scriptblock]::Create($scriptText)
+
       - name: Test GUI reader-to-window readiness integration
         shell: pwsh
         run: |

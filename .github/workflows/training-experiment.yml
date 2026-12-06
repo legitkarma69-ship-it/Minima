@@ -23,6 +23,11 @@ on:
         type: number
         default: 0.0002
         required: true
+      grad_clip_norm:
+        description: Global gradient clipping threshold (0 disables clipping)
+        type: number
+        default: 1.0
+        required: true
       optimizer:
         description: Optimizer implementation
         type: choice
@@ -159,6 +164,7 @@ jobs:
           TOTAL_STEPS: ${{ inputs.total_steps }}
           WARMUP_STEPS: ${{ inputs.warmup_steps }}
           LEARNING_RATE: ${{ inputs.learning_rate }}
+          GRAD_CLIP_NORM: ${{ inputs.grad_clip_norm }}
           VOCAB_SIZE: ${{ inputs.vocab_size }}
           DIM: ${{ inputs.dim }}
           LAYERS: ${{ inputs.layers }}
@@ -181,6 +187,7 @@ jobs:
           $total = [int]$env:TOTAL_STEPS
           $warmup = [int]$env:WARMUP_STEPS
           $lr = [double]$env:LEARNING_RATE
+          $gradClip = [double]$env:GRAD_CLIP_NORM
           $vocab = [int]$env:VOCAB_SIZE
           $dim = [int]$env:DIM
           $layers = [int]$env:LAYERS
@@ -203,6 +210,7 @@ jobs:
           if ($total -lt $steps -or $total -gt 1000000) { throw "total_steps must be at least steps and no more than 1000000." }
           if ($warmup -lt 1 -or $warmup -ge $total) { throw "warmup_steps must be at least 1 and less than total_steps." }
           if ($lr -lt 0.0000001 -or $lr -gt 1.0) { throw "learning_rate must be between 0.0000001 and 1." }
+          if ($gradClip -lt 0.0 -or $gradClip -gt 1000.0) { throw "grad_clip_norm must be between 0 and 1000." }
           if ($vocab -lt 260 -or $vocab -gt 32768) { throw "vocab_size must be between 260 and 32768." }
           if ($dim -lt 1 -or $dim -gt 512) { throw "dim must be between 1 and 512." }
           if ($layers -lt 1 -or $layers -gt 16) { throw "layers must be between 1 and 16." }
@@ -248,7 +256,7 @@ jobs:
             optimizer = "${{ inputs.optimizer }}"
             lr_schedule = "${{ inputs.lr_schedule }}"
             model = [ordered]@{ vocab_size = $vocab; dim = $dim; layers = $layers; heads = $heads; ffn_dim = $ffn; max_seq = $maxSeq }
-            training = [ordered]@{ batch_size = $batch; sequence_length = $sequence; corpus_mix = "${{ inputs.corpus_mix }}"; seed = $seed; threads = $threads; memory_budget_gb = $memoryBudget; tokenizer_sample_bytes = $sampleBytes; log_interval = $logInterval; validation_batches = $validationBatches; validation_interval = $validationInterval; checkpoint_interval = $checkpointInterval; checkpoint_retention = $checkpointRetention }
+            training = [ordered]@{ batch_size = $batch; sequence_length = $sequence; grad_clip_norm = $gradClip; corpus_mix = "${{ inputs.corpus_mix }}"; seed = $seed; threads = $threads; memory_budget_gb = $memoryBudget; tokenizer_sample_bytes = $sampleBytes; log_interval = $logInterval; validation_batches = $validationBatches; validation_interval = $validationInterval; checkpoint_interval = $checkpointInterval; checkpoint_retention = $checkpointRetention }
             activation_scratch_mib = [math]::Round($activationMiB, 2)
             corpus_files = $corpora
             corpus_bytes = $corpusBytes
@@ -260,6 +268,7 @@ jobs:
           "- Optimizer steps / schedule horizon: $steps / $total" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
           "- Warmup / learning rate: $warmup / $lr" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
           "- Optimizer / schedule: ${{ inputs.optimizer }} / ${{ inputs.lr_schedule }}" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "- Gradient clipping threshold: $gradClip" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
           "- Model: vocab=$vocab, dim=$dim, layers=$layers, heads=$heads, ffn=$ffn, max_seq=$maxSeq" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
           "- Batch / sequence: $batch / $sequence" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
           "- Activation scratch estimate: $([math]::Round($activationMiB, 2)) MiB (192 MiB engine limit)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
@@ -324,7 +333,7 @@ jobs:
             if ((Test-Path $path) -and (Get-Item $path).Length -gt 0) { $corpora += $path }
           }
           $exe = ".\x64\Release\Minima.exe"
-          $output = & $exe --use-existing-tokenizer --steps ([int]$env:STEPS) --total-steps ([int]$env:TOTAL_STEPS) --warmup ([int]$env:WARMUP_STEPS) --lr ([double]$env:LEARNING_RATE) --lr-schedule "${{ inputs.lr_schedule }}" --optimizer "${{ inputs.optimizer }}" --corpus-mix "${{ inputs.corpus_mix }}" --log-interval ([int]$env:LOG_INTERVAL) --validation-batches ([int]$env:VALIDATION_BATCHES) --validation-interval ([int]$env:VALIDATION_INTERVAL) --checkpoint-interval ([int]$env:CHECKPOINT_INTERVAL) --checkpoint-retention ([int]$env:CHECKPOINT_RETENTION) --seed ([long]$env:SEED) --threads ([int]$env:THREADS) --memory-budget-gb ([int]$env:MEMORY_BUDGET_GB) --tokenizer-sample-bytes ([long]$env:TOKENIZER_SAMPLE_BYTES) --vocab-size ([int]$env:VOCAB_SIZE) --dim ([int]$env:DIM) --layers ([int]$env:LAYERS) --heads ([int]$env:HEADS) --ffn-dim ([int]$env:FFN_DIM) --batch-size ([int]$env:BATCH_SIZE) --sequence-length ([int]$env:SEQUENCE_LENGTH) --max-seq ([int]$env:MAX_SEQ) --metrics ".\minima_training_metrics.csv" @corpora 2>&1
+          $output = & $exe --use-existing-tokenizer --steps ([int]$env:STEPS) --total-steps ([int]$env:TOTAL_STEPS) --warmup ([int]$env:WARMUP_STEPS) --lr ([double]$env:LEARNING_RATE) --grad-clip ([double]$env:GRAD_CLIP_NORM) --lr-schedule "${{ inputs.lr_schedule }}" --optimizer "${{ inputs.optimizer }}" --corpus-mix "${{ inputs.corpus_mix }}" --log-interval ([int]$env:LOG_INTERVAL) --validation-batches ([int]$env:VALIDATION_BATCHES) --validation-interval ([int]$env:VALIDATION_INTERVAL) --checkpoint-interval ([int]$env:CHECKPOINT_INTERVAL) --checkpoint-retention ([int]$env:CHECKPOINT_RETENTION) --seed ([long]$env:SEED) --threads ([int]$env:THREADS) --memory-budget-gb ([int]$env:MEMORY_BUDGET_GB) --tokenizer-sample-bytes ([long]$env:TOKENIZER_SAMPLE_BYTES) --vocab-size ([int]$env:VOCAB_SIZE) --dim ([int]$env:DIM) --layers ([int]$env:LAYERS) --heads ([int]$env:HEADS) --ffn-dim ([int]$env:FFN_DIM) --batch-size ([int]$env:BATCH_SIZE) --sequence-length ([int]$env:SEQUENCE_LENGTH) --max-seq ([int]$env:MAX_SEQ) --metrics ".\minima_training_metrics.csv" @corpora 2>&1
           $output | ForEach-Object { Write-Host $_ }
           $output | Set-Content -Path ".\training.log" -Encoding utf8
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
