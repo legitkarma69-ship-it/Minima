@@ -23,13 +23,18 @@ class CompareRunsTests(unittest.TestCase):
             writer.writerow([initial_step + 5, 1.8, best_loss, 0.0002, 6.0, 3.0, 2.0])
             writer.writerow([initial_step + 10, 1.5, final_loss, 0.0001, 4.5, 3.5, 4.0])
         metadata = {
-            "schema_version": 1,
+            "schema_version": 2,
+            "tokenizer_hash": "0123456789abcdef",
+            "validation_token_hash": "fedcba9876543210",
+            "training_token_hash": "1234567890abcdef",
+            "validation_policy": "fixed-source-windows-v1",
+            "loss_unit": "nats_per_target_token",
             "model": {
                 "vocab_size": 2048, "dim": 128, "layers": 8,
                 "heads": 4, "ffn_dim": 512, "max_seq": 128,
             },
             "training": {
-                "optimizer": optimizer, "initial_step": initial_step,
+                "optimizer": optimizer, "initial_step": initial_step, "requested_steps": 10,
                 "lr_schedule": "cosine", "total_steps": 1000, "warmup_steps": 20,
                 "grad_clip_norm": 1.0, "threads": 4, "memory_budget_gb": 8,
                 "checkpoint_retention": 3, "log_interval": 50,
@@ -41,8 +46,9 @@ class CompareRunsTests(unittest.TestCase):
                 "beta1": 0.9, "beta2": 0.95, "epsilon": 1e-8,
             },
             "data": {
-                "mix": "sqrt", "source_count": 2,
-                "sources": [{"name": "books.txt", "weight": 1.0}],
+                "mix": "sqrt", "source_count": 1,
+                "sources": [{"name": "books.txt", "weight": 1.0,
+                             "train_tokens": 9000, "validation_tokens": 500}],
             },
         }
         Path(str(metrics) + ".meta.json").write_text(
@@ -54,7 +60,7 @@ class CompareRunsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             weaker = self._make_run(root, "run-weaker", 1.4, 1.6, "adamw", 100)
-            stronger = self._make_run(root, "run-stronger", 1.1, 1.2, "lion", 200)
+            stronger = self._make_run(root, "run-stronger", 1.1, 1.2, "lion", 100)
             output = root / "comparison.csv"
 
             rows = compare_runs([weaker, stronger], output)
@@ -62,6 +68,7 @@ class CompareRunsTests(unittest.TestCase):
             self.assertEqual([row["run"] for row in rows],
                              ["run-stronger", "run-weaker"])
             self.assertEqual(rows[0]["optimizer"], "lion")
+            self.assertEqual([row["rank"] for row in rows], [1, 2])
             self.assertEqual(rows[0]["model"], "v2048/d128/L8/H4/FF512")
             self.assertEqual(rows[0]["steps_completed"], 10)
             self.assertEqual(rows[0]["estimated_tokens"], 10 * 4 * 128)
@@ -90,6 +97,34 @@ class CompareRunsTests(unittest.TestCase):
             rows = compare_runs([first, second], root / "out.csv")
             self.assertEqual(rows[0]["best_validation_loss"], 1.3)
             self.assertEqual(rows[0]["optimizer"], "unknown")
+            self.assertTrue(all(row["rank"] == "" for row in rows))
+
+    def test_different_tokenizers_and_validation_sets_are_unranked(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            first = self._make_run(root, "first", 2, 3, "adamw", 100)
+            second = self._make_run(root, "second", 1, 2, "lion", 100)
+            sidecar = Path(str(second) + ".meta.json")
+            metadata = json.loads(sidecar.read_text(encoding="utf-8"))
+            for field in ("tokenizer_hash", "validation_token_hash"):
+                changed = dict(metadata)
+                changed[field] = "0000000000000001"
+                sidecar.write_text(json.dumps(changed), encoding="utf-8")
+                rows = compare_runs([first, second], root / "out.csv")
+                self.assertEqual([row["run"] for row in rows], ["first", "second"])
+                self.assertTrue(all(row["rank"] == "" for row in rows))
+
+    def test_different_step_grids_and_mixed_csv_are_unranked(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            first = self._make_run(root, "first", 2, 3, "adamw", 100)
+            second = self._make_run(root, "second", 1, 2, "lion", 200)
+            rows = compare_runs([first, second], root / "out.csv")
+            self.assertTrue(all(row["rank"] == "" for row in rows))
+            with first.open("a", encoding="utf-8") as stream:
+                stream.write("105,1.0,1.0,0.0001,2.7,2.7,2.0\n")
+            row = load_run(first)
+            self.assertIsNone(row["_comparison_key"])
 
     def test_requires_two_files(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -24,6 +24,9 @@
 #include <errno.h>
 #include <time.h>
 #include <io.h>
+#include <fcntl.h>
+#include <share.h>
+#include <sys/stat.h>
 #include <direct.h>
 #ifdef _OPENMP
 #include <omp.h>
@@ -185,10 +188,53 @@ static const char* corpus_mix_name(CorpusMixMode mode) {
     }
 }
 
+/* Reserve both names before any model/tokenizer writes. The empty files
+   belong to this invocation; failures leave visible artifacts rather than
+   allowing later runs to silently attach different metadata. */
+static bool reserve_new_file(const char* path) {
+    int fd = -1;
+    if (_sopen_s(&fd, path, _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY,
+            _SH_DENYRW, _S_IREAD | _S_IWRITE) != 0)
+        return false;
+    return _close(fd) == 0;
+}
+
+static bool reserve_run_outputs(const char* metrics_path) {
+    char metadata_path[4096];
+    if (_snprintf_s(metadata_path, sizeof(metadata_path), _TRUNCATE,
+            "%s.meta.json", metrics_path) < 0) return false;
+    if (_access(metrics_path, 0) == 0 || _access(metadata_path, 0) == 0)
+        return false;
+    if (!reserve_new_file(metrics_path)) return false;
+    if (!reserve_new_file(metadata_path)) {
+        remove(metrics_path);
+        return false;
+    }
+    return true;
+}
+
+/* Identity of the exact encoded partitions, including source boundaries.
+   FNV-1a is a reproducibility fingerprint, not a security checksum. */
+static uint64_t partition_fingerprint(const uint16_t* ids,
+    const TrainSourceSpan* sources, size_t source_count, bool validation) {
+    uint64_t hash = 14695981039346656037ULL;
+    const uint64_t count = (uint64_t)source_count;
+    hash = hash_bytes(hash, &count, sizeof(count));
+    for (size_t i = 0; i < source_count; ++i) {
+        const uint64_t length = validation ? (uint64_t)sources[i].validation_tokens
+            : (uint64_t)sources[i].train_tokens;
+        const int start = validation ? sources[i].validation_start : sources[i].train_start;
+        hash = hash_bytes(hash, &length, sizeof(length));
+        hash = hash_bytes(hash, ids + start, (size_t)length * sizeof(uint16_t));
+    }
+    return hash;
+}
+
 static bool write_run_metadata(const char* metrics_path,
     const TrainOptions* options, const Optim* optimizer,
     const TrainSourceSpan* sources, size_t source_count,
-    int requested_steps, bool resumed, uint64_t tokenizer_hash) {
+    int requested_steps, bool resumed, uint64_t tokenizer_hash,
+    uint64_t training_token_hash, uint64_t validation_token_hash) {
     if (!metrics_path || !metrics_path[0] || !options || !optimizer ||
         source_count > TRAIN_MAX_SOURCES || (source_count && !sources))
         return false;
@@ -210,11 +256,14 @@ static bool write_run_metadata(const char* metrics_path,
 
     bool ok = true;
 #define META_PRINT(...) do { if (ok && fprintf(file, __VA_ARGS__) < 0) ok = false; } while (0)
-    META_PRINT("{\n  \"schema_version\": 1,\n  \"started_unix\": %lld,\n  \"metrics_path\": ",
+    META_PRINT("{\n  \"schema_version\": 2,\n  \"started_unix\": %lld,\n  \"metrics_path\": ",
         (long long)started);
     write_json_string(file, metrics_path);
     META_PRINT(",\n  \"tokenizer_hash\": \"%016llx\",\n  \"resumed\": %s,\n",
         (unsigned long long)tokenizer_hash, resumed ? "true" : "false");
+    META_PRINT("  \"training_token_hash\": \"%016llx\",\n  \"validation_token_hash\": \"%016llx\",\n  \"validation_policy\": \"fixed-source-windows-v1\",\n  \"loss_unit\": \"nats_per_target_token\",\n",
+        (unsigned long long)training_token_hash,
+        (unsigned long long)validation_token_hash);
     META_PRINT("  \"model\": {\"vocab_size\": %d, \"dim\": %d, \"layers\": %d, \"heads\": %d, \"ffn_dim\": %d, \"max_seq\": %d},\n",
         options->model.vocab_size, options->model.dim, options->model.n_layers,
         options->model.n_heads, options->model.ffn_dim, options->model.max_seq);
@@ -235,7 +284,7 @@ static bool write_run_metadata(const char* metrics_path,
         if (i) META_PRINT(",");
         META_PRINT("{\"name\": ");
         write_json_string(file, sources[i].name);
-        META_PRINT(", \"weight\": %.9g, \"train_tokens\": %d, \"validation_tokens\": %d}",
+        META_PRINT(", \"weight\": %.17g, \"train_tokens\": %d, \"validation_tokens\": %d}",
             sources[i].weight, sources[i].train_tokens, sources[i].validation_tokens);
     }
     META_PRINT("]}\n}\n");
@@ -534,6 +583,9 @@ int main(int argc, char** argv) {
     TrainOptions options;
     const int user_path_count = parse_arguments(argc, argv,
         &resume, &diagnostics_only, &steps_to_run, user_paths, &options);
+    if (!options.chat_mode && !options.tokenizer_only &&
+        !reserve_run_outputs(options.metrics_path))
+        die("metrics CSV or sidecar already exists, or cannot be created: %s; use a new --metrics path or archive both files", options.metrics_path);
     char model_path[4096], tokenizer_path[4096], best_model_path[4096];
     char previous_model_path[4096];
     ensure_checkpoint_storage(options.checkpoint_dir,
@@ -1191,9 +1243,14 @@ int main(int argc, char** argv) {
         .checkpoint_path = model_path,
         .best_checkpoint_path = best_model_path
     };
+    const uint64_t training_token_hash = partition_fingerprint(
+        all_ids, train_sources, train_source_count, false);
+    const uint64_t validation_token_hash = partition_fingerprint(
+        all_ids, train_sources, train_source_count, true);
     if (!write_run_metadata(options.metrics_path, &options, &opt,
-            train_sources, train_source_count, steps_to_run, resume, tokenizer_hash))
-        printf("WARNING: could not write run metadata sidecar for metrics comparison.\n");
+            train_sources, train_source_count, steps_to_run, resume, tokenizer_hash,
+            training_token_hash, validation_token_hash))
+        die("could not write immutable run metadata; refusing to train without a configuration snapshot");
     train_run(&model, &opt, &grads, &temp, all_ids,
         train_tokens, validation_tokens, &rng, tokenizer_hash, train_options);
     const int64_t final_step = opt.step;

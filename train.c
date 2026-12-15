@@ -246,7 +246,11 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     FILE* metrics=fopen(options.metrics_path,"a");
     if (!metrics) die("could not open metrics CSV: %s",options.metrics_path);
     if (fseek(metrics,0,SEEK_END)!=0) die("could not seek metrics CSV");
-    if (ftell(metrics)==0) { fprintf(metrics,"step,train_loss,validation_loss,learning_rate,train_perplexity,validation_perplexity,elapsed_seconds\n"); fflush(metrics); }
+    if (ftell(metrics)!=0)
+        die("metrics CSV is not empty; use a separate metrics file for each training segment");
+    if (fprintf(metrics,"step,train_loss,validation_loss,learning_rate,train_perplexity,validation_perplexity,elapsed_seconds\n") < 0 ||
+        fflush(metrics) != 0)
+        die("could not write metrics CSV header");
     const clock_t training_started=clock();
     const ULONGLONG training_started_ms = GetTickCount64();
     ULONGLONG paused_total_ms = 0;

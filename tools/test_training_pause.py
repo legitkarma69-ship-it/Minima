@@ -31,7 +31,8 @@ def main() -> int:
     checkpoint_dir.mkdir(exist_ok=True)
     best_checkpoint = checkpoint_dir / "minima.segment_best.model"
     shutil.copyfile(corpus, second_corpus)
-    for path in (pause_file, stop_file, metrics_file, best_checkpoint):
+    for path in (pause_file, stop_file, metrics_file,
+                 Path(str(metrics_file) + '.meta.json'), best_checkpoint):
         path.unlink(missing_ok=True)
 
     pause_file.write_text("pause\n", encoding="ascii")

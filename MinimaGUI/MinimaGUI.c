@@ -1405,10 +1405,9 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
         wchar_t* save_slash=wcsrchr(save_path,L'\\');
         if(save_slash)wcscpy_s(save_slash+1,_countof(save_path)-(size_t)(save_slash+1-save_path),L"minima.save");
         DeleteFileW(save_path);
-        if(SendMessageW(g_resume,BM_GETCHECK,0,0)!=BST_CHECKED &&
-            !archive_existing_metrics()) {
+        if(!archive_existing_metrics()) {
             MessageBoxW(g_window,
-                L"Could not archive the previous metrics CSV. The existing run history was left untouched; move or rename it before starting a fresh run.",
+                L"Could not archive the previous metrics CSV. The existing run history was left untouched; move or rename the CSV and metadata before starting another training segment.",
                 L"Metrics archive failed", MB_ICONERROR);
             return;
         }
