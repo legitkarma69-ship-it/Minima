@@ -189,7 +189,7 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 
 | ID | Task | Status / notes |
 |---|---|---|
-| A1 | Re-verify Windows CI tests against the current RoPE + GQA layout; remove stale assumptions about learned position embeddings (`pos_emb`, `m_pos_emb`, `v_pos_emb`). | [~] Most changes are in place. Run and verify the full suite. |
+| A1 | Re-verify Windows CI tests against the current RoPE + GQA layout; remove stale assumptions about learned position embeddings (`pos_emb`, `m_pos_emb`, `v_pos_emb`). | [x] Verified by the complete Windows x64 build/test workflow on `master` commit `565e96b` (2026-12-15). |
 | A2 | Keep `gradcheck_test.c` and `gradients_init_test.c` tensor counts aligned with the current 9-parameter layout. | [x] Updated in prior work; retain regression coverage. |
 | A3 | Keep smoke-test expectations aligned with the current gradient-check count (9 / 9, not 10 / 10). | [x] Updated. |
 | A4 | Verify resume LR-schedule metadata, including the explicit creation-time `--lr 0.0003` case and restoration of checkpoint metadata. | [x] Fixed; watch for regressions. |
