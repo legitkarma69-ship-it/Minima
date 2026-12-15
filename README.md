@@ -25,7 +25,7 @@ Keep this document aligned with the code. A feature being discussed or partially
 
 ## Product scope: text-only conversational reasoning
 
-Minima is intentionally a **text-only** language model. This is a firm product boundary, not a temporary omission.
+Minima is intentionally a **text-only** language model for the current development milestones. This keeps the model, training pipeline, and runtime focused on language and reasoning. Image or audio capabilities may be explored later as separate, optional tools or integrations; they are deferred and must not complicate the text core.
 
 ### In scope
 
@@ -55,6 +55,55 @@ Do not add multimodal encoders, media pipelines, code-generation training object
 - Keep the C inference engine small and portable. Do not turn Minima into an agent framework.
 
 **Primary success criterion:** given a short text problem and its stated premises, Minima should identify what follows, what does not follow, and what cannot be determined, then explain the distinction accurately.
+
+## Long-term goal: a small model with strong practical intelligence
+
+The central goal is to make Minima **as capable as possible per parameter, per byte of training data, and per second of CPU time**. Do not pursue parameter count or corpus size as goals in themselves. Prefer a compact model that understands language, follows instructions, reasons over stated information, recalls useful knowledge, and expresses uncertainty appropriately.
+
+The development strategy is capability before scale:
+
+1. **Establish a trustworthy baseline.** Run and score the existing held-out reasoning evaluation against a fixed checkpoint and tokenizer. Preserve the raw outputs, configuration, fingerprints, and scores. Expand the benchmark gradually with paraphrases, harder cases, and a separate rotating set. Never train on evaluation material.
+2. **Improve the data pipeline.** Build document-aware preparation with explicit boundaries, deduplication, source provenance, quality checks, and reproducible manifests. Curate reasoning and conversational examples instead of indiscriminately adding more text. Preserve source/license information and keep evaluation data isolated.
+3. **Teach useful behavior.** Add a dedicated supervised fine-tuning (SFT) path using the canonical message format and assistant-target loss masking. Train instruction following, concise explanations, multi-step basic reasoning, ambiguity handling, and appropriate abstention. Compare each candidate with the same held-out baseline.
+4. **Test semantic representation learning.** Investigate a text-only, JEPA-inspired auxiliary objective alongside autoregressive next-token learning. Construct high-confidence positive pairs that express the same underlying concept or event in genuinely different wording or sources. Evaluate semantic retrieval and downstream reasoning, not representation similarity alone. Treat this as an experiment, not an assumed improvement.
+5. **Build controlled self-improvement infrastructure.** Extend the experiment harness to identify measured weaknesses, propose data/training/configuration experiments, run reproducible comparisons, and retain only verified improvements. Later, code and architecture proposals may be tested in an isolated environment. The evaluator and acceptance rules must remain independent of the model being evaluated.
+6. **Optimize only after measurement.** Explore parameter sharing, attention variants, context length, quantization, and other efficient architectures only when benchmarks identify a reason. Every increase in model size or complexity must justify its cost through measurable capability or efficiency gains.
+
+### Training objectives and architecture direction
+
+- Keep autoregressive next-token prediction as the generative foundation.
+- Experiment with a JEPA-inspired semantic objective as a possible complement, not a replacement. A conceptual combined objective is `L = L_LM + λ L_semantic`; the implementation, encoder design, and loss must be validated experimentally.
+- The paper's JEPA text experiments use a bidirectional encoder, while Minima's current language model is causal. Do not transplant the paper's objective blindly. Compare a separate semantic encoder, a compatible shared-weight approach, or another justified adaptation before choosing.
+- Use anti-collapse regularization and gradient clipping where required by the tested objective. Record all settings and compare against the autoregressive baseline.
+- Keep semantic-pair construction conservative: two passages on the same broad topic are not automatically two views of the same underlying fact or state. Audit pair quality and preserve provenance.
+- Keep training stages separable at first (pretraining, semantic-objective experiments, and conversational SFT) so regressions can be attributed. Joint training is a later comparison, not an assumption.
+
+### Evaluation scorecard
+
+Track capability separately from language-model loss:
+
+| Area | Measurements |
+|---|---|
+| Language modeling | Validation loss and bits per byte, with tokenizer/configuration recorded |
+| Reasoning | Correct conclusions and valid explanations, scored separately |
+| Reliability | Unsupported assumptions, contradictions, and overconfident answers when information is insufficient |
+| Instruction following | Constraint adherence, response relevance, and format correctness |
+| Generalization | Performance on paraphrases, held-out categories, and rotating unseen examples |
+| Semantic understanding | Equivalent-meaning retrieval/matching and consistency across differently worded passages |
+| Efficiency | Parameter count, peak RAM, CPU tokens/second, training time, and quality per resource |
+
+A fluent answer, lower training loss, more diverse text, or a high representation-alignment score is not by itself proof of better reasoning. Keep fixed benchmark cases for comparisons and rotate additional hidden cases to reduce benchmark overfitting.
+
+### Explicitly deferred
+
+- Image/audio encoders, media ingestion, and multimodal training.
+- Large-scale autonomous code modification or unrestricted self-editing.
+- Major model-size increases without measured benefit.
+- Complex retrieval or agent frameworks before core text reasoning justifies them.
+
+Future image or audio tools may be considered as separate integrations after the text-only core is useful and stable. They are not part of the current model-training objective.
+
+This strategy is the project-level direction. Existing correctness, CI, hardware, and GUI work remain engineering prerequisites; do not skip failing tests or mark an experiment successful without evidence.
 
 ---
 
@@ -280,7 +329,7 @@ Requirements:
 5. Version the format and provide compatibility handling for existing Human/Assistant chat logs and saved conversations.
 6. Keep raw text continuation in Generation Lab separate from structured conversational inference.
 
-The implementation is text-only. Multimodal payloads and media support are explicitly out of scope, not future extensions.
+The implementation is text-only. Multimodal payloads and media support are out of scope for the current implementation. If image or audio tools are explored later, keep them as separate optional integrations rather than expanding the core model or its initial training objectives.
 
 ### 6.3 Context assembly and budgeting
 
