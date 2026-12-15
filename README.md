@@ -222,7 +222,7 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 | C4 | Expand frequency-aware construction, rare-token coverage, and unused-vocabulary diagnostics. | [~] Some diagnostics exist; coverage and reporting need work. |
 | C5 | Grow the corpus toward 1–5 GiB using carefully selected FineWeb-Edu / Cosmopedia slices, modern Wikipedia, OpenStax, Standard Ebooks, conversational datasets, and curated chat logs. | [ ] Data pipeline and curation work. |
 | C6 | Clean Gutenberg and OCR boilerplate; prefer clean public-domain editions such as Standard Ebooks where suitable. | [ ] Data hygiene task. |
-| C7 | Add per-source or per-document weighting beyond the current proportional, square-root, and equal mix modes. | [ ] Desired; current mix modes are limited. |
+| C7 | Add per-source or per-document weighting beyond the current proportional, square-root, and equal mix modes. | [~] Per-source multipliers are implemented through `--source-weights` and the Advanced GUI field (E2.2); per-document weighting remains unimplemented. |
 | C8 | Make document-boundary detection explicit and format-aware. Avoid relying on blank-line heuristics where source markers or format-specific parsing are available. | [ ] Tied to B2. |
 
 ### Corpus planning notes
@@ -298,7 +298,7 @@ Earlier model-size milestones remain useful experiment points: roughly 205k, 1M,
 | E4.1 | Generate multiple responses from one prompt and compare them side by side. | [ ] |
 | E4.2 | Add token-probability inspection, generation history, and reusable prompt templates. | [ ] |
 | E4.3 | Save, load, and export conversations. | [ ] |
-| E4.4 | Implement proper EOS and stop-sequence handling. Reserved tokens are currently suppressed; generation should use explicit stopping semantics. | [ ] |
+| E4.4 | Implement proper EOS and stop-sequence handling. Reserved tokens are currently suppressed; generation should use explicit stopping semantics. | [~] Text stop sequences are implemented under E2.3; EOS/end-of-turn token semantics remain inactive. |
 | E4.5 | Run the held-out 25-question logic evaluation from the GUI, sequentially logging each isolated answer and preserving partial results. | [x] GUI launcher and streaming JSONL result output implemented; requires Python 3 via the Windows `py` launcher. |
 
 ### 5.5 Diagnostics and organization
