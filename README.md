@@ -41,6 +41,8 @@ These requirements apply to the application, not merely to Minima's eventual inf
 
 ## Project roadmap
 
+**Reading order:** [active implementation sequence](#7-active-projectminima-implementation-roadmap), [software readiness gate](#software-readiness-gate), [engineering principles](#permanent-engineering-principles), [future model objectives](#future-model-objective-a-small-model-with-strong-practical-intelligence), and [considered/deferred ideas](#considered-deferred-or-excluded-ideas). Detailed task IDs below remain stable across roadmap revisions.
+
 This is the central working backlog for Minima: planned features, known issues, technical debt, experiments, and longer-term research directions. It is intentionally broader than the immediate next release. Items are not release promises.
 
 Keep this document aligned with the code. A feature being discussed or partially implemented is not the same as being complete and verified.
@@ -228,7 +230,7 @@ Earlier model-size milestones remain useful experiment points, not final model t
 | F1 | Maintain a configurable autoregressive reference training objective and separate objective-specific target preparation from the optimizer. | [~] Existing next-token training is the baseline; establish narrow interfaces without building speculative architectures. |
 | F2 | Add controlled learning-rate, effective-batch, initialization, clipping and optimizer experiment support. | [ ] Record schedules, seed, microbatch/accumulation, effective tokens/update and acceptance metrics; compare one deliberate change at a time. |
 | F3 | Prepare an assistant-target SFT path and versioned text message serializer. | [ ] Validate masking, structural-token/EOS semantics, loss normalization and compatibility using tiny fixtures; do not start full conversational training before the model-track gate. |
-| F4 | Preserve independent tokenizer rebuild, Basic defaults and Auto settings workflows. | [~] Existing GUI workflows are documented; add regression coverage for corpus preservation, tokenizer/checkpoint compatibility and estimate behavior. |
+| F4 | Preserve independent tokenizer rebuild, Basic defaults and Auto settings workflows. | [~] Existing GUI workflows are implemented/documented; add regression coverage for corpus preservation, tokenizer/checkpoint compatibility and estimate behavior. Auto settings currently estimates a token pass from source bytes using an approximate bytes/token ratio; it does not change architecture, batch or sequence length. |
 | F5 | Extend Auto settings into an explainable configuration advisor. | [ ] Estimate steps, schedule, warmup, log/validation/checkpoint cadence, memory/disk needs and runtime from measured token statistics and available hardware. Show assumptions and uncertainty; apply only user-approved changes. Never silently change architecture, batch, context, seed or corpus. |
 | F6 | Maintain explicit training state and step/token accounting. | [ ] Distinguish microsteps, optimizer updates, tokens seen, epochs/estimated passes, warmup, validation and resumed segments in metrics and UI. |
 
@@ -306,7 +308,7 @@ Harness Lab's propose–probe–compare–retain approach is the seed for the br
 
 | ID | Feature | Status / notes |
 |---|---|---|
-| E5.1 | Reorganize GUI tabs into Training, Chat, Settings, Resources, and Diagnostics. | [ ] |
+| E5.1 | Reorganize GUI workflows around Training, Data/Tokenizer, Experiments, Chat/Generation, Resources, Diagnostics and Settings, using a compact tab layout. | [ ] |
 | E5.2 | Add corpus analysis for sizes, duplicates, encoding, document counts, and source contribution statistics. | [ ] |
 | E5.3 | Add model/checkpoint integrity checks, fingerprints, and compatibility validation. | [~] Checkpoint V6 hashes the serialized header and model/optimizer payload, rejects non-finite state, validates tokenizer/architecture compatibility, and recovers from the previous archive. A broader integrity manifest remains. |
 | E5.4 | Record structured benchmark results: commit, dimensions, vocabulary, corpus fingerprint, losses, peak RAM, milliseconds/step, tokens/second, and fixed-prompt generations. | [ ] |
@@ -353,14 +355,14 @@ The tables above are the detailed backlog; this section orders remaining work by
 |---|---|---|
 | P0 Safety and baseline | Finish A6/A7; A8–A11/A13 reliability review; retain A1–A5 CI. Establish small fixed-data smoke fixtures and reference build. | R1/R2 evidence; documented supported configuration and failure behavior. |
 | P1 Measurement | B4/B7, C3/C4/C10, G4–G6; capture sustained thread scaling and behavioral smoke baseline. | Repeatable profiles and benchmarks; independent evaluation records. |
-| P2 Data and CPU efficiency | B2/C8/C12/C13 document manifests and isolation; B8/B9 measured kernel work, B10 accumulation, B11 bounded large inputs, C9/C11 tokenizer tests/research. | Data isolation, reference parity, measured improvements and resource envelope. |
-| P3 Experiment workflows | F2/F4–F6, G1–G3/G7; isolated artifacts, versioned settings, sweeps, comparison, safe recovery and advisor. | A repeatable end-to-end experiment with independent artifacts and preserved results. |
-| P4 Desktop usability | Finish E1.3, E3.2, E4/E5 and GUI requirements; prioritize control/diagnostic access, stable layout and usable run history. | GUI/CLI consistency and verified workflow usability. |
+| P2 Data and CPU efficiency | B2/C5–C8/C12/C13 document manifests, cleaning, weighting and isolation; B5/B6/B8/B9 measured kernel and optimizer work, B10 accumulation, B11 bounded large inputs, C9/C11 tokenizer tests/research. | Data isolation, reference parity, measured improvements and resource envelope. |
+| P3 Experiment workflows | F2/F4–F6, G1–G3/G7; isolated artifacts, versioned settings, sweeps, comparison, safe recovery and advisor. Extend E3.4 comparison without duplicating its existing implementation. | A repeatable end-to-end experiment with independent artifacts and preserved results. |
+| P4 Desktop usability | Finish E1.3, E3.2, outstanding E4/E5 items and GUI requirements; prioritize control/diagnostic access, stable layout and usable run history. Keep the verified E1/E2/E3 controls as regression obligations. | GUI/CLI consistency and verified workflow usability. |
 | P5 Objective readiness | F1/F3, D2 as justified; canonical text serialization, EOS and assistant-target masking on small fixtures. | Tested objective contracts and a readiness review against R1–R9. |
 
 A12 portability, B3 activation recomputation, D3 inference quantization and advanced tokenizer/model research may be evaluated independently when measurements justify the cost. They do not delay the initial training-platform gate by default.
 
-**Next implementation focus:** finish reliability/preflight, establish measurement quality, and build document-aware preparation and reproducible experiments. No large Minima training run is required for these milestones.
+**Next implementation focus:** finish reliability/preflight, establish measurement quality, and build document-aware preparation and reproducible experiments. No large Minima training run is required for these milestones. Maintain one small, fixed end-to-end reference experiment throughout development so each change can be compared against an executable baseline.
 
 ---
 
