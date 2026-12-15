@@ -171,7 +171,7 @@ The first goal is a reliable performance baseline on this laptop. Model width, l
 
 Once ProjectMinima's software is ready and full model work is deliberately started, establish a small, held-out reasoning evaluation set before changing model architecture or launching a large fine-tuning run. This is a prerequisite for model training, not the current top-level project priority.
 
-- [x] Create an initial text-only evaluation set covering deduction, conditionals, constraints/order, classification, causal reasoning, consistency, simple counting, ambiguity, and insufficient-information cases. See `data/evaluation/logic.jsonl` (24 cases).
+- [x] Create an initial text-only evaluation set covering deduction, conditionals, constraints/order, classification, causal reasoning, consistency, simple counting, ambiguity, and insufficient-information cases. See `data/evaluation/logic.jsonl` (25 cases).
 - [x] Keep evaluation prompts and reference answers out of all training/tokenizer corpora. They remain held out.
 - [x] Add a deterministic runner that sends only prompts to Minima and records model/tokenizer fingerprints. See `tools/evaluate_logic.py` and `data/evaluation/RUNNING.md`.
 - [ ] Record and save the first baseline from the current checkpoint. The runner is ready, but no model outputs have been collected yet.
@@ -231,11 +231,11 @@ An initial mix to experiment with is approximately 40% narrative/fiction, 30% mo
 
 For every dataset, preserve provenance: source name, license, origin URL, retrieval date, preprocessing steps, byte count, document count, and checksum. Keep raw source material separate from cleaned training output where practical.
 
-The assembled Britannica text is approximately 906 MiB. It was merged from 195 source files and verified for byte preservation and UTF-8 decoding, but it has not yet received OCR/boilerplate cleanup. Do not treat it as training-ready merely because it is large.
+The assembled Britannica text is approximately 906 MiB. It was merged from 195 source files and verified for byte preservation and UTF-8 decoding, but it has not yet received OCR/boilerplate cleanup. Do not treat it as training-ready merely because it is large. **Repository gap:** the current `master` tree does not contain `data/EN CY COM/`, and its tracked `data/britannica.txt` is only 1,083,537 bytes, not the 906 MiB merged artifact. The `britannica-merge.yml` workflow expects all 195 source files in `data/EN CY COM/`; a manual run will fail until those inputs are restored. The complete merged artifact is therefore not currently reproducible from the committed tree alone.
 
 ## 4. Model architecture and scale
 
-The current default configuration is 5,808,256 parameters:
+The CLI engine default configuration is 5,808,256 parameters:
 
 - Vocabulary: 30,000
 - Model dimension: 128
@@ -243,6 +243,8 @@ The current default configuration is 5,808,256 parameters:
 - Query heads: 4
 - Feed-forward dimension: 512
 - Maximum sequence length: 128
+
+The GUI's **Basic defaults** button intentionally uses a smaller fresh-run preset: 4,096 vocabulary, dimension 128, 2 layers, 4 heads, FFN 256, context 128, batch 4, and sequence 128 (about 819,840 parameters). It restores model, training, tokenizer, and generation controls while preserving the selected corpus files. See `MinimaGUI/README.md` for the complete GUI behavior. Keep this GUI preset distinct from the larger CLI default when recording experiments.
 
 Confirm parameter counts from the actual configuration and model implementation when configurations change.
 
@@ -574,6 +576,7 @@ This is a compact reminder of important work already present. Reopen the relevan
 - LR-schedule resume fix using explicit creation-time learning-rate configuration.
 - Sequence-length smoke-test correction while retaining the runtime guard.
 - Existing diagnostics, including token frequency, generation entropy, and JS divergence.
+- GUI **Basic defaults** reset for model, training, tokenizer, and generation controls while preserving the selected corpus list.
 
 ---
 
