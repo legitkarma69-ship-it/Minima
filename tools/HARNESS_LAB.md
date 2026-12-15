@@ -114,7 +114,7 @@ should become a future default.
   a comparison.
 - Preserve raw results and score sheets; do not overwrite prior experiment runs.
 - A better harness score is not evidence that model weights improved.
-- The initial 24-case set is a behavioral smoke test, not a broad capability
+- The initial 25-case set is a behavioral smoke test, not a broad capability
   claim. Expand it only with separately reviewed, held-out cases.
 
 ## Relationship to Harness²
