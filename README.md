@@ -20,6 +20,20 @@ The long-term objective is to build the best practical model-training software w
 
 The software should ultimately be useful beyond the first Minima checkpoint. Minima is the first intended beneficiary and a concrete way to prove the training environment works, but the training software is the central deliverable.
 
+## Permanent engineering principles
+
+These requirements apply to the application, not merely to Minima's eventual inference engine.
+
+- Keep C as the primary language and the Windows desktop frontend native Win32. Small, focused Python/PowerShell utilities are acceptable for experiments, build automation and evaluation; do not require a large framework or runtime for the core engine.
+- Prefer a small executable footprint, low idle/resource overhead, explicit ownership and minimal dependencies. Measure binary size, working set, startup time and throughput; do not sacrifice numerical correctness or useful functionality for arbitrary size targets.
+- Prefer narrow, testable interfaces and practical modularity. Avoid speculative plugin frameworks, general agent frameworks, unnecessary abstraction, or rewrites of working subsystems without evidence.
+- CPU-first means ordinary x64 machines are first-class targets. Windows 11 / MSVC and the native GUI remain primary; investigate a narrow POSIX engine layer and Linux CLI CI for additional correctness testing, not a mandatory desktop port.
+- Keep model architecture, data preparation, tokenizer, training objective, optimizer, kernels, checkpointing and evaluation conceptually separate. GUI and CLI share engine behavior and validation; UI changes must not silently alter training mathematics.
+- Keep user data and model artifacts local by default. External downloads and optional tools must be explicit; record source provenance and do not silently include private chats, evaluation material, or unlicensed data in training.
+- Maintain the `master` branch as the project working branch. Keep changes small, testable and reversible. Keep README status synchronized with evidence.
+- Treat all defaults as named starting configurations, not optimal settings. Preserve user overrides; record the effective configuration, not merely the requested configuration.
+- Prefer measured quality per resource over parameter count, raw token count, or isolated benchmark wins. A smoke test proves software behavior, not general model intelligence.
+
 ## Developer workflows
 
 - [Reproducible training experiment](TRAINING_EXPERIMENT.md): manually build, train, diagnose, and download a fully recorded Windows x64 experiment.
@@ -40,6 +54,319 @@ Keep this document aligned with the code. A feature being discussed or partially
 - [>] **Deferred** — intentionally postponed; include the reason.
 
 ---
+
+## Software architecture and responsibility boundaries
+
+Build these as explicit responsibilities with narrow C interfaces where useful. The following is a target decomposition, not a claim that each subsystem is currently a separate module.
+
+| Responsibility | Contract |
+|---|---|
+| GUI / CLI | Configure, validate, launch, monitor and control runs; share engine semantics. |
+| Experiment controller | Run identity, immutable inputs, lifecycle, cancellation, recovery and artifact references. |
+| Data preparation | Source discovery, normalization, document boundaries, deduplication, split manifests and tokenized data. |
+| Tokenizer | Versioned training/encoding/decoding, reserved tokens, deterministic reference and optimized implementations. |
+| Model and objective | Architecture/configuration, forward/backward contract, loss and target masking. |
+| Optimizer and kernels | Explicit state, numerical checks, scalar reference, optional optimized CPU paths. |
+| Platform and memory | Allocation budgets, mappings, file I/O, timing, threading and resource measurement. |
+| Persistence and evaluation | Versioned checkpoints, manifests, diagnostics, behavioral tests and comparisons. |
+
+The initial decoder-only Transformer remains the reference architecture. Support configuration variation and alternative objectives incrementally; do not build a generic computational graph or multi-framework trainer merely to anticipate hypothetical models.
+
+## Hardware target: Lenovo Ryzen 7 5700U / 16 GiB RAM
+
+The first known development target is a Lenovo laptop with:
+
+- AMD Ryzen 7 5700U (Lucienne, Zen 2): 8 physical CPU cores / 16 logical threads, 1.8 GHz base and up to 4.3 GHz boost; AMD lists a 15 W default TDP and configurable 10–25 W range.
+- 16 GiB DDR4 installed as two 64-bit memory channels (reported as 2 x 64-bit). The exact operating memory speed should be confirmed in Windows; the processor supports DDR4-3200.
+- Integrated AMD Radeon graphics using shared system memory.
+- Windows 11 and Visual Studio 2022 / MSVC are the primary build environment.
+
+This is a useful CPU-first target, not a reason to tune the whole engine around one benchmark. The 5700U is a low-power laptop processor: sustained clocks, cooling, power mode, and memory pressure matter more than its short boost clock. Keep the integrated GPU out of the critical path until a separate GPU backend is justified and measured.
+
+### Initial operating envelope (provisional)
+
+| Setting | Starting point | How to validate |
+|---|---:|---|
+| OpenMP workers | 8 | Compare 4, 8, 12, and 16 using identical Release builds and workloads |
+| Engine memory budget | 8 GiB | Measure peak committed/private bytes while Windows and the GUI are running |
+| Reference benchmark model | 5,808,256-parameter CLI configuration | Keep architecture fixed during the first benchmark; also retain a small GUI smoke-test preset |
+| Training batch / sequence | Existing 4 x 128 | Benchmark alternatives only after a baseline is recorded |
+| Power | Plugged in, Windows best-performance mode for benchmark runs | Record power mode and temperatures; repeat a normal-use run separately |
+| GPU | CPU only | Revisit only with a measured, maintainable backend |
+
+These are starting limits, not hard-coded truths. Do not automatically use all 16 logical threads: SMT threads share physical-core resources, and a 15 W laptop may become slower after it heats up. The CLI and GUI both expose the `--threads N` setting; the GUI also offers resource profiles and independent CPU-rate and memory limits. OpenMP is enabled in the Visual Studio project files. Current parallel regions cover selected matrix-multiplication work in the forward/backward paths, not every operation, so thread-count scaling must be measured rather than assumed.
+
+### Memory implications
+
+The engine currently reserves an 8 GiB permanent arena, an 8 GiB corpus arena for training, and a 256 MiB temporary arena. On Windows these arenas reserve virtual address space and commit pages as allocations are made; the reservation sizes are not the same as immediate physical RAM consumption. The corpus is nevertheless loaded into memory, and token IDs use 16-bit storage. A 906 MiB text corpus can therefore require roughly another 1.77 GiB for token IDs in a worst-case byte-per-token estimate, before tokenizer, model, optimizer, activations, and Windows overhead.
+
+The current code also rejects corpus byte/token lengths above `INT_MAX`. Consequently, the roadmap's 1–5 GiB corpus goal is not yet achievable as a single ordinary training input: the upper end requires a streaming/chunked corpus and tokenization design, plus removal of the signed-int length bottleneck. Do not simply increase arena reservations or remove the guard. First measure the actual working set and design the data path.
+
+### First hardware-tuning pass
+
+1. Build **Release | x64** and run the same fixed training workload at 4, 8, 12, and 16 OpenMP threads. Do not use Debug numbers.
+2. For each run, record commit, model/corpus fingerprints, batch, sequence, optimizer, worker count, elapsed time, milliseconds per optimizer step, tokens/second, peak process memory, and thermal/power conditions.
+3. Repeat the best two settings for long enough to expose thermal throttling. Select the fastest sustainable setting, not the fastest first minute.
+4. Use the existing GUI worker and memory-budget controls. Change recommended defaults only after the benchmark demonstrates a sustainable improvement; retain CLI overrides.
+5. Extend existing stage profiling to individual kernels before changing them. Measure whether attention, optimizer, corpus/tokenizer work, or memory traffic limits the whole step.
+
+The first goal is a reliable performance baseline on this laptop. Model width, layer count, vocabulary, and corpus size should not be changed during that baseline experiment.
+
+## 1. Immediate priorities: correctness and CI
+
+These tasks protect the reliability of the project. Avoid changing model layout or adding performance complexity while the test suite is failing.
+
+| ID | Task | Status / notes |
+|---|---|---|
+| A1 | Re-verify Windows CI tests against the current RoPE + GQA layout; remove stale assumptions about learned position embeddings (`pos_emb`, `m_pos_emb`, `v_pos_emb`). | [x] Verified by the complete Windows x64 build/test workflow on `master` commit `565e96b` (2026-12-15). |
+| A2 | Keep `gradcheck_test.c` and `gradients_init_test.c` tensor counts aligned with the current 9-parameter layout. | [x] Updated in prior work; retain regression coverage. |
+| A3 | Keep smoke-test expectations aligned with the current gradient-check count (9 / 9, not 10 / 10). | [x] Updated. |
+| A4 | Verify resume LR-schedule metadata, including the explicit creation-time `--lr 0.0003` case and restoration of checkpoint metadata. | [x] Fixed; watch for regressions. |
+| A5 | Keep the `--max-seq` / `--sequence-length` consistency guard and ensure smoke tests pass valid matching values. | [x] Fixed by supplying `--sequence-length 8` in the affected test. Do not weaken the guard. |
+| A6 | Make exact-vocabulary preflight diagnostics distinguish an invalid tokenizer from a valid tokenizer that stopped before the requested vocabulary size. | [~] Policy is deliberate; finish diagnostic clarity. |
+| A7 | Separate the model's supported configuration envelope from what is comfortable on the current machine. Include weights, gradients, AdamW state, activations, tokenizer, and corpus in startup estimates. | [~] Combined budget reporting needs refinement. |
+
+**Recommended sequence:** retain A1–A5 as regression gates; finish A6 and A7, then extend reliability coverage as below. Do not repeat completed fixes merely because an old roadmap mentioned them.
+
+### Additional reliability requirements
+
+| ID | Task | Status / acceptance |
+|---|---|---|
+| A8 | Non-finite loss/gradient/update recovery, transactional optimizer updates, last-known-good checkpoint, and actionable failure diagnostics. | [~] Preserve existing non-finite checks and recovery work; review the explicit stop-versus-skip policy and verify no partial parameter or optimizer update is committed. |
+| A9 | Resume equivalence and artifact durability. | [~] Preserve checkpoint integrity, RNG/schedule state, archives and compatibility checks; test interrupted versus uninterrupted runs, failed writes, disk exhaustion and corrupt artifacts. |
+| A10 | Broaden numerical and concurrency regression coverage. | [ ] Cover optimized and threaded paths, optimizer reference/parity, randomized tensor shapes, sampler/context edge cases and allocation failures. |
+| A11 | Verify explicit Release x64 compiler/linker settings and runtime dependencies; distinguish Debug diagnostics from Release benchmarks. | [ ] Measure executable size and verify actual build flags; avoid floating-point optimizations that invalidate finite checks or numerical contracts. |
+| A12 | Investigate a small platform abstraction and Linux CLI build with ASan/UBSan; strengthen Windows CI with optimized/threaded tests, timeouts, least privilege and reproducible dependencies. | [?] Portability/testing proposal; maintain Windows as primary. No GUI rewrite or unsupported-platform promise. |
+| A13 | Validate supported x64 build targets, configuration and checkpoint migration rules; label incompatible legacy fixtures. | [ ] Keep user artifacts safe; do not silently overwrite or migrate incompatible checkpoints. |
+
+## 2. Memory, training core, and performance
+
+| ID | Task | Status / notes |
+|---|---|---|
+| B1 | Reuse the logits buffer in-place for cross-entropy/backpropagation after the max, sum, and loss calculations. | [x] Implemented in the backward contract and training path, with equivalence tests. The original estimate was about 58 MiB saved at batch 4 / sequence 128 / vocabulary 30k; re-measure for other configurations. |
+| B2 | Replace source-only validation splitting with deterministic document-aware holdout. Keep each complete document on only one side and record the split in a manifest. | [~] Chat sources now insert EOS after every Assistant reply and align the holdout to reply boundaries. Long-form sources still need explicit document boundaries and a recorded split manifest. |
+| B3 | Add selective activation recomputation if memory remains a limiting factor after existing buffer reuse. | [>] Later; more invasive and should be justified by measurements. |
+| B4 | Add structured stage profiling for attention, matrix multiplication, output projection, backward pass, optimizer, tokenizer, and validation. | [~] Wall-time profiles now separate corpus loading, tokenizer sampling/training, corpus encoding, batch sampling, forward, loss, backward, optimizer, validation, and checkpoint I/O. Per-kernel attention/matmul/output-projection timings remain. |
+| B5 | Evaluate blocked and/or SIMD matrix multiplication while retaining the scalar implementation as the correctness reference. | [ ] Only after B4 identifies a meaningful bottleneck. |
+| B6 | Measure optimizer cost and memory. Evaluate AdamW moment-loop costs and the existing Lion implementation; expose optimizer choice in the GUI when ready. | [~] AdamW/Lion selection is already exposed in the CLI and GUI (E2.1); comparative optimizer cost and memory measurements remain. |
+
+**Order:** retain B1 equivalence tests; finish B2 and B4, establish a local performance baseline, then measure B5/B6 and the more specific CPU work below.
+
+### CPU optimization and training capacity
+
+| ID | Task | Status / acceptance |
+|---|---|---|
+| B7 | Establish reproducible Release CPU microbenchmarks and per-kernel profiles. | [ ] Record shape, compiler flags, backend, threads, timings, memory and numerical parity. |
+| B8 | Develop tiled AVX2/FMA matrix kernels with scalar fallback and safe CPU/OS feature detection. | [ ] Compare forward/backward and output projection on representative shapes; require tolerance-based parity and end-to-end measured benefit. |
+| B9 | Optimize serial hotspots when B7 justifies them. | [?] Investigate race-safe GQA backward parallelism, LM-head gradients, precomputed RoPE, cross-entropy passes, RMSNorm and optimizer loops. Preserve deterministic/reference modes and avoid shared KV-gradient races. |
+| B10 | Gradient accumulation and effective batch-size controls. | [ ] Separate microbatch, accumulation steps and optimizer steps; normalize gradients correctly, clip once per update, advance schedules once per update, and test equivalent batches, partial accumulation and resume behavior. |
+| B11 | Make long runs and large inputs bounded and measurable. | [ ] Use checked 64-bit sizes/offsets, bounded chunking or mappings, explicit disk budgets and streaming where justified; retain overflow guards until the entire path supports larger input. |
+
+The historical December 2 review reported a large AVX2 speedup in a two-vCPU GCC/Linux prototype, not on the Ryzen 5700U or current MSVC build. Treat it as motivation for B7–B9, not a promised 12–14x speedup. Measure on target hardware with comparable workloads.
+
+## 3. Tokenizer and data quality
+
+| ID | Task | Status / notes |
+|---|---|---|
+| C1 | Keep model vocabulary limits and tokenizer capacity at 32,768, with a default target of 30,000. | [x] Implemented. |
+| C2 | Use a 4 MiB spread sample for tokenizer rebuilds rather than sampling only the beginning of a corpus. | [x] Raised; samples are restricted to the first 95% of each source's bytes to avoid tokenizer exposure to validation tails. |
+| C3 | Build repeatable vocabulary-size experiments at 512 / 1k / 2k / 4k / 8k / 16k / 30k using the same corpus. Record bytes per token, BPB, train/validation loss, step time, and representative generation quality. | [ ] Framework needed. Raw loss values across different tokenizers are not directly comparable. |
+| C4 | Expand frequency-aware construction, rare-token coverage, and unused-vocabulary diagnostics. | [~] Some diagnostics exist; coverage and reporting need work. |
+| C5 | Support preparing, inspecting, encoding and training on corpora in the 1–5 GiB range under documented CPU/RAM/disk limits. | [ ] Engineering scale target; actual acquisition and full-model corpus composition are deferred to the model track. Use generated or appropriately licensed fixtures for scale tests. |
+| C6 | Clean Gutenberg and OCR boilerplate; prefer clean public-domain editions such as Standard Ebooks where suitable. | [ ] Data hygiene task. |
+| C7 | Add per-source or per-document weighting beyond the current proportional, square-root, and equal mix modes. | [~] Per-source multipliers are implemented through `--source-weights` and the Advanced GUI field (E2.2); per-document weighting remains unimplemented. |
+| C8 | Make document-boundary detection explicit and format-aware. Avoid relying on blank-line heuristics where source markers or format-specific parsing are available. | [ ] Tied to B2. |
+
+### Dataset provenance and historical corpus notes
+
+The historical proposed 40% narrative/fiction, 30% modern nonfiction and essays, 20% reference/textbooks, and 10% conversational mix is a future experimental hypothesis, not a software default or a requirement to acquire data now. Candidate sources included FineWeb-Edu, Cosmopedia, Wikipedia, OpenStax, Standard Ebooks and curated conversational material; review provenance, rights, quality and duplication before use.
+
+For every dataset, preserve provenance: source name, license, origin URL, retrieval date, preprocessing steps, byte count, document count, and checksum. Keep raw source material separate from cleaned training output where practical.
+
+The assembled Britannica text is approximately 906 MiB. It was merged from 195 source files and verified for byte preservation and UTF-8 decoding, but it has not yet received OCR/boilerplate cleanup. Do not treat it as training-ready merely because it is large. **Repository gap:** the current `master` tree does not contain `data/EN CY COM/`, and its tracked `data/britannica.txt` is only 1,083,537 bytes, not the 906 MiB merged artifact. The `britannica-merge.yml` workflow expects all 195 source files in `data/EN CY COM/`; a manual run will fail until those inputs are restored. The complete merged artifact is therefore not currently reproducible from the committed tree alone. Preserve this as a historical dataset-recovery note; it is not a prerequisite for building or testing the training software. A reproducible manifest and external/local artifact reference are preferable to requiring gigabyte-scale raw files in Git.
+
+### Tokenizer engineering and dataset preparation
+
+| ID | Task | Status / acceptance |
+|---|---|---|
+| C9 | Retain incremental byte-level BPE, reference trainer and deterministic merge/encoding behavior. | [~] Existing reference and incremental tests are historical milestones; extend adversarial, randomized, round-trip and chunk/window boundary tests. |
+| C10 | Benchmark tokenizer rebuild time, peak allocation, live pair counts, throughput and actual compression on fixed train/validation documents. | [ ] Record exact sample, version, seed/policy and fingerprints. |
+| C11 | Investigate deterministic tie-break simplification and memory reductions. | [?] Existing saved merge tables must remain readable; version any changed training policy and test reference parity for that policy. Do not silently change vocabulary identity. |
+| C12 | Add reusable dataset preparation and inspection workflow. | [ ] UTF-8/encoding checks, source/document manifests, cleaning rules, exact/near deduplication, stable document IDs, split before tokenizer training, reject leakage and record effective source weights. |
+| C13 | Manage prepared and tokenized datasets as reusable, fingerprinted artifacts. | [ ] Match tokenizer and preparation version; validate cache reuse and invalidate stale derived files. Support external/local source references and actionable missing-file errors. |
+
+The historical review suggested much faster BPE training by changing tie-breaking and a 4K–8K vocabulary efficiency sweet spot on its workload. Both are hypotheses to measure with C3/C10/C11, not committed defaults. Compare equivalent byte, token and/or wall-time budgets explicitly; BPB is useful but not a substitute for held-out behavioral results.
+
+## 4. Model architecture and scale
+
+The CLI engine default configuration is 5,808,256 parameters:
+
+- Vocabulary: 30,000
+- Model dimension: 128
+- Layers: 8
+- Query heads: 4
+- Feed-forward dimension: 512
+- Maximum sequence length: 128
+
+The GUI's **Basic defaults** button intentionally uses a smaller fresh-run preset: 4,096 vocabulary, dimension 128, 2 layers, 4 heads, FFN 256, context 128, batch 4, and sequence 128 (about 819,840 parameters). It restores model, training, tokenizer, and generation controls while preserving the selected corpus files. See `MinimaGUI/README.md` for the complete GUI behavior. Keep this GUI preset distinct from the larger CLI default when recording experiments.
+
+Confirm parameter counts from the actual configuration and model implementation when configurations change.
+
+| ID | Task | Status / notes |
+|---|---|---|
+| D1 | Preserve weight tying, RMSNorm, SwiGLU, RoPE, and GQA as core architecture choices. | [x] Present in the current architecture. Keep tests and documentation aligned. |
+| D2 | Expose advanced architecture controls such as KV-head count, RoPE base/scaling, initialization method/scale, and normalization epsilon. | [~] Mostly internal today; decide which controls are safe and useful to expose. |
+| D3 | Add post-training int8 and int4 weight quantization for inference. Measure quality loss, RAM reduction, and CPU speed. | [ ] Not started; potentially high value for memory-constrained inference. |
+| D4 | Preserve the pre-allocated, flat KV-cache buffers. | [x] Current design; avoid unnecessary allocation churn. |
+
+Earlier model-size milestones remain useful experiment points, not final model targets. The 4,096-entry GUI preset and 30,000-entry CLI default are starting configurations, not evidence of optimal vocabulary or architecture. Compare vocabulary, width, depth, context and compute under controlled budgets before choosing a future model configuration.
+
+## Training objectives and configuration advisor (active software work)
+
+| ID | Task | Status / acceptance |
+|---|---|---|
+| F1 | Maintain a configurable autoregressive reference training objective and separate objective-specific target preparation from the optimizer. | [~] Existing next-token training is the baseline; establish narrow interfaces without building speculative architectures. |
+| F2 | Add controlled learning-rate, effective-batch, initialization, clipping and optimizer experiment support. | [ ] Record schedules, seed, microbatch/accumulation, effective tokens/update and acceptance metrics; compare one deliberate change at a time. |
+| F3 | Prepare an assistant-target SFT path and versioned text message serializer. | [ ] Validate masking, structural-token/EOS semantics, loss normalization and compatibility using tiny fixtures; do not start full conversational training before the model-track gate. |
+| F4 | Preserve independent tokenizer rebuild, Basic defaults and Auto settings workflows. | [~] Existing GUI workflows are documented; add regression coverage for corpus preservation, tokenizer/checkpoint compatibility and estimate behavior. |
+| F5 | Extend Auto settings into an explainable configuration advisor. | [ ] Estimate steps, schedule, warmup, log/validation/checkpoint cadence, memory/disk needs and runtime from measured token statistics and available hardware. Show assumptions and uncertainty; apply only user-approved changes. Never silently change architecture, batch, context, seed or corpus. |
+| F6 | Maintain explicit training state and step/token accounting. | [ ] Distinguish microsteps, optimizer updates, tokens seen, epochs/estimated passes, warmup, validation and resumed segments in metrics and UI. |
+
+## Experiment, artifact and diagnostics management (active software work)
+
+An experiment is a first-class record, not a single mutable `minima.model` file. Start with simple local folders, manifests and existing utilities; introduce a database only if measured needs justify it.
+
+Lifecycle: **configure → validate → prepare → train → evaluate → compare → archive**. A stopped or failed run is still an experiment with a recorded outcome.
+
+| ID | Task | Status / acceptance |
+|---|---|---|
+| G1 | Unique experiment and run IDs; isolated output directories and immutable configuration snapshots. | [ ] Record parent/resume relationships, source commit, build/backend, effective options, seeds, timestamps and status. Avoid overwriting unrelated runs. |
+| G2 | Artifact manifests for raw/prepared/tokenized data, tokenizer, checkpoint, inference model, metrics, evaluation and report. | [ ] Record version, size, checksum, provenance, compatibility, dependency IDs and local/external locations. Preserve raw inputs separately; support explicit retention and safe cleanup. |
+| G3 | Reproducible run comparison and sweep planning. | [~] Extend existing run sidecars, comparison tool and Harness Lab to support controlled candidates and declared budgets; preserve regressions and failed runs. |
+| G4 | Diagnostics Lab and small fixed-data overfit tests. | [ ] Unify gradient checks, initialization/weight/activation/gradient statistics, clipping frequency, token coverage, entropy, JS divergence, KV-cache parity, optimizer parity and resume equivalence. |
+| G5 | Independent evaluation and scorecard tooling. | [~] Keep fixed held-out prompts, isolated reference answers, raw outputs, human scoring and fingerprints. Add validation loss/BPB, behavioral categories, generalization, reliability and efficiency; separate smoke tests from model-quality claims. |
+| G6 | Benchmark and run reports. | [ ] Capture preprocessing/encoding/training/evaluation time, peak RAM/commit/disk, tokens/sec, bytes/sec, step time, parameter count and quality per resource with hardware/build metadata. |
+| G7 | Controlled experiment queue and cancellation. | [ ] Run sequentially by default on modest hardware; enforce resource limits, checkpoint safely, retain partial results and provide explicit adoption/rejection. No autonomous code modification or automatic replacement of defaults. |
+
+Experiment families to support incrementally: vocabulary/sample/merge policy; width/depth/heads/FFN/context; effective batch and accumulation; learning rate, schedules, initialization, clipping and optimizer; source/document weights; CPU backends and threads; generation settings; and inference precision. Training-objective experiments become available as their contracts and tests mature. Match budgets and evaluation data where meaningful and record differences otherwise.
+
+### Existing Harness Lab and controlled experiment direction
+
+**[~] Initial Harness Lab implemented:** adapt the Propose–Probe–Compose discipline from Harness² without importing its agent framework. The Python-standard-library runner tests generation configurations against the same held-out reasoning prompts and fixed checkpoint/tokenizer pair. It preserves run manifests, raw outputs, and human score sheets. A candidate can be recorded as approved only after conclusion/reasoning scores improve without increasing unsupported assumptions, overconfident answers on insufficient-information cases, or material category regressions.
+
+Version 1 is intentionally limited to generation controls already supported by the CLI. It does not edit model weights, training corpora, evaluation prompts, or engine defaults. See `tools/HARNESS_LAB.md`. Do not treat a better runtime score as evidence of improved model weights.
+
+Harness Lab's propose–probe–compare–retain approach is the seed for the broader experiment manager, not an agent framework. Any future adaptive experiment proposals must remain bounded, reproducible, independently evaluated and explicitly accepted.
+
+## 5. GUI, resource management, and user experience
+
+### 5.1 Resource management and chat control — high priority
+
+| ID | Feature | Status / notes |
+|---|---|---|
+| E1.1 | Clear Chat: reset the active engine conversation and clear the visible and saved transcript. | [x] Implemented with the chat-tab Clear chat control and the engine `/clear` command. |
+| E1.2 | Separate the Chat transcript from engine Logs, with independent Clear chat and Clear logs controls. | [x] Chat history and engine output now have separate tabs and clear actions. |
+| E1.3 | Configurable RAM limit with graceful internal allocation budgeting. | [~] `--memory-budget-gb` now enforces one shared ceiling across permanent, temporary, and corpus arena pages plus all ordinary heap allocations used by the tokenizer and checkpoint staging. Rejections are graceful and counted. Disk-backed token-ID mappings and Windows/runtime overhead are excluded from the soft cap but included separately in the pre-training estimate; the Job Object cap remains the process-wide backstop. |
+| E1.4 | CPU utilization limit, preferably enforced with Windows Job Objects rather than relying only on thread count. | [x] Hard CPU-rate cap (1-100% of total logical-processor capacity, 0=off) is applied to engine and evaluation process groups before execution. |
+| E1.5 | Expose the existing CLI thread-count selector in the GUI. | [x] Implemented; 0 selects the runtime default. |
+| E1.6 | Live RAM, CPU, and peak-resource monitoring with configurable warning thresholds. | [x] Live process-group CPU, working-set and private-commit readings; per-run CPU/working-set peaks; configurable one-warning-per-run thresholds. |
+| E1.7 | Resource profiles: Eco, Balanced, Performance, Training, and Chat. | [x] Five persisted presets set CPU cap, Windows committed-memory cap, arena budget, OpenMP thread count, and Windows job priority; manual overrides switch back to Custom. |
+| E1.8 | Persistent status bar showing mode, RAM used/limit, CPU used/limit, thread count, and tokens/second. | [x] A cross-tab status bar reports mode, CPU use/cap, committed RAM use/cap, thread count, and training/chat tokens per second. |
+
+### 5.2 Configuration surface
+
+| ID | Feature | Status / notes |
+|---|---|---|
+| E2.1 | Expose optimizer selection (AdamW / Lion), weight decay, and advanced beta1/beta2/epsilon settings where applicable. | [x] Optimizer selection, weight decay, beta1, beta2, and epsilon are exposed in CLI and GUI for fresh runs; resume restores checkpoint hyperparameters. AdamW excludes RMSNorm scales from decoupled weight decay. |
+| E2.2 | Allow individual corpus-source weights, not only global mix modes. | [x] Optional `--source-weights` CSV and Advanced GUI field apply positive per-source multipliers on top of proportional/sqrt/equal global mixing. One multiplier is required per non-empty corpus file, in list order. |
+| E2.3 | Add generation controls: min-p, frequency/presence penalties, no-repeat n-gram, sampling seed, stop-sequence termination, and minimum new tokens. | [x] Dedicated Generation tab and CLI/API support for all listed controls. Windows tests verify repetition/frequency/presence penalties, top-p/min-p, no-repeat filtering, minimum-token stop gating, multi-token stop removal, and invalid-input rejection. Chat accepts a deterministic sampling seed. |
+| E2.4 | Configuration profiles with save, load, export, and import. | [x] Save profile exports the current persisted GUI settings to an INI file; Load profile imports an INI and immediately applies its controls. |
+| E2.5 | Show a pre-training memory estimate covering weights, gradients, optimizer state, activations, tokenizer, and corpus; compare it with the configured resource budget. | [x] Pre-training estimate combines observed arena + tracked-heap high-water usage, projected activations, disk-backed token-ID mapping capacity, and a clearly labeled 256 MiB runtime planning reserve. The engine budget comparison warns when projected managed allocations exceed the configured ceiling. |
+
+### 5.3 Training monitor
+
+| ID | Feature | Status / notes |
+|---|---|---|
+| E3.1 | True pause/resume without terminating the engine process. | [x] GUI pause/resume signal is checked between optimizer steps; process and in-memory state are preserved. Windows CI integration test passed, including resume and completion. |
+| E3.2 | Show ETA, tokens processed, tokens/second, current learning rate, and best-checkpoint status. | [~] Progress logs report cumulative tokens, steps/second, tokens/second, ETA, current LR, and best validation loss/step. `checkpoints/minima.segment_best.model` saves the best checkpoint observed in each training segment; carrying the best-loss record across resumed segments remains. |
+| E3.3 | Automatic checkpoint rotation with keep-best behavior. | [x] Keep 0-20 previous `checkpoints/minima.model` versions as `.prev.N` archives before fresh, scheduled, manual, and final-segment saves; default retention is 3, and the best-validation checkpoint remains separate. Rotation is tested for retention increases/decreases and disabled mode. |
+| E3.4 | Compare training runs using recorded configurations and metrics. | [x] Every training invocation writes a JSON configuration sidecar beside its metrics CSV. The Logs page Compare runs action selects multiple runs, ranks best validation loss, exports a comparison CSV, and opens it. Python unit tests and CI smoke assertions validate the sidecars and comparison utility. |
+
+### 5.4 Generation and chat
+
+| ID | Feature | Status / notes |
+|---|---|---|
+| E4.1 | Generate multiple responses from one prompt and compare them side by side. | [ ] |
+| E4.2 | Add token-probability inspection, generation history, and reusable prompt templates. | [ ] |
+| E4.3 | Save, load, and export conversations. | [ ] |
+| E4.4 | Implement proper EOS and stop-sequence handling. Reserved tokens are currently suppressed; generation should use explicit stopping semantics. | [~] Text stop sequences are implemented under E2.3; EOS/end-of-turn token semantics remain inactive. |
+| E4.5 | Run the held-out 25-question logic evaluation from the GUI, sequentially logging each isolated answer and preserving partial results. | [x] GUI launcher and streaming JSONL result output implemented; requires Python 3 via the Windows `py` launcher. |
+
+### 5.5 Diagnostics and organization
+
+| ID | Feature | Status / notes |
+|---|---|---|
+| E5.1 | Reorganize GUI tabs into Training, Chat, Settings, Resources, and Diagnostics. | [ ] |
+| E5.2 | Add corpus analysis for sizes, duplicates, encoding, document counts, and source contribution statistics. | [ ] |
+| E5.3 | Add model/checkpoint integrity checks, fingerprints, and compatibility validation. | [~] Checkpoint V6 hashes the serialized header and model/optimizer payload, rejects non-finite state, validates tokenizer/architecture compatibility, and recovers from the previous archive. A broader integrity manifest remains. |
+| E5.4 | Record structured benchmark results: commit, dimensions, vocabulary, corpus fingerprint, losses, peak RAM, milliseconds/step, tokens/second, and fixed-prompt generations. | [ ] |
+
+### 5.6 Permanent GUI requirements and remaining work
+
+- Native Win32, responsive resize/layout and DPI-aware scaling. Keep controls reachable by keyboard and readable on the target laptop; regression-test common sizes and display scaling.
+- Keep common controls visible, advanced controls collapsible/persistent, and tooltips helpful. Validate field type, range, dependencies and checkpoint compatibility before launch; surface actionable errors rather than silently falling back.
+- Maintain explicit control ownership/IDs and engine communication boundaries; do not allow controls on inactive tabs to overlap active content. Preserve user settings on restart and keep defaults distinct from imported profiles.
+- Preserve cached graphs and efficient rendering; monitor live metrics without repeatedly reparsing entire logs or blocking the UI.
+- Keep independent tokenizer rebuild, Auto settings, Basic defaults, training, chat, logs, evaluation and Generation Lab workflows. Rebuilds must not make existing checkpoints appear compatible with new tokenizers.
+- Generation Lab overrides are temporary and isolated from normal chat defaults. Preserve prompts, settings, seeds and outputs when the user chooses to archive a test.
+- Reorganize tabs around Training, Data/Tokenizer, Experiments, Chat/Generation, Resources, Diagnostics and Settings as needed. Keep the layout compact; these are functional groupings, not a mandate to create a separate tab for every feature.
+
+| ID | Task | Status / acceptance |
+|---|---|---|
+| E5.5 | Regression-test responsive layout, DPI, settings persistence and control validation. | [~] Preserve previously developed behavior; verify current Windows GUI with representative layouts and invalid inputs. |
+| E5.6 | Consolidate training monitor, cached plots, resource warnings, evaluation and diagnostics workflows. | [ ] Provide clear progress and failure states without UI stalls. |
+| E5.7 | Provide distinct, named smoke-test, reference and custom configurations. | [ ] Record exact effective values; never silently replace an existing user's experiment settings. |
+
+## Software readiness gate
+
+The active software track is ready for a deliberate Minima model-development decision when these minimum capabilities have evidence. This is an acceptance checklist, **not a claim of current completion**; small test models and fixtures may be trained before the gate.
+
+| Gate | Required evidence |
+|---|---|
+| R1 Correctness | Current Release Windows x64 suite passes; numerical/reference, failure and compatibility tests cover the supported baseline. |
+| R2 Recovery | Pause, stop, resume, checkpoint corruption and interrupted-write behavior verified; RNG/schedule/optimizer continuity documented. |
+| R3 Reproducibility | A run can be reconstructed from versioned settings, code/build, seed, data/tokenizer/checkpoint fingerprints and recorded artifacts. Multiple runs coexist safely. |
+| R4 Data integrity | Deterministic document-aware train/validation splits, tokenizer fit restricted to training data, provenance and leakage checks. |
+| R5 Resource envelope | Measured memory/disk and sustained CPU throughput on target hardware; preflight estimates and graceful budget failures. |
+| R6 Measurement | Repeatable tokenizer/vocabulary and kernel benchmarks, reference parity for optimized paths, stage profiles and fixed-data learning diagnostics. |
+| R7 Evaluation | Fixed held-out behavioral harness, scoring rubric, recorded example baseline and independent quality/efficiency comparison. |
+| R8 Usability | Native GUI/CLI configure, validate, monitor, pause, resume, compare and archive experiments; actionable failure diagnostics and no accidental artifact overwrite. |
+| R9 Extensibility | Documented baseline architecture/objective contracts and tested message/target preparation for planned text-only SFT. |
+
+Record a dated readiness review against these gates, with evidence links and any explicitly accepted limitations. A passing build alone is not readiness. Optional research, quantization, Linux port, full conversational memory/RAG and tools are not blockers unless explicitly made necessary for a supported use case.
+
+## 7. Active ProjectMinima implementation roadmap
+
+The tables above are the detailed backlog; this section orders remaining work by dependency. Completed entries stay as regression obligations, not work to re-implement. Phases may overlap where safe. Do not treat future model-training tasks as active acquisition or training commitments.
+
+| Phase | Deliverables | Exit evidence |
+|---|---|---|
+| P0 Safety and baseline | Finish A6/A7; A8–A11/A13 reliability review; retain A1–A5 CI. Establish small fixed-data smoke fixtures and reference build. | R1/R2 evidence; documented supported configuration and failure behavior. |
+| P1 Measurement | B4/B7, C3/C4/C10, G4–G6; capture sustained thread scaling and behavioral smoke baseline. | Repeatable profiles and benchmarks; independent evaluation records. |
+| P2 Data and CPU efficiency | B2/C8/C12/C13 document manifests and isolation; B8/B9 measured kernel work, B10 accumulation, B11 bounded large inputs, C9/C11 tokenizer tests/research. | Data isolation, reference parity, measured improvements and resource envelope. |
+| P3 Experiment workflows | F2/F4–F6, G1–G3/G7; isolated artifacts, versioned settings, sweeps, comparison, safe recovery and advisor. | A repeatable end-to-end experiment with independent artifacts and preserved results. |
+| P4 Desktop usability | Finish E1.3, E3.2, E4/E5 and GUI requirements; prioritize control/diagnostic access, stable layout and usable run history. | GUI/CLI consistency and verified workflow usability. |
+| P5 Objective readiness | F1/F3, D2 as justified; canonical text serialization, EOS and assistant-target masking on small fixtures. | Tested objective contracts and a readiness review against R1–R9. |
+
+A12 portability, B3 activation recomputation, D3 inference quantization and advanced tokenizer/model research may be evaluated independently when measurements justify the cost. They do not delay the initial training-platform gate by default.
+
+**Next implementation focus:** finish reliability/preflight, establish measurement quality, and build document-aware preparation and reproducible experiments. No large Minima training run is required for these milestones.
+
+---
+
+# Future Minima model-development track
+
+Begin substantive model development only after a documented software-readiness decision. The following preserves the agreed direction and candidate experiments; it is not an instruction to acquire a large corpus or train a full model immediately.
 
 ## Eventual model scope: English-only text conversation and reasoning
 
@@ -127,51 +454,11 @@ This is the future model-development direction, not a reason to start full train
 
 ---
 
-## Hardware target: Lenovo Ryzen 7 5700U / 16 GiB RAM
+## Future model milestone: measure before teaching
 
-The first known development target is a Lenovo laptop with:
+The behavioral evaluation infrastructure belongs to active software development. Validate it with small, controlled smoke-test checkpoints as needed. Before committing to full Minima model development, record and score a fixed held-out baseline; do not use its reference answers for training.
 
-- AMD Ryzen 7 5700U (Lucienne, Zen 2): 8 physical CPU cores / 16 logical threads, 1.8 GHz base and up to 4.3 GHz boost; AMD lists a 15 W default TDP and configurable 10–25 W range.
-- 16 GiB DDR4 installed as two 64-bit memory channels (reported as 2 x 64-bit). The exact operating memory speed should be confirmed in Windows; the processor supports DDR4-3200.
-- Integrated AMD Radeon graphics using shared system memory.
-- Windows 11 and Visual Studio 2022 / MSVC are the primary build environment.
-
-This is a useful CPU-first target, not a reason to tune the whole engine around one benchmark. The 5700U is a low-power laptop processor: sustained clocks, cooling, power mode, and memory pressure matter more than its short boost clock. Keep the integrated GPU out of the critical path until a separate GPU backend is justified and measured.
-
-### Initial operating envelope (provisional)
-
-| Setting | Starting point | How to validate |
-|---|---:|---|
-| OpenMP workers | 8 | Compare 4, 8, 12, and 16 using identical Release builds and workloads |
-| Engine memory budget | 8 GiB | Measure peak committed/private bytes while Windows and the GUI are running |
-| Default model | 5,808,256-parameter configuration | Keep architecture fixed during the first benchmark |
-| Training batch / sequence | Existing 4 x 128 | Benchmark alternatives only after a baseline is recorded |
-| Power | Plugged in, Windows best-performance mode for benchmark runs | Record power mode and temperatures; repeat a normal-use run separately |
-| GPU | CPU only | Revisit only with a measured, maintainable backend |
-
-These are starting limits, not hard-coded truths. Do not automatically use all 16 logical threads: SMT threads share physical-core resources, and a 15 W laptop may become slower after it heats up. The CLI and GUI both expose the `--threads N` setting; the GUI also offers resource profiles and independent CPU-rate and memory limits. OpenMP is enabled in the Visual Studio project files. Current parallel regions cover selected matrix-multiplication work in the forward/backward paths, not every operation, so thread-count scaling must be measured rather than assumed.
-
-### Memory implications
-
-The engine currently reserves an 8 GiB permanent arena, an 8 GiB corpus arena for training, and a 256 MiB temporary arena. On Windows these arenas reserve virtual address space and commit pages as allocations are made; the reservation sizes are not the same as immediate physical RAM consumption. The corpus is nevertheless loaded into memory, and token IDs use 16-bit storage. A 906 MiB text corpus can therefore require roughly another 1.77 GiB for token IDs in a worst-case byte-per-token estimate, before tokenizer, model, optimizer, activations, and Windows overhead.
-
-The current code also rejects corpus byte/token lengths above `INT_MAX`. Consequently, the roadmap's 1–5 GiB corpus goal is not yet achievable as a single ordinary training input: the upper end requires a streaming/chunked corpus and tokenization design, plus removal of the signed-int length bottleneck. Do not simply increase arena reservations or remove the guard. First measure the actual working set and design the data path.
-
-### First hardware-tuning pass
-
-1. Build **Release | x64** and run the same fixed training workload at 4, 8, 12, and 16 OpenMP threads. Do not use Debug numbers.
-2. For each run, record commit, model/corpus fingerprints, batch, sequence, optimizer, worker count, elapsed time, milliseconds per optimizer step, tokens/second, peak process memory, and thermal/power conditions.
-3. Repeat the best two settings for long enough to expose thermal throttling. Select the fastest sustainable setting, not the fastest first minute.
-4. Add the selected worker count and a memory-budget setting to the GUI only after the benchmark demonstrates a useful default. Keep the CLI override.
-5. Add stage profiling before attempting SIMD, blocked matrix multiplication, or GPU work. The current code parallelizes only selected kernels; profiling will show whether attention, optimizer, corpus/tokenizer work, or memory traffic is limiting the whole step.
-
-The first goal is a reliable performance baseline on this laptop. Model width, layer count, vocabulary, and corpus size should not be changed during that baseline experiment.
-
-## 0. Future model milestone: measure before teaching
-
-Once ProjectMinima's software is ready and full model work is deliberately started, establish a small, held-out reasoning evaluation set before changing model architecture or launching a large fine-tuning run. This is a prerequisite for model training, not the current top-level project priority.
-
-- [x] Create an initial text-only evaluation set covering deduction, conditionals, constraints/order, classification, causal reasoning, consistency, simple counting, ambiguity, and insufficient-information cases. See `data/evaluation/logic.jsonl` (25 cases).
+- [x] Create an initial text-only evaluation set covering deduction, conditionals, constraints/order, classification, causal reasoning, consistency, simple counting, ambiguity, insufficient-information cases, and literary interpretation. See `data/evaluation/logic.jsonl` (25 cases).
 - [x] Keep evaluation prompts and reference answers out of all training/tokenizer corpora. They remain held out.
 - [x] Add a deterministic runner that sends only prompts to Minima and records model/tokenizer fingerprints. See `tools/evaluate_logic.py` and `data/evaluation/RUNNING.md`.
 - [ ] Record and save the first baseline from the current checkpoint. The runner is ready, but no model outputs have been collected yet.
@@ -183,136 +470,9 @@ The initial benchmark is a behavioral smoke test, not a claim of broad reasoning
 
 ---
 
-## 1. Immediate priorities: correctness and CI
+## 6. Future conversation, memory, retrieval, tools, and safety architecture
 
-These tasks protect the reliability of the project. Avoid changing model layout or adding performance complexity while the test suite is failing.
-
-| ID | Task | Status / notes |
-|---|---|---|
-| A1 | Re-verify Windows CI tests against the current RoPE + GQA layout; remove stale assumptions about learned position embeddings (`pos_emb`, `m_pos_emb`, `v_pos_emb`). | [x] Verified by the complete Windows x64 build/test workflow on `master` commit `565e96b` (2026-12-15). |
-| A2 | Keep `gradcheck_test.c` and `gradients_init_test.c` tensor counts aligned with the current 9-parameter layout. | [x] Updated in prior work; retain regression coverage. |
-| A3 | Keep smoke-test expectations aligned with the current gradient-check count (9 / 9, not 10 / 10). | [x] Updated. |
-| A4 | Verify resume LR-schedule metadata, including the explicit creation-time `--lr 0.0003` case and restoration of checkpoint metadata. | [x] Fixed; watch for regressions. |
-| A5 | Keep the `--max-seq` / `--sequence-length` consistency guard and ensure smoke tests pass valid matching values. | [x] Fixed by supplying `--sequence-length 8` in the affected test. Do not weaken the guard. |
-| A6 | Make exact-vocabulary preflight diagnostics distinguish an invalid tokenizer from a valid tokenizer that stopped before the requested vocabulary size. | [~] Policy is deliberate; finish diagnostic clarity. |
-| A7 | Separate the model's supported configuration envelope from what is comfortable on the current machine. Include weights, gradients, AdamW state, activations, tokenizer, and corpus in startup estimates. | [~] Combined budget reporting needs refinement. |
-
-**Recommended sequence:** verify A4 and A5, run the complete Windows CI suite, then finish A6 and A7.
-
-## 2. Memory, training core, and performance
-
-| ID | Task | Status / notes |
-|---|---|---|
-| B1 | Reuse the logits buffer in-place for cross-entropy/backpropagation after the max, sum, and loss calculations. | [x] Implemented in the backward contract and training path, with equivalence tests. The original estimate was about 58 MiB saved at batch 4 / sequence 128 / vocabulary 30k; re-measure for other configurations. |
-| B2 | Replace source-only validation splitting with deterministic document-aware holdout. Keep each complete document on only one side and record the split in a manifest. | [~] Chat sources now insert EOS after every Assistant reply and align the holdout to reply boundaries. Long-form sources still need explicit document boundaries and a recorded split manifest. |
-| B3 | Add selective activation recomputation if memory remains a limiting factor after existing buffer reuse. | [>] Later; more invasive and should be justified by measurements. |
-| B4 | Add structured stage profiling for attention, matrix multiplication, output projection, backward pass, optimizer, tokenizer, and validation. | [~] Wall-time profiles now separate corpus loading, tokenizer sampling/training, corpus encoding, batch sampling, forward, loss, backward, optimizer, validation, and checkpoint I/O. Per-kernel attention/matmul/output-projection timings remain. |
-| B5 | Evaluate blocked and/or SIMD matrix multiplication while retaining the scalar implementation as the correctness reference. | [ ] Only after B4 identifies a meaningful bottleneck. |
-| B6 | Measure optimizer cost and memory. Evaluate AdamW moment-loop costs and the existing Lion implementation; expose optimizer choice in the GUI when ready. | [~] AdamW/Lion selection is already exposed in the CLI and GUI (E2.1); comparative optimizer cost and memory measurements remain. |
-
-**Order:** confirm B1 on a local build, implement B2, add B4, then use actual profiles to decide whether B5 or B6 is worthwhile.
-
-## 3. Tokenizer and data quality
-
-| ID | Task | Status / notes |
-|---|---|---|
-| C1 | Keep model vocabulary limits and tokenizer capacity at 32,768, with a default target of 30,000. | [x] Implemented. |
-| C2 | Use a 4 MiB spread sample for tokenizer rebuilds rather than sampling only the beginning of a corpus. | [x] Raised; samples are restricted to the first 95% of each source's bytes to avoid tokenizer exposure to validation tails. |
-| C3 | Build repeatable vocabulary-size experiments at 512 / 1k / 2k / 4k / 8k / 16k / 30k using the same corpus. Record bytes per token, BPB, train/validation loss, step time, and representative generation quality. | [ ] Framework needed. Raw loss values across different tokenizers are not directly comparable. |
-| C4 | Expand frequency-aware construction, rare-token coverage, and unused-vocabulary diagnostics. | [~] Some diagnostics exist; coverage and reporting need work. |
-| C5 | Grow the corpus toward 1–5 GiB using carefully selected FineWeb-Edu / Cosmopedia slices, modern Wikipedia, OpenStax, Standard Ebooks, conversational datasets, and curated chat logs. | [ ] Data pipeline and curation work. |
-| C6 | Clean Gutenberg and OCR boilerplate; prefer clean public-domain editions such as Standard Ebooks where suitable. | [ ] Data hygiene task. |
-| C7 | Add per-source or per-document weighting beyond the current proportional, square-root, and equal mix modes. | [~] Per-source multipliers are implemented through `--source-weights` and the Advanced GUI field (E2.2); per-document weighting remains unimplemented. |
-| C8 | Make document-boundary detection explicit and format-aware. Avoid relying on blank-line heuristics where source markers or format-specific parsing are available. | [ ] Tied to B2. |
-
-### Corpus planning notes
-
-An initial mix to experiment with is approximately 40% narrative/fiction, 30% modern nonfiction and essays, 20% reference/textbooks, and 10% conversational data. These are hypotheses, not fixed targets; measure their effects.
-
-For every dataset, preserve provenance: source name, license, origin URL, retrieval date, preprocessing steps, byte count, document count, and checksum. Keep raw source material separate from cleaned training output where practical.
-
-The assembled Britannica text is approximately 906 MiB. It was merged from 195 source files and verified for byte preservation and UTF-8 decoding, but it has not yet received OCR/boilerplate cleanup. Do not treat it as training-ready merely because it is large. **Repository gap:** the current `master` tree does not contain `data/EN CY COM/`, and its tracked `data/britannica.txt` is only 1,083,537 bytes, not the 906 MiB merged artifact. The `britannica-merge.yml` workflow expects all 195 source files in `data/EN CY COM/`; a manual run will fail until those inputs are restored. The complete merged artifact is therefore not currently reproducible from the committed tree alone.
-
-## 4. Model architecture and scale
-
-The CLI engine default configuration is 5,808,256 parameters:
-
-- Vocabulary: 30,000
-- Model dimension: 128
-- Layers: 8
-- Query heads: 4
-- Feed-forward dimension: 512
-- Maximum sequence length: 128
-
-The GUI's **Basic defaults** button intentionally uses a smaller fresh-run preset: 4,096 vocabulary, dimension 128, 2 layers, 4 heads, FFN 256, context 128, batch 4, and sequence 128 (about 819,840 parameters). It restores model, training, tokenizer, and generation controls while preserving the selected corpus files. See `MinimaGUI/README.md` for the complete GUI behavior. Keep this GUI preset distinct from the larger CLI default when recording experiments.
-
-Confirm parameter counts from the actual configuration and model implementation when configurations change.
-
-| ID | Task | Status / notes |
-|---|---|---|
-| D1 | Preserve weight tying, RMSNorm, SwiGLU, RoPE, and GQA as core architecture choices. | [x] Present in the current architecture. Keep tests and documentation aligned. |
-| D2 | Expose advanced architecture controls such as KV-head count, RoPE base/scaling, initialization method/scale, and normalization epsilon. | [~] Mostly internal today; decide which controls are safe and useful to expose. |
-| D3 | Add post-training int8 and int4 weight quantization for inference. Measure quality loss, RAM reduction, and CPU speed. | [ ] Not started; potentially high value for memory-constrained inference. |
-| D4 | Preserve the pre-allocated, flat KV-cache buffers. | [x] Current design; avoid unnecessary allocation churn. |
-
-Earlier model-size milestones remain useful experiment points: roughly 205k, 1M, and the current 5.7M-class model. Prefer a wider vocabulary with a capable narrow core over increasing vocabulary at the expense of an excessively narrow model, unless measurements show otherwise.
-
-## 5. GUI, resource management, and user experience
-
-### 5.1 Resource management and chat control — high priority
-
-| ID | Feature | Status / notes |
-|---|---|---|
-| E1.1 | Clear Chat: reset the active engine conversation and clear the visible and saved transcript. | [x] Implemented with the chat-tab Clear chat control and the engine `/clear` command. |
-| E1.2 | Separate the Chat transcript from engine Logs, with independent Clear chat and Clear logs controls. | [x] Chat history and engine output now have separate tabs and clear actions. |
-| E1.3 | Configurable RAM limit with graceful internal allocation budgeting. | [~] `--memory-budget-gb` now enforces one shared ceiling across permanent, temporary, and corpus arena pages plus all ordinary heap allocations used by the tokenizer and checkpoint staging. Rejections are graceful and counted. Disk-backed token-ID mappings and Windows/runtime overhead are excluded from the soft cap but included separately in the pre-training estimate; the Job Object cap remains the process-wide backstop. |
-| E1.4 | CPU utilization limit, preferably enforced with Windows Job Objects rather than relying only on thread count. | [x] Hard CPU-rate cap (1-100% of total logical-processor capacity, 0=off) is applied to engine and evaluation process groups before execution. |
-| E1.5 | Expose the existing CLI thread-count selector in the GUI. | [x] Implemented; 0 selects the runtime default. |
-| E1.6 | Live RAM, CPU, and peak-resource monitoring with configurable warning thresholds. | [x] Live process-group CPU, working-set and private-commit readings; per-run CPU/working-set peaks; configurable one-warning-per-run thresholds. |
-| E1.7 | Resource profiles: Eco, Balanced, Performance, Training, and Chat. | [x] Five persisted presets set CPU cap, Windows committed-memory cap, arena budget, OpenMP thread count, and Windows job priority; manual overrides switch back to Custom. |
-| E1.8 | Persistent status bar showing mode, RAM used/limit, CPU used/limit, thread count, and tokens/second. | [x] A cross-tab status bar reports mode, CPU use/cap, committed RAM use/cap, thread count, and training/chat tokens per second. |
-
-### 5.2 Configuration surface
-
-| ID | Feature | Status / notes |
-|---|---|---|
-| E2.1 | Expose optimizer selection (AdamW / Lion), weight decay, and advanced beta1/beta2/epsilon settings where applicable. | [x] Optimizer selection, weight decay, beta1, beta2, and epsilon are exposed in CLI and GUI for fresh runs; resume restores checkpoint hyperparameters. AdamW excludes RMSNorm scales from decoupled weight decay. |
-| E2.2 | Allow individual corpus-source weights, not only global mix modes. | [x] Optional `--source-weights` CSV and Advanced GUI field apply positive per-source multipliers on top of proportional/sqrt/equal global mixing. One multiplier is required per non-empty corpus file, in list order. |
-| E2.3 | Add generation controls: min-p, frequency/presence penalties, no-repeat n-gram, sampling seed, stop-sequence termination, and minimum new tokens. | [x] Dedicated Generation tab and CLI/API support for all listed controls. Windows tests verify repetition/frequency/presence penalties, top-p/min-p, no-repeat filtering, minimum-token stop gating, multi-token stop removal, and invalid-input rejection. Chat accepts a deterministic sampling seed. |
-| E2.4 | Configuration profiles with save, load, export, and import. | [x] Save profile exports the current persisted GUI settings to an INI file; Load profile imports an INI and immediately applies its controls. |
-| E2.5 | Show a pre-training memory estimate covering weights, gradients, optimizer state, activations, tokenizer, and corpus; compare it with the configured resource budget. | [x] Pre-training estimate combines observed arena + tracked-heap high-water usage, projected activations, disk-backed token-ID mapping capacity, and a clearly labeled 256 MiB runtime planning reserve. The engine budget comparison warns when projected managed allocations exceed the configured ceiling. |
-
-### 5.3 Training monitor
-
-| ID | Feature | Status / notes |
-|---|---|---|
-| E3.1 | True pause/resume without terminating the engine process. | [x] GUI pause/resume signal is checked between optimizer steps; process and in-memory state are preserved. Windows CI integration test passed, including resume and completion. |
-| E3.2 | Show ETA, tokens processed, tokens/second, current learning rate, and best-checkpoint status. | [~] Progress logs report cumulative tokens, steps/second, tokens/second, ETA, current LR, and best validation loss/step. `checkpoints/minima.segment_best.model` saves the best checkpoint observed in each training segment; carrying the best-loss record across resumed segments remains. |
-| E3.3 | Automatic checkpoint rotation with keep-best behavior. | [x] Keep 0-20 previous `checkpoints/minima.model` versions as `.prev.N` archives before fresh, scheduled, manual, and final-segment saves; default retention is 3, and the best-validation checkpoint remains separate. Rotation is tested for retention increases/decreases and disabled mode. |
-| E3.4 | Compare training runs using recorded configurations and metrics. | [x] Every training invocation writes a JSON configuration sidecar beside its metrics CSV. The Logs page Compare runs action selects multiple runs, ranks best validation loss, exports a comparison CSV, and opens it. Python unit tests and CI smoke assertions validate the sidecars and comparison utility. |
-
-### 5.4 Generation and chat
-
-| ID | Feature | Status / notes |
-|---|---|---|
-| E4.1 | Generate multiple responses from one prompt and compare them side by side. | [ ] |
-| E4.2 | Add token-probability inspection, generation history, and reusable prompt templates. | [ ] |
-| E4.3 | Save, load, and export conversations. | [ ] |
-| E4.4 | Implement proper EOS and stop-sequence handling. Reserved tokens are currently suppressed; generation should use explicit stopping semantics. | [~] Text stop sequences are implemented under E2.3; EOS/end-of-turn token semantics remain inactive. |
-| E4.5 | Run the held-out 25-question logic evaluation from the GUI, sequentially logging each isolated answer and preserving partial results. | [x] GUI launcher and streaming JSONL result output implemented; requires Python 3 via the Windows `py` launcher. |
-
-### 5.5 Diagnostics and organization
-
-| ID | Feature | Status / notes |
-|---|---|---|
-| E5.1 | Reorganize GUI tabs into Training, Chat, Settings, Resources, and Diagnostics. | [ ] |
-| E5.2 | Add corpus analysis for sizes, duplicates, encoding, document counts, and source contribution statistics. | [ ] |
-| E5.3 | Add model/checkpoint integrity checks, fingerprints, and compatibility validation. | [~] Checkpoint V6 hashes the serialized header and model/optimizer payload, rejects non-finite state, validates tokenizer/architecture compatibility, and recovers from the previous archive. A broader integrity manifest remains. |
-| E5.4 | Record structured benchmark results: commit, dimensions, vocabulary, corpus fingerprint, losses, peak RAM, milliseconds/step, tokens/second, and fixed-prompt generations. | [ ] |
-
-## 6. Conversation, memory, retrieval, tools, and safety architecture
-
-This section records the intended direction for Minima's interaction/runtime architecture. These are design requirements and roadmap items, **not claims that the features already exist**. Keep the implementation incremental and preserve a small, dependable C inference core.
+This section records the intended direction for Minima's interaction/runtime architecture. These are future model/runtime design requirements, **not claims that the features already exist or prerequisites for the initial software-readiness gate**. The reusable serialization, evaluation and SFT infrastructure may be developed and tested on small fixtures earlier. Keep the implementation incremental and preserve a small, dependable C inference core.
 
 ### 6.1 Current interaction baseline
 
@@ -504,61 +664,13 @@ Keep the model/inference engine independent from the GUI, persistence, retrieval
 | I3 | Conversational training foundation | Versioned text message format, explicit turn endings, compatible chat serialization, assistant-target SFT and loss masking |
 | I4 | Context and conversation reliability | Context budgeting, robust multi-turn history, save/load, clear/reset, separate conversation history from KV cache |
 | I5 | Optional text retrieval and memory | Only if useful after core reasoning improves; local text documents, provenance, user-controlled memory, token-budgeted retrieval |
-| I6 | Safety and reliability | Instruction hierarchy, untrusted text handling, input/output validation, safe runtime boundaries, refusal and uncertainty behavior |
+| I6 | Safety and reliability | Extend the instruction hierarchy, untrusted text handling, input/output validation and refusal/uncertainty tests; enforce applicable trust boundaries from the first implementation, not only in this phase |
 | I7 | Behavioral refinement | Few-shot examples and preference tuning only when evaluation shows a clear need; continue held-out logic and conversation tests |
 | I8 | Optional text-only extensions | Simple allowlisted tools or advanced text retrieval only when they directly support the intended assistant; no arbitrary code execution |
 
 **Architecture rule:** keep the core C model responsible for tokenization, inference, and training. Put message orchestration, persistence, tool execution, retrieval, and policy enforcement in explicit runtime modules with narrow interfaces. Do not turn the inference engine into a monolith or let model output directly execute host operations.
 
 ---
-
-### 6.11 Harness-driven runtime experiments
-
-**[~] Initial Harness Lab implemented:** adapt the Propose–Probe–Compose discipline from Harness² without importing its agent framework. The Python-standard-library runner tests generation configurations against the same held-out reasoning prompts and fixed checkpoint/tokenizer pair. It preserves run manifests, raw outputs, and human score sheets. A candidate can be recorded as approved only after conclusion/reasoning scores improve without increasing unsupported assumptions, overconfident answers on insufficient-information cases, or material category regressions.
-
-Version 1 is intentionally limited to generation controls already supported by the CLI. It does not edit model weights, training corpora, evaluation prompts, or engine defaults. See `tools/HARNESS_LAB.md`. Do not treat a better runtime score as evidence of improved model weights.
-
-## 7. ProjectMinima software implementation roadmap
-
-The software roadmap below is the active development track. Model-training phases and large experiments remain gated on the training application becoming reliable, reproducible, diagnosable, and usable.
-
-### Phase 0 — Safety net
-
-1. Verify the LR-resume and sequence-length smoke-test cases (A4/A5).
-2. Run the complete Windows CI suite and resolve any stale architecture assumptions.
-3. Finish tokenizer preflight diagnostics (A6) and the supported-versus-comfortable resource estimate (A7).
-
-Do not make model-layout changes while tests are red.
-
-### Phase 1 — Measurement quality
-
-1. Implement deterministic document-aware validation splits and manifests (B2/C8).
-2. Build the vocabulary sweep harness with BPB and bytes-per-token reporting (C3).
-3. Add stage-level timing instrumentation (B4).
-
-### Phase 2 — Resource and chat UX
-
-1. Extend chat/log UX with export and conversation management after the current separate tabs and clear controls (E1.1/E1.2).
-2. Add resource budgets, CPU limits, monitoring, profiles, thread selection, and a persistent status bar (E1.3–E1.8).
-3. Integrate the memory estimator with the resource budget (E2.5).
-4. Expose optimizer selection and relevant weight-decay controls (E2.1).
-
-### Phase 3 — Training and generation ergonomics
-
-1. Add training monitor improvements and pause/resume (E3).
-2. Improve EOS and stop-sequence behavior and add generation controls (E2.3/E4).
-3. Add configuration profiles and per-source corpus weights (E2.2/E2.4).
-
-### Phase 4 — Scale and efficiency
-
-1. Expand and clean the corpus toward 1–5 GiB (C5/C6).
-2. Evaluate SIMD/blocked kernels and optimizer alternatives only when profiling supports the work (B5/B6).
-3. Add inference quantization (D3).
-4. Consider selective activation recomputation only if memory remains a demonstrated bottleneck (B3).
-
-### Phase 5 — Research directions
-
-Explore adaptive or hierarchical segmentation, SuperBPE-style vocabulary construction, and other tokenizer/model research only after the measurement and benchmark infrastructure is reliable.
 
 ---
 
@@ -570,7 +682,7 @@ This is a compact reminder of important work already present. Reopen the relevan
 - Source-wise 95/5 validation holdout and existing boundary isolation. This is not the same as the still-planned document-aware split in B2.
 - RoPE, GQA, SwiGLU, RMSNorm, and weight tying.
 - Vocabulary capacity of 32,768, default target of 30,000, and 4 MiB spread tokenizer sampling.
-- The approximately 5.7M-parameter default architecture.
+- The 5,808,256-parameter CLI default architecture; the smaller 4,096-vocabulary GUI Basic defaults preset is distinct.
 - Gradient and initialization test updates for the current 9-parameter layout.
 - Smoke-test updates for the 9/9 gradient-check count.
 - LR-schedule resume fix using explicit creation-time learning-rate configuration.
@@ -579,6 +691,26 @@ This is a compact reminder of important work already present. Reopen the relevan
 - GUI **Basic defaults** reset for model, training, tokenizer, and generation controls while preserving the selected corpus list.
 
 ---
+
+## Considered, deferred or excluded ideas
+
+Keep this decision register so rejected or premature ideas do not repeatedly return as new active requirements.
+
+| Idea | Disposition / reason |
+|---|---|
+| Multilingual training; image/audio/video/multimodal model paths | Excluded from current English-only text scope. Reconsider only through explicit scope change. |
+| Code-generation training, advanced mathematics, autonomous arbitrary code execution | Excluded from intended Minima model behavior. Ordinary engineering tools for ProjectMinima are separate. |
+| Large model or corpus expansion for its own sake | Deferred; support scale in software, select actual data and model size only by measured need. |
+| Full Britannica recovery and historical 14-source corpus reconstruction | Dataset recovery/provenance note, not a blocker for training-platform development. Use known/licensed local data and fixtures for active work. |
+| AVX2 speedup and alternative BPE tie-breaking claims from historical review | Evidence to investigate, not guaranteed performance or automatic algorithm changes. |
+| Scaffold-BPE / rare-token pruning, SuperBPE staged merges, adaptive or hierarchical learned segmentation | Research candidates only after basic tokenizer benchmarks; learned tokenization is not an initial architecture commitment. |
+| GPU backend, mixed precision, activation recomputation, parameter sharing, larger context or new attention variants | Conditional research; measure bottlenecks and correctness first. CPU remains first-class. |
+| JEPA-inspired semantic objectives, DPO and more advanced reward learning | Future controlled model/objective experiments, not default replacement for autoregressive pretraining and SFT. |
+| Full autonomous self-improvement, arbitrary self-editing, general agent frameworks | Not planned for current software. Retain bounded experiment proposals, independent evaluation and human acceptance. |
+| RAG, persistent personal memory and allowlisted tools | Future optional text runtime extensions; not prerequisites for core model reasoning or initial software readiness. |
+| Linux desktop port, large UI frameworks, universal model/plugin abstraction | No current commitment. Narrow engine portability and minimal interfaces are sufficient. |
+
+Historical review recommendations are not current bug findings unless verified against the relevant revision. Record accepted/rejected alternatives and reopen them only with evidence or an explicit scope decision.
 
 ## 9. Roadmap maintenance rules
 
@@ -589,3 +721,5 @@ This is a compact reminder of important work already present. Reopen the relevan
 - Keep detailed implementation notes in code, tests, or focused issue discussions; the README should describe the goal and current state, not every coding step.
 - When an item is completed, retain it in the completed-work section if it is an important architectural or behavioral milestone. Otherwise remove it from the active backlog.
 - Prefer measurements over assumptions for tokenizer, architecture, quantization, corpus composition, and performance decisions.
+- Keep active software, future model development, conditional research and excluded scope visibly separate. Record new roadmap items with a status, dependency and acceptance evidence. Preserve previously verified milestones; a historical proposal alone does not prove an implementation is absent or complete.
+- Update the software readiness review as evidence accumulates. Revisit priorities rather than expanding scope automatically.
