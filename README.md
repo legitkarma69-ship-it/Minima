@@ -1,6 +1,24 @@
-# Minima
+# ProjectMinima
 
-A lightweight, CPU-first language-model project written in C.
+A CPU-first model-training application and experimentation environment, written primarily in C. Its eventual model target is **Minima**.
+
+## The actual project goal: build excellent model-training software
+
+ProjectMinima is the primary engineering goal. Minima is the model we intend to create with it, not the project itself.
+
+The long-term objective is to build the best practical model-training software we can: reliable, reproducible, efficient, understandable, extensible, and capable of supporting serious experiments on modest hardware. The software should make it easy to prepare data, configure and run experiments, monitor resource use, diagnose failures, evaluate results, compare candidates, and preserve enough information to reproduce a result.
+
+**We are not prioritizing training a full Minima model yet.** First, ProjectMinima's training software needs to become substantially more mature. Until then, engineering effort should go toward the application, training pipeline, experiment management, diagnostics, evaluation infrastructure, usability, correctness, and performance. Small controlled tests may be used to validate software components, but they are not a commitment to begin full model training.
+
+### Current scope boundaries
+
+- **Model language:** English only. Do not add multilingual training or language-specific expansion work.
+- **Modality:** Text only. Do not add image, audio, video, or other multimodal training paths.
+- **Immediate focus:** ProjectMinima as a training and experimentation tool, not Minima's model weights.
+- **Future model work:** Minima's architecture, datasets, pretraining, SFT, JEPA-inspired experiments, and other learning methods remain future work until the software is ready to support them properly.
+- **Guiding principle:** build the capabilities to run good experiments before committing to expensive or large-scale experiments.
+
+The software should ultimately be useful beyond the first Minima checkpoint. Minima is the first intended beneficiary and a concrete way to prove the training environment works, but the training software is the central deliverable.
 
 ## Developer workflows
 
@@ -23,9 +41,11 @@ Keep this document aligned with the code. A feature being discussed or partially
 
 ---
 
-## Product scope: text-only conversational reasoning
+## Eventual model scope: English-only text conversation and reasoning
 
-Minima is intentionally a **text-only** language model for the current development milestones. This keeps the model, training pipeline, and runtime focused on language and reasoning. Image or audio capabilities may be explored later as separate, optional tools or integrations; they are deferred and must not complicate the text core.
+The eventual Minima model is intentionally **English-only and text-only** for the foreseeable development plan. This keeps the model, training pipeline, and runtime focused. Do not spend time on multilingual training or multimodal capabilities. Any reconsideration would require an explicit change to project scope, not an incidental feature addition.
+
+This describes the model we intend to build later. It does not mean full-model training is the current priority; ProjectMinima's training software comes first.
 
 ### In scope
 
@@ -56,11 +76,11 @@ Do not add multimodal encoders, media pipelines, code-generation training object
 
 **Primary success criterion:** given a short text problem and its stated premises, Minima should identify what follows, what does not follow, and what cannot be determined, then explain the distinction accurately.
 
-## Long-term goal: a small model with strong practical intelligence
+## Future model objective: a small model with strong practical intelligence
 
-The central goal is to make Minima **as capable as possible per parameter, per byte of training data, and per second of CPU time**. Do not pursue parameter count or corpus size as goals in themselves. Prefer a compact model that understands language, follows instructions, reasons over stated information, recalls useful knowledge, and expresses uncertainty appropriately.
+When ProjectMinima is mature enough to support full model training, the model objective will be to make Minima **as capable as possible per parameter, per byte of training data, and per second of CPU time**. Do not pursue parameter count or corpus size as goals in themselves. Prefer a compact English text model that understands language, follows instructions, reasons over stated information, recalls useful knowledge, and expresses uncertainty appropriately.
 
-The development strategy is capability before scale:
+The following is a future model-development strategy, not the immediate implementation schedule for ProjectMinima:
 
 1. **Establish a trustworthy baseline.** Run and score the existing held-out reasoning evaluation against a fixed checkpoint and tokenizer. Preserve the raw outputs, configuration, fingerprints, and scores. Expand the benchmark gradually with paraphrases, harder cases, and a separate rotating set. Never train on evaluation material.
 2. **Improve the data pipeline.** Build document-aware preparation with explicit boundaries, deduplication, source provenance, quality checks, and reproducible manifests. Curate reasoning and conversational examples instead of indiscriminately adding more text. Preserve source/license information and keep evaluation data isolated.
@@ -103,7 +123,7 @@ A fluent answer, lower training loss, more diverse text, or a high representatio
 
 Future image or audio tools may be considered as separate integrations after the text-only core is useful and stable. They are not part of the current model-training objective.
 
-This strategy is the project-level direction. Existing correctness, CI, hardware, and GUI work remain engineering prerequisites; do not skip failing tests or mark an experiment successful without evidence.
+This is the future model-development direction, not a reason to start full training now. Existing correctness, CI, hardware, and GUI work are part of making ProjectMinima ready; do not skip failing tests or mark an experiment successful without evidence.
 
 ---
 
@@ -147,9 +167,9 @@ The current code also rejects corpus byte/token lengths above `INT_MAX`. Consequ
 
 The first goal is a reliable performance baseline on this laptop. Model width, layer count, vocabulary, and corpus size should not be changed during that baseline experiment.
 
-## 0. First behavioral milestone: measure before teaching
+## 0. Future model milestone: measure before teaching
 
-Before changing model architecture or launching a large fine-tuning run, establish a small, held-out reasoning evaluation set. This is the first priority because current training loss and fluent-looking generation do not measure whether Minima can solve logic questions.
+Once ProjectMinima's software is ready and full model work is deliberately started, establish a small, held-out reasoning evaluation set before changing model architecture or launching a large fine-tuning run. This is a prerequisite for model training, not the current top-level project priority.
 
 - [x] Create an initial text-only evaluation set covering deduction, conditionals, constraints/order, classification, causal reasoning, consistency, simple counting, ambiguity, and insufficient-information cases. See `data/evaluation/logic.jsonl` (24 cases).
 - [x] Keep evaluation prompts and reference answers out of all training/tokenizer corpora. They remain held out.
@@ -496,7 +516,9 @@ Keep the model/inference engine independent from the GUI, persistence, retrieval
 
 Version 1 is intentionally limited to generation controls already supported by the CLI. It does not edit model weights, training corpora, evaluation prompts, or engine defaults. See `tools/HARNESS_LAB.md`. Do not treat a better runtime score as evidence of improved model weights.
 
-## 7. Practical implementation roadmap
+## 7. ProjectMinima software implementation roadmap
+
+The software roadmap below is the active development track. Model-training phases and large experiments remain gated on the training application becoming reliable, reproducible, diagnosable, and usable.
 
 ### Phase 0 — Safety net
 
