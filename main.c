@@ -648,7 +648,7 @@ int main(int argc, char** argv) {
     double profile_tokenizer_train_seconds = 0.0;
     double profile_corpus_encode_seconds = 0.0;
 
-    if (!options.chat_mode && !resume && !options.use_existing_tokenizer) {
+    if (options.tokenizer_only) {
         const double sample_started = now_seconds();
         CorpusLoadResult sample_result = corpus_sample_files_segmented(&temp,
             corpus_paths, corpus_path_count, options.tokenizer_sample_bytes,
@@ -690,14 +690,37 @@ int main(int argc, char** argv) {
     bool have_corpus = false;
     if (!options.tokenizer_only && !options.chat_mode) {
         const double corpus_load_started = now_seconds();
-        const CorpusLoadResult load_result = corpus_load_files(&loaded_corpus,
+        CorpusLoadResult load_result = corpus_load_files(&loaded_corpus,
             &corpus_arena, corpus_paths, corpus_path_count, max_corpus_bytes);
+        if (load_result == CORPUS_LOAD_EMPTY && default_paths) {
+            corpus_paths = root_paths;
+            load_result = corpus_load_files(&loaded_corpus, &corpus_arena,
+                corpus_paths, corpus_path_count, max_corpus_bytes);
+        }
         profile_corpus_load_seconds = now_seconds() - corpus_load_started;
         if (load_result == CORPUS_LOAD_ERROR)
             die("corpus loading failed (check file access, available memory, and supported corpus size)");
         have_corpus = load_result == CORPUS_LOAD_OK;
         if (!have_corpus && user_path_count > 0)
             die("the supplied corpus files contained no usable text");
+    }
+
+    if (have_corpus && !resume && !options.use_existing_tokenizer) {
+        const double sample_started = now_seconds();
+        const CorpusLoadResult sample_result = corpus_sample_loaded_segmented(
+            &temp, &loaded_corpus, options.tokenizer_sample_bytes,
+            options.tokenizer_spread, &tokenizer_sample, &tokenizer_sample_len,
+            tokenizer_sample_segment_ends, CORPUS_MAX_SAMPLE_SEGMENTS,
+            &tokenizer_sample_segment_count, &tokenizer_sample_files,
+            &tokenizer_source_bytes);
+        if (sample_result != CORPUS_LOAD_OK)
+            die("no eligible training byte partitions for tokenizer fitting");
+        printf("Tokenizer sample sources: %zu files, %zu source bytes\n",
+            tokenizer_sample_files, tokenizer_source_bytes);
+        printf("Tokenizer training sample: %zu bytes in %zu independent pieces (source-balanced, %s)\n",
+            tokenizer_sample_len, tokenizer_sample_segment_count,
+            options.tokenizer_spread ? "spread" : "prefix");
+        profile_tokenizer_sample_seconds = now_seconds() - sample_started;
     }
 
     uint8_t* corpus = NULL;
@@ -753,7 +776,7 @@ int main(int argc, char** argv) {
         if (!tokenizer_sample) {
             if (options.tokenizer_only)
                 die("tokenizer rebuild requires a non-empty corpus sample");
-            const size_t train_corpus_len = (corpus_len * 95u) / 100u;
+            const size_t train_corpus_len = corpus_partition_source(corpus, corpus_len);
             if (train_corpus_len < (size_t)options.batch_size * options.sequence_length + 1)
                 die("training portion is too small");
             tokenizer_sample_len = train_corpus_len < options.tokenizer_sample_bytes
@@ -859,97 +882,70 @@ int main(int argc, char** argv) {
     size_t token_cursor = 0;
     int train_tokens = 0;
     int validation_tokens = 0;
-    const int minimum_source_text_tokens = options.sequence_length * 2;
 
     const double corpus_encode_started = now_seconds();
     /* Tokenize files independently. Chat sources are additionally encoded
        line-by-line, with EOS after every Assistant reply. Source-local train
        and validation regions are also kept behind EOS boundaries. */
-    for (size_t source_index = 0; source_index < source_count; ++source_index) {
+    for (size_t source_index = 0; !options.chat_mode && source_index < source_count; ++source_index) {
         const uint8_t* source_text = corpus;
         size_t source_bytes = corpus_len;
         const char* source_name = "synthetic corpus";
+        size_t train_bytes = have_corpus ? 0 : corpus_partition_source(corpus, corpus_len);
         if (have_corpus) {
             const CorpusSource* source = &loaded_corpus.sources[source_index];
             source_text = corpus + source->byte_start;
             source_bytes = source->byte_length;
+            train_bytes = source->train_byte_length;
             source_name = source->path;
         }
         if (source_bytes == 0 || source_bytes > (size_t)INT_MAX ||
             token_cursor >= token_capacity)
             die("corpus source has invalid byte or token bounds");
 
+        if (!train_bytes || train_bytes >= source_bytes) {
+            printf("Skipping source without an eligible train/validation byte partition: %s\n", source_name);
+            continue;
+        }
         const size_t source_token_start = token_cursor;
         if (token_capacity - token_cursor < 2u)
             die("token mapping has no room for source boundary markers");
-        const int out_capacity = (int)(token_capacity - token_cursor - 2u);
-        bool source_is_chat = false;
-        const int encoded = corpus_encode_training_source(&tok,
-            source_text, source_bytes, all_ids + token_cursor,
-            out_capacity, &source_is_chat);
-        if (encoded <= 0) die("corpus tokenization failed for %s", source_name);
-        if (source_is_chat)
-            printf("Chat training source: %s (%zu assistant replies marked EOS)\n",
-                source_name, corpus_chat_assistant_turn_count(
-                    source_text, source_bytes));
-
-        if (encoded < minimum_source_text_tokens) {
-            printf("Skipping training source too short for separate train/validation windows: %s (%zu tokens)\n",
-                source_name, (size_t)encoded);
-            token_cursor = source_token_start;
-            continue;
-        }
-
-        int validation_text_count = encoded / 20;
-        if (validation_text_count < options.sequence_length)
-            validation_text_count = options.sequence_length;
-        if (validation_text_count > encoded - options.sequence_length)
-            validation_text_count = encoded - options.sequence_length;
-        int source_train_text_count = encoded - validation_text_count;
-        if (source_is_chat) {
-            /* Keep complete assistant replies on one side of the holdout. */
-            int best_split = 0;
-            int best_distance = INT_MAX;
-            for (int split = options.sequence_length;
-                    split <= encoded - options.sequence_length; ++split) {
-                if (all_ids[source_token_start + (size_t)split - 1u] != TOK_EOS_ID)
-                    continue;
-                const int distance = abs(split - source_train_text_count);
-                if (distance < best_distance) {
-                    best_distance = distance;
-                    best_split = split;
-                }
-            }
-            if (best_split > 0) source_train_text_count = best_split;
-            validation_text_count = encoded - source_train_text_count;
-        }
-        if (source_train_text_count < options.sequence_length ||
-            validation_text_count < options.sequence_length) {
-            token_cursor = source_token_start;
-            continue;
-        }
-
-        const bool train_already_ends_eos = source_is_chat &&
+        bool train_is_chat = false, validation_is_chat = false;
+        const int source_train_text_count = corpus_encode_training_source(&tok,
+            source_text, train_bytes, all_ids + token_cursor,
+            (int)(token_capacity - token_cursor - 2u), &train_is_chat);
+        if (source_train_text_count < 0)
+            die("training partition tokenization failed for %s", source_name);
+        if (source_train_text_count == 0) continue;
+        const size_t train_boundary_extra =
             all_ids[source_token_start + (size_t)source_train_text_count - 1u]
-                == TOK_EOS_ID;
-        const bool validation_already_ends_eos = source_is_chat &&
-            all_ids[source_token_start + (size_t)encoded - 1u] == TOK_EOS_ID;
-        const size_t train_boundary_extra = train_already_ends_eos ? 0u : 1u;
+                == TOK_EOS_ID ? 0u : 1u;
+        const size_t validation_start = source_token_start +
+            (size_t)source_train_text_count + train_boundary_extra;
+        if (train_boundary_extra) all_ids[validation_start - 1u] = TOK_EOS_ID;
+        if (validation_start >= token_capacity)
+            die("token mapping has no room for validation partition");
+        const int validation_text_count = corpus_encode_training_source(&tok,
+            source_text + train_bytes, source_bytes - train_bytes,
+            all_ids + validation_start,
+            (int)(token_capacity - validation_start - 1u), &validation_is_chat);
+        if (validation_text_count < 0)
+            die("validation partition tokenization failed for %s", source_name);
+        if (validation_text_count == 0) continue;
         const size_t validation_boundary_extra =
-            validation_already_ends_eos ? 0u : 1u;
-        const size_t validation_text_start =
-            source_token_start + (size_t)source_train_text_count;
-        if (train_boundary_extra) {
-            memmove(all_ids + validation_text_start + 1u,
-                all_ids + validation_text_start,
-                (size_t)validation_text_count * sizeof(uint16_t));
-            all_ids[validation_text_start] = TOK_EOS_ID;
-        }
-        const size_t validation_start =
-            validation_text_start + train_boundary_extra;
+            all_ids[validation_start + (size_t)validation_text_count - 1u]
+                == TOK_EOS_ID ? 0u : 1u;
         if (validation_boundary_extra)
-            all_ids[validation_start + (size_t)validation_text_count] =
-                TOK_EOS_ID;
+            all_ids[validation_start + (size_t)validation_text_count] = TOK_EOS_ID;
+        if ((size_t)source_train_text_count + train_boundary_extra <= (size_t)options.sequence_length ||
+            (size_t)validation_text_count + validation_boundary_extra <= (size_t)options.sequence_length) {
+            printf("Skipping source with insufficient tokens in fixed byte partitions: %s (train=%d, validation=%d); reduce sequence length or supply more text.\n",
+                source_name, source_train_text_count, validation_text_count);
+            continue;
+        }
+        printf("Source partition: %s train=%zu bytes validation=%zu bytes%s\n",
+            source_name, train_bytes, source_bytes - train_bytes,
+            train_is_chat && validation_is_chat ? " (chat exchange boundary)" : "");
 
         TrainSourceSpan* span = &train_sources[train_source_count++];
         span->name = source_name;
@@ -969,8 +965,8 @@ int main(int argc, char** argv) {
     profile_corpus_encode_seconds = now_seconds() - corpus_encode_started;
     printf("Corpus encoding profile (wall seconds): %.3f\n",
         profile_corpus_encode_seconds);
-    if (train_source_count == 0 || token_cursor == 0)
-        die("no corpus source is long enough for the configured sequence length");
+    if (!options.chat_mode && (train_source_count == 0 || token_cursor == 0))
+        die("no fixed corpus partition is long enough for the configured sequence length; reduce sequence length or supply more text");
     const int n_tokens = (int)token_cursor;
     printf("total tokens = %d from %zu usable sources (disk-backed token array: %.1f MiB)\n\n",
         n_tokens, train_source_count,
@@ -980,8 +976,8 @@ int main(int argc, char** argv) {
        separate arena avoids retaining the complete text beside the token map. */
     arena_free(&corpus_arena);
 
-    if (train_tokens < options.sequence_length + 1 ||
-        validation_tokens < options.sequence_length + 1)
+    if (!options.chat_mode && (train_tokens < options.sequence_length + 1 ||
+        validation_tokens < options.sequence_length + 1))
         die("usable corpus sources are too small for the configured sequence length");
 
     printf("Training tokens:   %d (source-wise held-out split)\n", train_tokens);
@@ -1139,7 +1135,9 @@ int main(int argc, char** argv) {
         die("gradient-check batch allocation failed");
 
     for (int b = 0; b < options.batch_size; b++) {
-        const int start = b * options.sequence_length;
+        const TrainSourceSpan* check_source = &train_sources[(size_t)b % train_source_count];
+        const int available = check_source->train_tokens - options.sequence_length;
+        const int start = check_source->train_start + (int)(((size_t)b * (size_t)options.sequence_length) % (size_t)available);
         for (int t = 0; t < options.sequence_length; t++) {
             check_tokens[b * options.sequence_length + t] = all_ids[start + t];
             check_targets[b * options.sequence_length + t] = all_ids[start + t + 1];

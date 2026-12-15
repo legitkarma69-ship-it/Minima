@@ -27,7 +27,7 @@ Formatting rules for `chatlogs.txt`:
 - Put one speaker turn on each line. Keep the speaker label and message on the same line.
 - Separate conversations with one blank line. Blank separator lines are structural and are omitted from the training token stream.
 - Keep consecutive turns in the same conversation together, in their original order.
-- The trainer inserts EOS after every Assistant line and prefers an eligible complete Assistant-reply boundary for the train/validation split. If none fits the minimum sequence sizes, the current implementation falls back to the token-based split. Human lines do not receive EOS.
+- The trainer inserts EOS after every Assistant line. Before fitting the tokenizer, it chooses an eligible complete exchange boundary, leaving a Human/Assistant exchange on each side. A chat source without an eligible boundary is skipped rather than split mid-turn. Human lines do not receive EOS.
 - Prefer complete exchanges. Do not leave an unanswered final Human turn or an incomplete Assistant response.
 - Preserve natural wording, punctuation, and meaningful paragraph breaks. Avoid artificial spelling, excessive filler, and duplicated conversations.
 - Do not mix book chapters, metadata, source notes, or preference-ranking records into this file.
@@ -57,7 +57,7 @@ Empty or missing default files are skipped. If neither contains text, the progra
 
 There is no arbitrary 5 MiB input cap. The loader attempts to read all supplied text, subject to available memory and the current implementation limits: the permanent arena reserves 8 GiB of virtual address space on Windows and commits pages only as needed, and the tokenizer uses integer byte/token counts with a maximum input length of INT_MAX bytes (approximately 2 GiB). The 8 GiB reservation does not mean 8 GiB of RAM is consumed at startup; Windows backs pages as the allocator uses them. Actual capacity is still limited by available commit charge/RAM, address space, and the additional memory needed for token IDs, tokenizer data, and model state. The Windows build should target x64; a 32-bit process cannot reserve an 8 GiB region. If allocation fails, loading or training stops with an error rather than silently truncating the corpus.
 
-By default, BPE learns its vocabulary from an evenly distributed sample of up to 4 MiB, drawn from approximately the first 95% of each source's bytes. The engine then encodes the entire corpus and computes a source-local holdout by token count, subject to minimum sequence lengths and eligible chat EOS boundaries. Gradient updates sample from the resulting training partition, not the validation partition. However, byte-based tokenizer sampling and the later token-based split are not identical: exact isolation of tokenizer fitting from validation text is not guaranteed. The planned authoritative document/byte partition before tokenizer fitting addresses this limitation (README B2/C12; [repository audit Q1](../REPOSITORY_AUDIT.md#q1--high-tokenizer-and-validation-boundaries-are-not-authoritative)).
+By default, BPE learns from a source-balanced spread sample of up to 4 MiB drawn exclusively from preselected training byte spans. Ordinary text reserves approximately the final 5% of bytes (with UTF-8 boundary alignment); recognized chat logs use an eligible complete exchange boundary at or before the nominal split. Normal training samples its loaded corpus snapshot, then encodes training and validation separately. A source whose fixed partitions cannot supply the requested sequence length is skipped, never repartitioned after fitting. Tokenizer-only streaming uses the same boundary rule; existing tokenizers and checkpoints fitted before this change do not establish holdout provenance. Arbitrary document parsing, deduplication and persisted manifests remain planned.
 
 ## Training output and checkpoints
 
@@ -114,7 +114,7 @@ performs. Resume requires the same tokenizer, but it can use updated or
 expanded training text. Version-3 and older checkpoints are not supported;
 version-4 and version-5 files can be resumed and are upgraded to version 6 on
 the next save. The new corpus is encoded with the saved tokenizer, and the
-source-local 95/5 train/validation split is recalculated from that corpus.
+source-local byte partitions are recalculated from that corpus before encoding.
 Changing vocabulary size or tokenizer contents requires a fresh model run.
 Unsupported legacy checkpoint files are left in place rather than migrated.
 

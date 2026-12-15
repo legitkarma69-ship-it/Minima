@@ -14,6 +14,7 @@
 typedef struct {
     size_t byte_start;
     size_t byte_length;
+    size_t train_byte_length; /* authoritative pre-tokenization split */
     const char* path;
 } CorpusSource;
 
@@ -47,6 +48,19 @@ CorpusLoadResult corpus_sample_files_segmented(Arena* arena,
     size_t* segment_ends_out, size_t segment_capacity,
     size_t* segment_count_out,
     size_t* files_sampled_out, size_t* source_bytes_out);
+
+/* Choose the source-local split before learning any merges. Zero means no
+   eligible split. Plain text uses a UTF-8-aligned byte tail; recognized chat
+   requires complete exchanges on both sides. */
+size_t corpus_partition_source(const uint8_t* text, size_t length);
+
+/* Sample the already-loaded snapshot, using its recorded train byte spans. */
+CorpusLoadResult corpus_sample_loaded_segmented(Arena* arena,
+    const Corpus* corpus, size_t sample_cap, bool spread,
+    uint8_t** sample_out, size_t* sample_len_out,
+    size_t* segment_ends_out, size_t segment_capacity,
+    size_t* segment_count_out, size_t* files_sampled_out,
+    size_t* source_bytes_out);
 
 /* Chat sources use one Human:/Assistant: turn per line. Assistant turns
    receive an EOS marker so the model can learn reply termination. */

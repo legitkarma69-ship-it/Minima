@@ -210,6 +210,111 @@ static bool file_has_text(FILE* f, bool* has_text) {
     return !ferror(f);
 }
 
+/* Shared reader: streaming tokenizer-only and loaded training snapshots
+   use precisely the same pre-tokenization partition policy. */
+typedef struct {
+    FILE* file;
+    const uint8_t* data;
+    size_t base;
+} CorpusPartitionInput;
+
+static bool partition_read(const CorpusPartitionInput* input, size_t offset,
+    uint8_t* out, size_t count) {
+    if (input->data) {
+        memcpy(out, input->data + offset, count);
+        return true;
+    }
+    if (offset > SIZE_MAX - input->base ||
+        !corpus_seek_absolute(input->file, (uint64_t)(input->base + offset)))
+        return false;
+    return fread(out, 1, count, input->file) == count && !ferror(input->file);
+}
+
+static bool corpus_partition_reader(const CorpusPartitionInput* input,
+    size_t length, size_t* train_bytes) {
+    *train_bytes = 0;
+    if (length < 2) return true;
+    const size_t target = length - (length / 20u + (length % 20u != 0));
+    uint8_t block[4096], prefix[10];
+    size_t prefix_len = 0;
+    bool blank = true, first_seen = false;
+    size_t last_assistant_end = 0, pending = 0, best = 0;
+
+    /* Ordinary prose stops scanning as soon as its first nonblank line
+       cannot start with Human:. Chat logs are scanned in bounded blocks. */
+    for (size_t offset = 0; offset < length;) {
+        const size_t count = length - offset < sizeof(block)
+            ? length - offset : sizeof(block);
+        if (!partition_read(input, offset, block, count)) return false;
+        for (size_t i = 0; i < count; ++i) {
+            const uint8_t c = block[i];
+            const size_t end = offset + i + 1u;
+            if (c != '\n') {
+                if (prefix_len < sizeof(prefix)) prefix[prefix_len++] = c;
+                if (c != ' ' && c != '\t' && c != '\r') blank = false;
+                if (!first_seen && !blank) {
+                    const size_t n = prefix_len < 6u ? prefix_len : 6u;
+                    if (memcmp(prefix, "Human:", n) != 0) goto plain_text;
+                }
+            }
+            if (c != '\n' && end != length) continue;
+            if (!blank) {
+                const bool human = prefix_len >= 6u &&
+                    memcmp(prefix, "Human:", 6) == 0;
+                const bool assistant = prefix_len >= 10u &&
+                    memcmp(prefix, "Assistant:", 10) == 0;
+                if (!first_seen) {
+                    first_seen = true;
+                    if (!human) goto plain_text;
+                }
+                if (human) {
+                    pending = last_assistant_end;
+                    last_assistant_end = 0;
+                } else if (assistant) {
+                    /* Verify a complete held-out exchange before accepting
+                       the earlier Assistant-to-Human boundary. */
+                    if (pending && pending <= target && pending > best)
+                        best = pending;
+                    pending = 0;
+                    last_assistant_end = end;
+                } else {
+                    pending = 0;
+                    last_assistant_end = 0;
+                }
+            }
+            prefix_len = 0;
+            blank = true;
+        }
+        offset += count;
+    }
+    if (first_seen) {
+        *train_bytes = best;
+        return true;
+    }
+
+plain_text:
+    /* No document boundary is assumed for unstructured text. Avoid cutting
+       valid UTF-8 code points at the otherwise byte-based holdout. */
+    {
+        size_t split = target;
+        for (unsigned back = 0; split > 0 && back < 3; ++back) {
+            uint8_t c;
+            if (!partition_read(input, split, &c, 1)) return false;
+            if ((c & 0xc0u) != 0x80u) break;
+            --split;
+        }
+        *train_bytes = split;
+        return true;
+    }
+}
+
+size_t corpus_partition_source(const uint8_t* text, size_t length) {
+    if (!text || length < 2) return 0;
+    const CorpusPartitionInput input = { NULL, text, 0 };
+    size_t split = 0;
+    return corpus_partition_reader(&input, length, &split) ? split : 0;
+}
+
 typedef struct {
     const char* path;
     size_t size;
@@ -218,6 +323,7 @@ typedef struct {
 
 typedef struct {
     const char* path;
+    const uint8_t* data;
     size_t usable_bytes;
     size_t quota;
     size_t sampled;
@@ -227,13 +333,14 @@ typedef struct {
    The budget is shared evenly across sources; undersized sources return their
    unused share to the remaining sources instead of letting a giant file
    consume the entire tokenizer sample. */
-CorpusLoadResult corpus_sample_files_segmented(Arena* arena,
-    const char* const* paths, size_t path_count, size_t sample_cap,
+static CorpusLoadResult corpus_sample_segmented(Arena* arena,
+    const char* const* paths, size_t path_count, const Corpus* loaded,
+    size_t sample_cap,
     bool spread, uint8_t** sample_out, size_t* sample_len_out,
     size_t* segment_ends_out, size_t segment_capacity,
     size_t* segment_count_out,
     size_t* files_sampled_out, size_t* source_bytes_out) {
-    if (!arena || !paths || path_count == 0 ||
+    if (!arena || (!paths && !loaded) || path_count == 0 ||
         path_count > CORPUS_MAX_PATHS || sample_cap == 0 ||
         !sample_out || !sample_len_out || !segment_ends_out ||
         !segment_count_out)
@@ -251,6 +358,20 @@ CorpusLoadResult corpus_sample_files_segmented(Arena* arena,
     size_t source_total = 0;
 
     for (size_t i = 0; i < path_count; i++) {
+        if (loaded) {
+            const CorpusSource* source = &loaded->sources[i];
+            if (!loaded->data || source->byte_start > loaded->length ||
+                source->byte_length > loaded->length - source->byte_start ||
+                source->train_byte_length >= source->byte_length ||
+                source_total > SIZE_MAX - source->byte_length)
+                return CORPUS_LOAD_ERROR;
+            source_total += source->byte_length;
+            if (!source->train_byte_length) continue;
+            files[file_count].path = source->path;
+            files[file_count].data = loaded->data + source->byte_start;
+            files[file_count++].usable_bytes = source->train_byte_length;
+            continue;
+        }
         if (!paths[i] || !paths[i][0]) continue;
         FILE* f = fopen(paths[i], "rb");
         if (!f) {
@@ -279,20 +400,23 @@ CorpusLoadResult corpus_sample_files_segmented(Arena* arena,
             fclose(f);
             return CORPUS_LOAD_ERROR;
         }
-        fclose(f);
-
         const size_t bom = prefix_len == 3 &&
             prefix[0] == 0xEF && prefix[1] == 0xBB && prefix[2] == 0xBF
             ? 3u : 0u;
-        if (end == 0 || !has_text || (size_t)end <= bom) continue;
+        if (end == 0 || !has_text || (size_t)end <= bom) {
+            fclose(f);
+            continue;
+        }
         const size_t source_bytes = (size_t)end - bom;
-        /* Keep the tokenizer blind to the source-local validation tail. */
-        const size_t validation_bytes =
-            source_bytes / 20u + (source_bytes % 20u != 0 ? 1u : 0u);
-        const size_t usable = source_bytes - validation_bytes;
+        const CorpusPartitionInput input = { f, NULL, bom };
+        size_t usable = 0;
+        const bool partition_ok = corpus_partition_reader(&input, source_bytes, &usable);
+        fclose(f);
+        if (!partition_ok) return CORPUS_LOAD_ERROR;
         if (source_total > SIZE_MAX - source_bytes)
             return CORPUS_LOAD_ERROR;
         source_total += source_bytes;
+        if (!usable) continue;
         files[file_count].path = paths[i];
         files[file_count].usable_bytes = usable;
         file_count++;
@@ -368,17 +492,21 @@ CorpusLoadResult corpus_sample_files_segmented(Arena* arena,
     for (size_t i = 0; i < file_count; i++) {
         const size_t quota = files[i].quota;
         if (quota == 0) continue;
-        FILE* f = fopen(files[i].path, "rb");
-        if (!f) return CORPUS_LOAD_ERROR;
-        uint8_t prefix[3] = {0, 0, 0};
-        const size_t prefix_len = fread(prefix, 1, sizeof(prefix), f);
-        if (ferror(f)) {
-            fclose(f);
-            return CORPUS_LOAD_ERROR;
+        FILE* f = NULL;
+        size_t bom = 0;
+        if (!files[i].data) {
+            f = fopen(files[i].path, "rb");
+            if (!f) return CORPUS_LOAD_ERROR;
+            uint8_t prefix[3] = {0, 0, 0};
+            const size_t prefix_len = fread(prefix, 1, sizeof(prefix), f);
+            if (ferror(f)) {
+                fclose(f);
+                return CORPUS_LOAD_ERROR;
+            }
+            bom = prefix_len == 3 &&
+                prefix[0] == 0xEF && prefix[1] == 0xBB && prefix[2] == 0xBF
+                ? 3u : 0u;
         }
-        const size_t bom = prefix_len == 3 &&
-            prefix[0] == 0xEF && prefix[1] == 0xBB && prefix[2] == 0xBF
-            ? 3u : 0u;
 
         if (sampled_files > 0) {
             sample[written++] = '\n';
@@ -394,22 +522,20 @@ CorpusLoadResult corpus_sample_files_segmented(Arena* arena,
         for (size_t chunk = 0; chunk < chunks; chunk++) {
             const size_t this_len = base_chunk +
                 (chunk < extra_chunk_bytes ? 1u : 0u);
+            const size_t extent = files[i].usable_bytes - this_len;
+            /* Avoid overflow in extent * chunk on very large files. */
             const size_t start = chunks == 1 ? 0 :
-                ((files[i].usable_bytes - this_len) * chunk) / (chunks - 1);
-            if ((uint64_t)start > UINT64_MAX - (uint64_t)bom ||
-                !corpus_seek_absolute(f, (uint64_t)bom + (uint64_t)start)) {
-                fclose(f);
+                (extent / (chunks - 1)) * chunk +
+                ((extent % (chunks - 1)) * chunk) / (chunks - 1);
+            const CorpusPartitionInput input = { f, files[i].data, bom };
+            if (!partition_read(&input, start, sample + written, this_len)) {
+                if (f) fclose(f);
                 return CORPUS_LOAD_ERROR;
             }
-            const size_t got = fread(sample + written, 1, this_len, f);
-            if (got != this_len || ferror(f)) {
-                fclose(f);
-                return CORPUS_LOAD_ERROR;
-            }
-            written += got;
+            written += this_len;
             segment_ends_out[(*segment_count_out)++] = written;
         }
-        fclose(f);
+        if (f) fclose(f);
         files[i].sampled = quota;
         sampled_files++;
         printf("  tokenizer source: %s (%zu / %zu bytes)\n",
@@ -422,6 +548,29 @@ CorpusLoadResult corpus_sample_files_segmented(Arena* arena,
     if (files_sampled_out) *files_sampled_out = sampled_files;
     if (source_bytes_out) *source_bytes_out = source_total;
     return CORPUS_LOAD_OK;
+}
+
+CorpusLoadResult corpus_sample_files_segmented(Arena* arena,
+    const char* const* paths, size_t path_count, size_t sample_cap,
+    bool spread, uint8_t** sample_out, size_t* sample_len_out,
+    size_t* segment_ends_out, size_t segment_capacity,
+    size_t* segment_count_out, size_t* files_sampled_out,
+    size_t* source_bytes_out) {
+    return corpus_sample_segmented(arena, paths, path_count, NULL,
+        sample_cap, spread, sample_out, sample_len_out, segment_ends_out,
+        segment_capacity, segment_count_out, files_sampled_out, source_bytes_out);
+}
+
+CorpusLoadResult corpus_sample_loaded_segmented(Arena* arena,
+    const Corpus* corpus, size_t sample_cap, bool spread,
+    uint8_t** sample_out, size_t* sample_len_out,
+    size_t* segment_ends_out, size_t segment_capacity,
+    size_t* segment_count_out, size_t* files_sampled_out,
+    size_t* source_bytes_out) {
+    if (!corpus) return CORPUS_LOAD_ERROR;
+    return corpus_sample_segmented(arena, NULL, corpus->source_count, corpus,
+        sample_cap, spread, sample_out, sample_len_out, segment_ends_out,
+        segment_capacity, segment_count_out, files_sampled_out, source_bytes_out);
 }
 
 CorpusLoadResult corpus_sample_files(Arena* arena,
@@ -537,6 +686,8 @@ CorpusLoadResult corpus_load_files(Corpus* corpus, Arena* arena,
 
         corpus->sources[loaded].byte_start = start;
         corpus->sources[loaded].byte_length = got;
+        corpus->sources[loaded].train_byte_length =
+            corpus_partition_source(data + start, got);
         corpus->sources[loaded].path = files[i].path;
 
         written += got;

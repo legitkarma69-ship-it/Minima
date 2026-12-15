@@ -82,6 +82,39 @@ static int test_large_file_offsets(Arena* arena) {
     return passed;
 }
 
+static int test_authoritative_partition(Arena* arena) {
+    const char* path = "corpus_partition.tmp";
+    const char chat[] =
+        "\xef\xbb\xbfHuman: first question\nAssistant: first answer\n"
+        "Human: second question\nAssistant: second answer\n"
+        "Human: validation only ZZZZZZZZZZZZZZZZ\nAssistant: validation only ZZZZZZZZZZZZZZZZ\n";
+    const char* validation = strstr(chat, "Human: validation");
+    const size_t expected = (size_t)(validation - chat) - 3u;
+    if (!write_file(path, chat, sizeof(chat) - 1u)) return 0;
+    const char* paths[] = { path };
+    Corpus corpus;
+    uint8_t* from_file = NULL;
+    uint8_t* from_loaded = NULL;
+    size_t n_file = 0, n_loaded = 0, files = 0, bytes = 0;
+    size_t ends[CORPUS_MAX_SAMPLE_SEGMENTS], segments = 0;
+    int ok = corpus_load_files(&corpus, arena, paths, 1, 1024) == CORPUS_LOAD_OK &&
+        corpus.source_count == 1 && corpus.sources[0].train_byte_length == expected &&
+        corpus_sample_files(arena, paths, 1, 1024, true,
+            &from_file, &n_file, &files, &bytes) == CORPUS_LOAD_OK &&
+        corpus_sample_loaded_segmented(arena, &corpus, 1024, true,
+            &from_loaded, &n_loaded, ends, CORPUS_MAX_SAMPLE_SEGMENTS,
+            &segments, &files, &bytes) == CORPUS_LOAD_OK &&
+        n_file == expected && n_loaded == expected &&
+        memcmp(from_file, from_loaded, expected) == 0 &&
+        count_byte(from_file, n_file, 'Z') == 0;
+    remove(path);
+    const uint8_t one[] = "Human: question\nAssistant: answer\n";
+    const uint8_t utf8[] = { 'a','a','a','a','a','a','a','a',0xc3,0xa9 };
+    ok = ok && corpus_partition_source(one, sizeof(one) - 1u) == 0 &&
+        corpus_partition_source(utf8, sizeof(utf8)) == 8u;
+    return ok;
+}
+
 int main(void) {
     const char* a = "corpus_sample_a.tmp";
     const char* b = "corpus_sample_b.tmp";
@@ -160,6 +193,8 @@ int main(void) {
         count_byte(sample, sample_len, 'T') != 950 ||
         count_byte(sample, sample_len, 'V') != 0;
 
+    arena_reset(&arena);
+    failed = failed || !test_authoritative_partition(&arena);
     arena_free(&arena);
     remove(a); remove(b); remove(c); remove(tail_path);
     if (failed) {
