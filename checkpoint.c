@@ -293,6 +293,27 @@ fail:
     return false;
 }
 
+bool checkpoint_read_tokenizer_hash(const char* path, uint64_t* hash_out) {
+    if (!path || !hash_out) return false;
+    FILE* f = NULL;
+    if (fopen_s(&f, path, "rb") != 0 || !f) return false;
+    char magic[8];
+    uint32_t version = 0;
+    uint64_t hash = 0;
+    bool ok = read_bytes(f, magic, 1, sizeof(magic)) &&
+        read_bytes(f, &version, sizeof(version), 1);
+    if (ok) {
+        ok = (version == CHECKPOINT_VERSION_V4 && memcmp(magic, CHECKPOINT_MAGIC_V4, 8) == 0) ||
+            (version == CHECKPOINT_VERSION_V5 && memcmp(magic, CHECKPOINT_MAGIC_V5, 8) == 0) ||
+            (version == CHECKPOINT_VERSION_V6 && memcmp(magic, CHECKPOINT_MAGIC_V6, 8) == 0);
+    }
+    if (ok) ok = fseek(f, 60L, SEEK_SET) == 0 &&
+        read_bytes(f, &hash, sizeof(hash), 1);
+    if (fclose(f) != 0) ok = false;
+    if (ok) *hash_out = hash;
+    return ok;
+}
+
 bool checkpoint_read_optimizer_type(const char* path, OptimizerType* type_out) {
     if (!path || !type_out) return false;
     FILE* f = fopen(path, "rb");

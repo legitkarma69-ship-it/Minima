@@ -100,6 +100,16 @@ uint64_t tokenizer_fingerprint(const Tokenizer* tok);
 bool tokenizer_save(const Tokenizer* tok, const char* path);
 bool tokenizer_load(Tokenizer* tok, Arena* arena, const char* path);
 
+/* Local immutable snapshots keyed by the same fingerprint as checkpoint headers.
+   Scratch allocations are rewound on return. Never overwrite a corrupt snapshot. */
+bool tokenizer_snapshot_path(const char* active_path, uint64_t hash,
+    char* path, size_t capacity);
+bool tokenizer_preserve_snapshot(const Tokenizer* tok, Arena* scratch,
+    const char* active_path);
+bool tokenizer_preserve_active(Arena* scratch, const char* active_path);
+bool tokenizer_load_matching(Tokenizer* tok, Arena* arena,
+    const char* active_path, uint64_t hash);
+
 // Special token ids (fixed)
 enum {
     TOK_BOS = 0,          // we reserve 0..3

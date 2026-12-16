@@ -24,6 +24,8 @@ bool checkpoint_load(const char* path, Model* model, Optim* opt,
 
 // Read the optimizer type from a checkpoint header before allocating state.
 bool checkpoint_read_optimizer_type(const char* path, OptimizerType* type_out);
+/* Header lookup only; checkpoint_load still validates the complete payload. */
+bool checkpoint_read_tokenizer_hash(const char* path, uint64_t* hash_out);
 
 /* Canonical paired model artifacts, relative to the engine working directory. */
 #define MINIMA_CHECKPOINT_DIRECTORY "checkpoints"

@@ -1761,10 +1761,10 @@ static void apply_auto_settings(void) {
 static void rebuild_tokenizer(void) {
     if(InterlockedCompareExchange(&g_running,0,0))return;
     if(SendMessageW(g_resume,BM_GETCHECK,0,0)==BST_CHECKED) {
-        MessageBoxW(g_window,L"Uncheck Resume before rebuilding the tokenizer. A new tokenizer changes token IDs and makes the existing model checkpoint incompatible.",L"ProjectMinima",MB_ICONWARNING);
+        MessageBoxW(g_window,L"Uncheck Resume before rebuilding the tokenizer. A rebuilt tokenizer is for fresh training; resume uses the original checkpoint tokenizer.",L"ProjectMinima",MB_ICONWARNING);
         return;
     }
-    if(MessageBoxW(g_window,L"Rebuild minima.bpe using the current corpus and tokenizer settings?\r\n\r\nThe existing tokenizer will be backed up as minima.bpe.previous. The current model checkpoint will no longer match it. You must start a fresh training run afterward.",L"Rebuild tokenizer",MB_YESNO|MB_ICONWARNING)!=IDYES)return;
+    if(MessageBoxW(g_window,L"Rebuild minima.bpe using the current corpus and tokenizer settings?\r\n\r\nThe engine preserves fingerprinted tokenizer snapshots. The rebuilt tokenizer is a fresh-training candidate; existing checkpoints require their original model settings.",L"Rebuild tokenizer",MB_YESNO|MB_ICONWARNING)!=IDYES)return;
     g_use_saved_tokenizer=FALSE;
     WritePrivateProfileStringW(L"Training",L"prebuilt_tokenizer",L"0",g_settings_path);
     wchar_t source[MAX_PATH],backup[MAX_PATH];

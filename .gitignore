@@ -12,6 +12,7 @@ minima*.model
 checkpoints/*.prev.*
 checkpoints/minima.segment_best.model
 checkpoints/minima.bpe.previous
+*.bpe.snapshot.*
 minima_metrics.csv
 minima_chat.txt
 minima_gui.ini

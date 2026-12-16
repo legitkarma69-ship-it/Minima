@@ -816,9 +816,25 @@ int main(int argc, char** argv) {
     // ------------------------------------------------------------------
     static Tokenizer tok;
     if (resume || options.use_existing_tokenizer) {
-        if (!tokenizer_load(&tok, &arena, tokenizer_path))
-            die(resume ? "resume requested, but minima.bpe could not be loaded" :
-                "--use-existing-tokenizer requested, but minima.bpe could not be loaded");
+        if (resume) {
+            uint64_t expected_hash = 0;
+            if (!checkpoint_read_tokenizer_hash(
+                    resume_from_previous ? previous_model_path : model_path,
+                    &expected_hash)) {
+                if (resume_from_previous ||
+                    !checkpoint_read_tokenizer_hash(previous_model_path, &expected_hash))
+                    die("cannot read tokenizer identity from current or previous checkpoint");
+                resume_from_previous = true;
+                if (!options.optimizer_explicit &&
+                    !checkpoint_read_optimizer_type(previous_model_path, &optimizer_type))
+                    die("cannot read previous checkpoint optimizer");
+            }
+            if (!tokenizer_load_matching(&tok, &arena, tokenizer_path, expected_hash))
+                die("matching checkpoint tokenizer not found or invalid (fingerprint %016llx); restore its snapshot",
+                    (unsigned long long)expected_hash);
+        } else if (!tokenizer_load(&tok, &arena, tokenizer_path)) {
+            die("--use-existing-tokenizer requested, but minima.bpe could not be loaded");
+        }
         if (tok.vocab_size != options.model.vocab_size)
             die("saved tokenizer vocabulary does not match the configured model vocabulary; rebuild it or change the vocabulary setting");
         printf("Loaded %s tokenizer: minima.bpe (vocab = %d)\n",
@@ -856,8 +872,6 @@ int main(int argc, char** argv) {
         if (tok.vocab_size != options.model.vocab_size)
             die("valid tokenizer did not reach the exact configured vocabulary target (%d / %d); this run treats --vocab-size as a hard requirement. Increase or diversify the tokenizer sample, or lower --vocab-size",
                 tok.vocab_size, options.model.vocab_size);
-        if (!tokenizer_save(&tok, tokenizer_path))
-            die("failed to save tokenizer to minima.bpe");
     }
 
     const uint64_t tokenizer_hash = tokenizer_fingerprint(&tok);
@@ -877,8 +891,12 @@ int main(int argc, char** argv) {
         profile_tokenizer_train_seconds);
 
     if (options.tokenizer_only) {
+        if (!tokenizer_preserve_active(&temp, tokenizer_path) ||
+            !tokenizer_preserve_snapshot(&tok, &temp, tokenizer_path) ||
+            !tokenizer_save(&tok, tokenizer_path))
+            die("tokenizer publication failed; previous tokenizer was not intentionally discarded");
         printf("Tokenizer rebuild completed: minima.bpe was replaced.\n");
-        printf("The existing model checkpoint is now incompatible; start a fresh training run.\n");
+        printf("Existing models retain their fingerprinted tokenizer; the rebuilt tokenizer is a fresh-training candidate.\n");
         arena_free(&corpus_arena);
         arena_free(&temp);
         arena_free(&arena);
@@ -1095,6 +1113,9 @@ int main(int argc, char** argv) {
         }
         if (!checkpoint_loaded)
             die("checkpoint load failed: current and previous checkpoint are invalid or incompatible");
+        if (!options.chat_mode && !diagnostics_only &&
+            !tokenizer_preserve_snapshot(&tok, &temp, tokenizer_path))
+            die("cannot preserve checkpoint tokenizer before further model saves");
         if (resume_from_previous) {
             printf("Recovered checkpoint from previous archive: %s\n",
                 previous_model_path);
@@ -1212,10 +1233,15 @@ int main(int argc, char** argv) {
         opt.schedule_type = strcmp(options.lr_schedule,"constant")==0 ? 1 : 0;
     }
     if (!diagnostics_only && !resume) {
+        if (!tokenizer_preserve_active(&temp, tokenizer_path) ||
+            !tokenizer_preserve_snapshot(&tok, &temp, tokenizer_path))
+            die("cannot preserve old and new tokenizer identities; refusing checkpoint replacement");
         if (!checkpoint_archive_previous(model_path, options.checkpoint_retention))
-            printf("WARNING: could not rotate the previous checkpoint archive.\n");
+            die("could not rotate previous checkpoint; refusing replacement");
         if (!checkpoint_save(model_path, &model, &opt, &rng, tokenizer_hash))
             die("initial checkpoint save failed");
+        if (!tokenizer_save(&tok, tokenizer_path))
+            die("initial checkpoint saved with matching tokenizer snapshot, but active tokenizer publication failed");
     }
 
     TrainRunOptions train_options = {
@@ -1259,7 +1285,7 @@ int main(int argc, char** argv) {
     // 8. Tokenizer and checkpoint round-trip regression checks
     // ------------------------------------------------------------------
     Tokenizer* loaded_tok = (Tokenizer*)arena_alloc(&arena, sizeof(Tokenizer));
-    if (!loaded_tok || !tokenizer_load(loaded_tok, &arena, tokenizer_path))
+    if (!loaded_tok || !tokenizer_load_matching(loaded_tok, &arena, tokenizer_path, tokenizer_hash))
         die("tokenizer round-trip load failed");
 
     const char* tokenizer_test_text = "The quick brown fox";

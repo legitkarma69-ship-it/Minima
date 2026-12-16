@@ -1353,3 +1353,88 @@ fail:
     return false;
 }
 
+
+
+bool tokenizer_snapshot_path(const char* active_path, uint64_t hash,
+    char* path, size_t capacity) {
+    if (!active_path || !*active_path || !path || !capacity) return false;
+    const int n = snprintf(path, capacity, "%s.snapshot.%016llx",
+        active_path, (unsigned long long)hash);
+    return n >= 0 && (size_t)n < capacity;
+}
+
+/* Do not alter the destination or retain arena allocations on mismatch. */
+static bool tokenizer_try_matching(Tokenizer* tok, Arena* arena,
+    const char* path, uint64_t hash) {
+    const size_t mark = arena->used;
+    Tokenizer* candidate = arena_budget_malloc(arena->budget, sizeof(*candidate));
+    if (!candidate) return false;
+    const bool ok = tokenizer_load(candidate, arena, path) &&
+        tokenizer_fingerprint(candidate) == hash;
+    if (ok) *tok = *candidate;
+    else arena->used = mark;
+    arena_budget_free(candidate);
+    return ok;
+}
+
+bool tokenizer_load_matching(Tokenizer* tok, Arena* arena,
+    const char* active_path, uint64_t hash) {
+    char path[4096];
+    if (!tok || !arena || !active_path) return false;
+    if (tokenizer_try_matching(tok, arena, active_path, hash)) return true;
+    if (tokenizer_snapshot_path(active_path, hash, path, sizeof(path)) &&
+        tokenizer_try_matching(tok, arena, path, hash)) return true;
+    const int n = snprintf(path, sizeof(path), "%s.previous", active_path);
+    return n >= 0 && (size_t)n < sizeof(path) &&
+        tokenizer_try_matching(tok, arena, path, hash);
+}
+
+bool tokenizer_preserve_snapshot(const Tokenizer* tok, Arena* scratch,
+    const char* active_path) {
+    char path[4096], stage[4096];
+    if (!tok || !scratch) return false;
+    const uint64_t hash = tokenizer_fingerprint(tok);
+    if (!tokenizer_snapshot_path(active_path, hash, path, sizeof(path)))
+        return false;
+    const DWORD attributes = GetFileAttributesA(path);
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+        const DWORD error = GetLastError();
+        if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
+            return false;
+        const int n = snprintf(stage, sizeof(stage), "%s.%lu.tmp", path,
+            (unsigned long)GetCurrentProcessId());
+        if (n < 0 || (size_t)n >= sizeof(stage) || !tokenizer_save(tok, stage))
+            return false;
+        /* Publish without replacing a snapshot another writer may have created. */
+        if (!MoveFileExA(stage, path, MOVEFILE_WRITE_THROUGH))
+            remove(stage);
+    } else if (attributes & FILE_ATTRIBUTE_DIRECTORY) {
+        return false;
+    }
+    const size_t mark = scratch->used;
+    Tokenizer* check = arena_budget_malloc(scratch->budget, sizeof(*check));
+    if (!check) return false;
+    const bool ok = tokenizer_load(check, scratch, path) &&
+        tokenizer_fingerprint(check) == hash;
+    scratch->used = mark;
+    arena_budget_free(check);
+    return ok;
+}
+
+bool tokenizer_preserve_active(Arena* scratch, const char* active_path) {
+    if (!scratch || !active_path) return false;
+    const DWORD attributes = GetFileAttributesA(active_path);
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+        const DWORD error = GetLastError();
+        return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+    }
+    if (attributes & FILE_ATTRIBUTE_DIRECTORY) return false;
+    const size_t mark = scratch->used;
+    Tokenizer* old = arena_budget_malloc(scratch->budget, sizeof(*old));
+    if (!old) return false;
+    const bool ok = tokenizer_load(old, scratch, active_path) &&
+        tokenizer_preserve_snapshot(old, scratch, active_path);
+    scratch->used = mark;
+    arena_budget_free(old);
+    return ok;
+}

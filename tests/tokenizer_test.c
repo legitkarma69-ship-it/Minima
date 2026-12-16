@@ -245,6 +245,26 @@ int main(void) {
         }
     }
 
+    {
+        static Tokenizer recovered;
+        const char* active = "tokenizer_snapshot_test.bpe";
+        const uint64_t hash = tokenizer_fingerprint(&byte_tok);
+        char snapshot[256];
+        CHECK(tokenizer_snapshot_path(active, hash, snapshot, sizeof(snapshot)));
+        remove(active);
+        remove(snapshot);
+        CHECK(tokenizer_save(&byte_tok, active));
+        CHECK(tokenizer_preserve_active(&bad_arena, active));
+        CHECK(tokenizer_preserve_snapshot(&byte_tok, &bad_arena, active));
+        CHECK(remove(active) == 0);
+        CHECK(tokenizer_load_matching(&recovered, &load_arena, active, hash));
+        CHECK(tokenizer_fingerprint(&recovered) == hash);
+        const size_t mark = load_arena.used;
+        CHECK(!tokenizer_load_matching(&recovered, &load_arena, active, hash ^ UINT64_C(1)));
+        CHECK(load_arena.used == mark && tokenizer_fingerprint(&recovered) == hash);
+        CHECK(remove(snapshot) == 0);
+        CHECK(!tokenizer_load_matching(&recovered, &load_arena, active, hash));
+    }
     puts("Tokenizer test: persistence and corruption checks passed."); fflush(stdout);
 
     remove("tokenizer_test.bpe");
