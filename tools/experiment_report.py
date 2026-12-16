@@ -5,7 +5,7 @@ import argparse
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from benchmark_training import sha256
+import hashlib
 
 
 def discover(root):
@@ -26,7 +26,6 @@ def read_evidence(directory):
         path = directory/name
         if path.is_file():
             raw = path.read_bytes()
-            import hashlib
             files[name] = hashlib.sha256(raw).hexdigest()
             data[name] = json.loads(raw)
     summary = data.get("summary.json",{})
@@ -53,7 +52,7 @@ def read_evidence(directory):
                      hardware=manifest.get("hardware"),sources=manifest.get("sources"),
                      settings={"steps":manifest.get("steps"),"repeats":manifest.get("repeats"),
                                "base_command":manifest.get("base_command"),"limits":manifest.get("external_limits_claimed")})
-        if status == "completed" and summary.get("status") == "completed":
+        if manifest.get("status") == "completed" and summary.get("status") == "completed":
             entry["measurements"]=summary["results"]
         else:
             entry["status"]=manifest.get("status","incomplete")

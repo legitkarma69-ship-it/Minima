@@ -614,7 +614,8 @@ jobs:
       - name: Smoke-test isolated CPU scaling benchmark
         shell: pwsh
         run: |
-          python tools/benchmark_training.py --exe .\x64\Release\Minima.exe --corpus .\minima_ci_corpus.txt --output .\minima_ci_benchmark --threads 1 2 --repeats 1 --steps 3 --vocab 300 --dim 32 --layers 1 --heads 4 --ffn 64 --batch 4 --sequence 8 --sample-bytes 8192 --memory-budget-gb 1 --revision $env:GITHUB_SHA
+          Copy-Item .\minima_ci_corpus.txt .\minima_ci_benchmark_source2.txt
+          python tools/benchmark_training.py --exe .\x64\Release\Minima.exe --corpus .\minima_ci_corpus.txt .\minima_ci_benchmark_source2.txt --output .\minima_ci_benchmark --threads 1 2 --repeats 1 --steps 3 --vocab 300 --dim 32 --layers 1 --heads 4 --ffn 64 --batch 4 --sequence 8 --sample-bytes 8192 --memory-budget-gb 1 --revision $env:GITHUB_SHA
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $summary = Get-Content .\minima_ci_benchmark\summary.json -Raw | ConvertFrom-Json
           if ($summary.results.Count -ne 2 -or $summary.baseline_threads -ne 1) { throw "Benchmark report is incomplete." }
@@ -622,6 +623,8 @@ jobs:
           if ($rows.Count -ne 2 -or @($rows | Where-Object { [int]$_.target_tokens -ne 96 }).Count -ne 0) { throw "Benchmark workload mismatch." }
           if (@($rows | Where-Object { [long]$_.peak_working_set_bytes -le 0 -or [long]$_.peak_commit_bytes -le 0 -or [int]$_.openmp_max_threads -ne [int]$_.threads }).Count -ne 0) { throw "OS process measurement missing." }
           if (!(Test-Path .\minima_ci_benchmark\report.md)) { throw "Readable benchmark report missing." }
+          $manifest = Get-Content .\minima_ci_benchmark\manifest.json -Raw | ConvertFrom-Json
+          if ($manifest.sources.Count -ne 2 -or $manifest.status -ne "completed") { throw "Ordered multi-source benchmark manifest incomplete." }
 
       - name: Test consolidated experiment report
         run: python tools/test_experiment_report.py

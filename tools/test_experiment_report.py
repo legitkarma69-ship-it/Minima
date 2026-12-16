@@ -5,6 +5,16 @@ from pathlib import Path
 from experiment_report import collect, discover, markdown
 
 class EvidenceTests(unittest.TestCase):
+    def test_failed_manifest_overrides_stale_completed_summary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory=Path(tmp)
+            (directory/"manifest.json").write_text(json.dumps({"thread_counts":[1],
+                "executable_sha256":"abc","status":"failed"}))
+            (directory/"summary.json").write_text(json.dumps({"status":"completed","results":[{}]}))
+            entry=collect([directory])[0]
+            self.assertEqual(entry["status"],"failed")
+            self.assertNotIn("measurements",entry)
+
     def test_incomplete_and_invalid_not_ranked(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)

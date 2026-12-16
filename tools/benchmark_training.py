@@ -297,8 +297,6 @@ def main() -> int:
         if any(r[k] != hardware[k] for r in rows for k in hardware_keys):
             raise ValueError("hardware/build counters changed between trials")
         manifest["hardware"] = hardware
-        manifest["status"] = "completed"
-        (output / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         report = {"schema_version": 2, "status": "completed", "baseline_threads": summary[0]["threads"],
                   "results": summary, "hardware": hardware,
                   "fastest_core_threads": max(summary, key=lambda r: r["median_core_tokens_per_second"])["threads"]}
@@ -320,6 +318,8 @@ def main() -> int:
                   "A short CI run is a correctness smoke test, not sustained target-hardware evidence. "
                   "Losses are sampled nats per token, not independently measured language quality."]
         (output / "report.md").write_text("\n".join(lines)+"\n", encoding="utf-8")
+        manifest["status"] = "completed"
+        (output / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         print(f"Benchmark results: {output}")
     except Exception as exc:
         manifest["status"] = "failed"

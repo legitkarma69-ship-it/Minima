@@ -50,7 +50,7 @@ extern HWND g_group_corpus, g_group_model, g_group_training;
 extern HWND g_group_advanced, g_group_monitor, g_group_output, g_output_label;
 extern HWND g_advanced_controls[64];
 extern int g_advanced_control_count;
-extern GuiInitialRect g_initial_rects[160];
+extern GuiInitialRect g_initial_rects[192];
 extern int g_initial_rect_count;
 extern int g_active_page;
 extern BOOL g_advanced_expanded;
