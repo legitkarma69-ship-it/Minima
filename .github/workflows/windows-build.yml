@@ -511,6 +511,34 @@ jobs:
             Remove-Item $inputFile -ErrorAction SilentlyContinue
           }
 
+      - name: Verify deterministic segmented training and resume identity
+        shell: pwsh
+        run: |
+          $exe = ".\x64\Release\Minima.exe"
+          $common = @("--vocab-size","300","--dim","32","--layers","1","--heads","4","--ffn-dim","64","--sequence-length","8","--max-seq","32","--batch-size","1","--threads","1","--total-steps","4","--warmup","1","--tokenizer-sample-bytes","8192","--validation-batches","1","--log-interval","1","--validation-interval","1","--checkpoint-interval","1")
+          $corpus = ".\minima_ci_corpus.txt"
+          $changed = ".\minima_ci_changed.txt"
+          $whole = ".\minima_ci_whole"
+          $split = ".\minima_ci_split"
+          & $exe @common --steps 4 --checkpoint-dir $whole --metrics ".\minima_ci_whole.csv" $corpus
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $exe @common --steps 2 --checkpoint-dir $split --metrics ".\minima_ci_split_a.csv" $corpus
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $model = Join-Path $split "minima.model"
+          $before = (Get-FileHash $model).Hash
+          [System.IO.File]::WriteAllText($changed, [System.IO.File]::ReadAllText($corpus) + (" changed corpus text" * 200))
+          $rejected = & $exe @common --resume --steps 2 --checkpoint-dir $split --metrics ".\minima_ci_changed.csv" $changed 2>&1
+          $rejected | ForEach-Object { Write-Host $_ }
+          if ($LASTEXITCODE -eq 0 -or ($rejected -join " ") -notmatch "training identity mismatch") {
+            throw "Changed training corpus was not explicitly rejected."
+          }
+          if ((Get-FileHash $model).Hash -ne $before) { throw "Rejected resume modified checkpoint." }
+          & $exe @common --resume --steps 2 --checkpoint-dir $split --metrics ".\minima_ci_split_b.csv" $corpus
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash $model).Hash -ne (Get-FileHash (Join-Path $whole "minima.model")).Hash) {
+            throw "One-thread uninterrupted and segmented checkpoints differ."
+          }
+
       - name: Publish Windows executables
         uses: actions/upload-artifact@v4
         with:

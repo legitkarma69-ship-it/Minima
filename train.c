@@ -321,12 +321,15 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         if (!batch_tokens || !batch_targets)
             die("training scratch allocation failed");
 
+        /* Sample against a tentative RNG. Publish it only after the optimizer
+           has committed the corresponding update. */
+        Rng next_rng = *rng;
         for (int b = 0; b < options.batch_size; b++) {
             const size_t source_index = source_plan_select(&training_plan,
-                (double)rng_f32(rng));
+                (double)rng_f32(&next_rng));
             const TrainSourceSpan* source = &options.corpus_sources[source_index];
             const int max_start = source->train_tokens - options.sequence_length - 1;
-            const int start = source->train_start + rng_int(rng, 0, max_start);
+            const int start = source->train_start + rng_int(&next_rng, 0, max_start);
             for (int t = 0; t < options.sequence_length; t++) {
                 batch_tokens[b * options.sequence_length + t] = all_ids[start + t];
                 batch_targets[b * options.sequence_length + t] = all_ids[start + t + 1];
@@ -373,10 +376,12 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         // Use the next absolute optimizer step, independent of process restarts.
         stage_started = now_seconds();
         const int64_t scheduled_step = opt->step + 1;
+        const float previous_lr = opt->lr;
         opt->lr = opt->schedule_type == 1 ? opt->schedule_base_lr :
             optim_lr_cosine(opt->schedule_base_lr, scheduled_step,
                 opt->schedule_warmup_steps, opt->schedule_total_steps);
         if (!optim_step(opt, model, grads)) {
+            opt->lr = previous_lr;
             /* optim_step preflights every tensor, so the previous optimizer
                step remains intact and can be checkpointed safely. */
             save_recovery_checkpoint(checkpoint_path,
@@ -389,6 +394,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
                 (long long)scheduled_step, (long long)opt->step);
             die("optimizer numerical update failed");
         }
+        *rng = next_rng;
         profile_optimizer_seconds += now_seconds() - stage_started;
         stage_started = now_seconds();
         const bool manual_save_requested=consume_file_signal(options.save_file);

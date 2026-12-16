@@ -189,7 +189,7 @@ foreach ($threshold in $ClipThresholds) {
     $trainingLog = Join-Path $runDirectory "training.log"
 
     $trainingArguments = @(
-        "--resume",
+        "--resume", "--allow-training-change",
         "--steps", "$Steps",
         "--threads", "$Threads",
         "--memory-budget-gb", "$MemoryBudgetGiB",

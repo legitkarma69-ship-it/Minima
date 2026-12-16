@@ -23,6 +23,8 @@ typedef struct {
 
     // Step counter (for bias correction)
     int64_t step;
+    /* Zero denotes legacy/unknown provenance; otherwise bound to training inputs. */
+    uint64_t training_identity;
 
     /* Persisted schedule configuration, indexed by global optimizer step. */
     float schedule_base_lr;

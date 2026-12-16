@@ -254,6 +254,19 @@ int main(void) {
     CHECK(write_checkpoint_bytes(path, original, (size_t)file_size));
     CHECK(checkpoint_load(path, &model, &opt, &rng, UINT64_C(0)));
 
+    /* V7 binds training inputs inside the checksummed payload. */
+    CHECK(opt.training_identity == 0);
+    opt.training_identity = UINT64_C(0x0123456789abcdef);
+    CHECK(checkpoint_save(path, &model, &opt, &rng, UINT64_C(0)));
+    CHECK(checkpoint_read_optimizer_type(path, &detected_type));
+    CHECK(checkpoint_read_tokenizer_hash(path, &stored_hash) && stored_hash == 0);
+    opt.training_identity = 0;
+    CHECK(checkpoint_load(path, &model, &opt, &rng, UINT64_C(0)));
+    CHECK(opt.training_identity == UINT64_C(0x0123456789abcdef));
+    CHECK(write_checkpoint_bytes(path, original, (size_t)file_size));
+    CHECK(checkpoint_load(path, &model, &opt, &rng, UINT64_C(0)));
+    CHECK(opt.training_identity == 0);
+
     free(corrupted);
     free(original);
     remove(path);

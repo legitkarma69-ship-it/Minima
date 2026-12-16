@@ -83,6 +83,7 @@ typedef struct {
     bool tokenizer_spread;
     bool tokenizer_only;
     bool preflight_only;
+    bool allow_training_change;
     bool use_existing_tokenizer;
 } TrainOptions;
 
@@ -133,6 +134,7 @@ static void print_usage(const char* exe) {
     printf("  --source-weights CSV (positive multipliers, one per non-empty corpus file)\n");
     printf("  --retrain-tokenizer-only (rebuild minima.bpe from corpus and exit)\n");
     printf("  --use-existing-tokenizer (fresh model using a previously rebuilt minima.bpe)\n");
+    printf("  --allow-training-change (explicitly allow changed data or batch/mix/clipping on resume)\n");
     printf("  --preflight-only (read-only resource estimate; no training or artifact writes)\n");
     printf("  --diagnostics-only --help\n");
 }
@@ -234,6 +236,27 @@ static uint64_t partition_fingerprint(const uint16_t* ids,
     return hash;
 }
 
+/* Exact encoded partitions and the update/sampling contract. Names are
+   intentionally excluded: an identical corpus moved to another directory
+   does not change the sequence of sampled examples. */
+static uint64_t training_identity_for(const TrainOptions* options,
+    uint64_t training_hash, uint64_t validation_hash,
+    const TrainSourceSpan* sources, size_t source_count) {
+    uint64_t hash = UINT64_C(14695981039346656037);
+    const uint32_t policy = 1;
+    const uint32_t mix = (uint32_t)options->corpus_mix;
+    hash = hash_bytes(hash, &policy, sizeof(policy));
+    hash = hash_bytes(hash, &training_hash, sizeof(training_hash));
+    hash = hash_bytes(hash, &validation_hash, sizeof(validation_hash));
+    hash = hash_bytes(hash, &mix, sizeof(mix));
+    hash = hash_bytes(hash, &options->batch_size, sizeof(options->batch_size));
+    hash = hash_bytes(hash, &options->sequence_length, sizeof(options->sequence_length));
+    hash = hash_bytes(hash, &options->grad_clip_norm, sizeof(options->grad_clip_norm));
+    for (size_t i = 0; i < source_count; ++i)
+        hash = hash_bytes(hash, &sources[i].weight, sizeof(sources[i].weight));
+    return hash ? hash : UINT64_C(1);
+}
+
 static bool write_run_metadata(const char* metrics_path,
     const TrainOptions* options, const Optim* optimizer,
     const TrainSourceSpan* sources, size_t source_count,
@@ -265,6 +288,7 @@ static bool write_run_metadata(const char* metrics_path,
     write_json_string(file, metrics_path);
     META_PRINT(",\n  \"tokenizer_hash\": \"%016llx\",\n  \"resumed\": %s,\n",
         (unsigned long long)tokenizer_hash, resumed ? "true" : "false");
+    META_PRINT("  \"training_identity\": \"%016llx\",\n", (unsigned long long)optimizer->training_identity);
     META_PRINT("  \"training_token_hash\": \"%016llx\",\n  \"validation_token_hash\": \"%016llx\",\n  \"validation_policy\": \"fixed-source-windows-v1\",\n  \"loss_unit\": \"nats_per_target_token\",\n",
         (unsigned long long)training_token_hash,
         (unsigned long long)validation_token_hash);
@@ -328,7 +352,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     o->optimizer=OPTIMIZER_ADAMW; o->optimizer_explicit=false;
     o->learning_rate_explicit=false;
     o->total_steps=DEFAULT_TOTAL_STEPS; o->total_steps_explicit=false;
-    o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false;
+    o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false; o->allow_training_change=false;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
@@ -347,6 +371,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
         else if (strcmp(argv[i], "--use-existing-tokenizer") == 0) {
             o->use_existing_tokenizer = true;
         }
+        else if (strcmp(argv[i], "--allow-training-change") == 0) o->allow_training_change=true;
         else if (strcmp(argv[i], "--preflight-only") == 0) o->preflight_only=true;
         else if (strcmp(argv[i], "--chat") == 0) o->chat_mode=true;
         else if (strcmp(argv[i], "--steps") == 0 ||
@@ -520,6 +545,8 @@ static int parse_arguments(int argc, char** argv, bool* resume,
             corpus_paths[path_count++] = argv[i];
         }
     }
+    if (o->allow_training_change && (!*resume || o->chat_mode || *diagnostics_only))
+        die("--allow-training-change requires a training resume");
     if (o->chat_mode && !*resume) die("--chat requires --resume");
     if (o->tokenizer_only && (*resume || o->chat_mode || *diagnostics_only || o->use_existing_tokenizer))
         die("--retrain-tokenizer-only cannot be combined with resume, chat, diagnostics-only, or --use-existing-tokenizer");
@@ -1236,6 +1263,14 @@ int main(int argc, char** argv) {
     Rng rng;
     rng_seed(&rng, options.seed ^ 0x9e3779b97f4a7c15ULL);
 
+    const uint64_t training_token_hash = partition_fingerprint(
+        all_ids, train_sources, train_source_count, false);
+    const uint64_t validation_token_hash = partition_fingerprint(
+        all_ids, train_sources, train_source_count, true);
+    const uint64_t requested_identity = options.chat_mode ? 0 :
+        training_identity_for(&options, training_token_hash, validation_token_hash,
+            train_sources, train_source_count);
+    if (!resume) opt.training_identity = requested_identity;
     if (resume) {
         bool checkpoint_loaded = checkpoint_load(
             resume_from_previous ? previous_model_path : model_path,
@@ -1271,6 +1306,16 @@ int main(int argc, char** argv) {
         }
         if (!checkpoint_loaded)
             die("checkpoint load failed: current and previous checkpoint are invalid or incompatible");
+        if (!options.chat_mode && !diagnostics_only) {
+            if (opt.training_identity && opt.training_identity != requested_identity) {
+                if (!options.allow_training_change)
+                    die("training identity mismatch: encoded data, source mix, batch, sequence or clipping changed; use --allow-training-change for an intentional continuation");
+                printf("WARNING: intentional training identity change accepted; this is not an equivalent resume.\n");
+            } else if (!opt.training_identity) {
+                printf("WARNING: legacy checkpoint has unknown training identity; adopting current inputs, prior equivalence cannot be established.\n");
+            } else printf("Training identity: verified matching checkpoint inputs.\n");
+            opt.training_identity = requested_identity;
+        }
         if ((resume_from_previous || (!options.chat_mode && !diagnostics_only)) &&
             !tokenizer_preserve_snapshot(&tok, &temp, tokenizer_path))
             die("cannot preserve checkpoint tokenizer before further model saves");
@@ -1427,10 +1472,6 @@ int main(int argc, char** argv) {
         .checkpoint_path = model_path,
         .best_checkpoint_path = best_model_path
     };
-    const uint64_t training_token_hash = partition_fingerprint(
-        all_ids, train_sources, train_source_count, false);
-    const uint64_t validation_token_hash = partition_fingerprint(
-        all_ids, train_sources, train_source_count, true);
     if (!write_run_metadata(options.metrics_path, &options, &opt,
             train_sources, train_source_count, steps_to_run, resume, tokenizer_hash,
             training_token_hash, validation_token_hash))
