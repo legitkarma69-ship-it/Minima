@@ -26,8 +26,13 @@ class EvaluationHarnessTests(unittest.TestCase):
             model = directory / "minima.model"
             model.write_bytes(b"MINIMA07" + struct.pack("<I", 7) + bytes(48)
                               + struct.pack("<Q", fingerprint))
-            self.assertEqual(evaluate_logic.resolve_checkpoint_pair(directory, directory),
-                             (model, snapshot))
+            resolved_model, resolved_tokenizer = evaluate_logic.resolve_checkpoint_pair(
+                directory, directory)
+            # Windows may expand the temporary directory's DOS 8.3 alias.
+            # Compare file identity, not the spelling of the pathname.
+            self.assertTrue(resolved_model.samefile(model))
+            self.assertTrue(resolved_tokenizer.samefile(snapshot))
+            self.assertFalse(resolved_tokenizer.samefile(active))
 
     def test_dataset_has_unique_ids_and_expected_count(self):
         dataset = MODULE_PATH.parents[1] / "data" / "evaluation" / "logic.jsonl"
