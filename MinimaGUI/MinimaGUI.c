@@ -76,7 +76,7 @@ static BOOL g_chat_send_when_ready;
 static volatile LONG g_running;
 static BOOL g_close_when_done;
 static BOOL g_tokenizer_rebuild_mode;
-static BOOL g_preflight_mode, g_diagnostics_mode;
+static BOOL g_preflight_mode, g_diagnostics_mode, g_learning_lab_mode;
 static BOOL g_gui_self_test;
 static wchar_t g_test_command[32768];
 static HWND g_lab_prompt;
@@ -688,7 +688,9 @@ static void set_running(BOOL running) {
     EnableWindow(GetDlgItem(g_window,IDC_VOCAB4096_DEFAULTS),!running);
     EnableWindow(GetDlgItem(g_window,IDC_PREFLIGHT),!running);
     EnableWindow(GetDlgItem(g_window,IDC_DIAGNOSTICS),!running);
-    EnableWindow(GetDlgItem(g_window,IDC_TOOLS_CANCEL),running && (g_tokenizer_rebuild_mode || g_preflight_mode || g_diagnostics_mode));
+    EnableWindow(GetDlgItem(g_window,IDC_TOOLS_CANCEL),running && (g_tokenizer_rebuild_mode || g_preflight_mode || g_diagnostics_mode || g_learning_lab_mode));
+    EnableWindow(GetDlgItem(g_window,IDC_LEARNING_LAB),!running);
+    EnableWindow(GetDlgItem(g_window,IDC_LEARNING_BASELINE),!running);
     HWND fields[]={g_lr,g_warmup,g_total_steps,g_log_interval,g_validation_batches,g_checkpoint_interval,
         g_seed,g_tokenizer_bytes,g_validation_interval,g_vocab,g_dim,g_layers,g_heads,g_ffn,g_max_seq,
         g_batch_size,g_sequence_length,g_lr_schedule,g_tokenizer_sampling,g_corpus_mix,g_grad_clip,
@@ -1462,6 +1464,8 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
         if(resume)wcscat_s(command,_countof(command),L" --resume");
         if(preflight)wcscat_s(command,_countof(command),L" --preflight-only");
         if(diagnostics)wcscat_s(command,_countof(command),L" --diagnostics-only");
+        if(!preflight && SendDlgItemMessageW(g_window,IDC_LEARNING_BASELINE,BM_GETCHECK,0,0)==BST_CHECKED)
+            wcscat_s(command,_countof(command),L" --learning-baseline");
         if(allow_change)wcscat_s(command,_countof(command),L" --allow-training-change");
         DWORD checkpoint_retention = 3;
         if (!read_bounded_integer(g_checkpoint_retention, 20, &checkpoint_retention)) {
@@ -1723,6 +1727,74 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
     start_engine_mode(chat_mode,tokenizer_only,FALSE,FALSE);
 }
 
+static void start_python_experiment(wchar_t* command, size_t capacity,
+    const wchar_t* root, BOOL learning_lab) {
+    if (InterlockedCompareExchange(&g_running,0,0)) return;
+    DWORD cpu_limit_percent = 0, ram_limit_gb = 0, arena_budget_gb = 0;
+    DWORD cpu_warning_percent = 0, ram_warning_gb = 0;
+    if (!read_resource_limits(&cpu_limit_percent, &ram_limit_gb) ||
+        !read_bounded_integer(g_arena_budget, 64, &arena_budget_gb) ||
+        !read_bounded_integer(g_cpu_warning, 100, &cpu_warning_percent) ||
+        !read_bounded_integer(g_ram_warning, 64, &ram_warning_gb)) {
+        MessageBoxW(g_window, L"CPU cap/warning must be 0-100%, process commit cap/arena budget/RAM warning must be 0-64 GB. Use 0 to disable each setting.", L"Resource limits", MB_ICONWARNING);
+        return;
+    }
+    g_cpu_warning_limit = cpu_warning_percent;
+    g_ram_warning_limit_gb = ram_warning_gb;
+    if (!learning_lab && arena_budget_gb > 0 &&
+        !append_option(command, capacity, L"--memory-budget-gb", g_arena_budget)) {
+        MessageBoxW(g_window, L"Could not add the arena memory budget to the process command.", L"Resource limits", MB_ICONERROR);
+        return;
+    }
+    SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE };
+    HANDLE rd = NULL, wr = NULL;
+    if (!CreatePipe(&rd, &wr, &sa, 0)) { MessageBoxW(g_window, L"Could not create evaluation output pipe.", L"ProjectMinima", MB_ICONERROR); return; }
+    SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
+    HANDLE nul = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (nul == INVALID_HANDLE_VALUE) { CloseHandle(rd); CloseHandle(wr); MessageBoxW(g_window, L"Could not open NUL.", L"ProjectMinima", MB_ICONERROR); return; }
+    HANDLE eval_job = CreateJobObjectW(NULL, NULL);
+    if (!eval_job) { CloseHandle(nul); CloseHandle(rd); CloseHandle(wr); MessageBoxW(g_window, L"Could not create an evaluation process group.", L"ProjectMinima", MB_ICONERROR); return; }
+    if (!configure_resource_job(eval_job, cpu_limit_percent, ram_limit_gb, selected_resource_priority())) {
+        CloseHandle(eval_job); CloseHandle(nul); CloseHandle(rd); CloseHandle(wr);
+        MessageBoxW(g_window, L"Could not configure evaluation process cleanup.", L"ProjectMinima", MB_ICONERROR); return;
+    }
+    STARTUPINFOW si; PROCESS_INFORMATION pi; ZeroMemory(&si, sizeof(si)); ZeroMemory(&pi, sizeof(pi));
+    si.cb = sizeof(si); si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE;
+    si.hStdInput = nul; si.hStdOutput = wr; si.hStdError = wr;
+    if (!CreateProcessW(NULL, command, NULL, NULL, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, NULL, root, &si, &pi)) {
+        CloseHandle(eval_job); CloseHandle(nul); CloseHandle(rd); CloseHandle(wr);
+        MessageBoxW(g_window, L"Could not launch Python. Install Python 3 and ensure the 'py' launcher is available.", L"25-question evaluation", MB_ICONERROR);
+        return;
+    }
+    CloseHandle(nul); CloseHandle(wr);
+    if (!AssignProcessToJobObject(eval_job, pi.hProcess)) {
+        TerminateProcess(pi.hProcess, 1); CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+        CloseHandle(eval_job); CloseHandle(rd);
+        MessageBoxW(g_window, L"Could not attach the evaluation process to its cleanup group.", L"ProjectMinima", MB_ICONERROR);
+        return;
+    }
+    ResumeThread(pi.hThread); CloseHandle(pi.hThread);
+    g_eval_job = eval_job; g_process = pi.hProcess;
+    g_last_cpu_pid = 0; g_last_cpu_tick = g_last_cpu_100ns = 0;
+    reset_resource_peaks();
+    update_resource_monitor();
+    g_chat_mode = FALSE; g_evaluation_mode = TRUE; g_learning_lab_mode=learning_lab;
+    gui_layout_select_main_page(g_window, learning_lab?4:3); set_running(TRUE);
+    EnableWindow(GetDlgItem(g_window, IDC_STOP), FALSE);
+    EnableWindow(GetDlgItem(g_window, IDC_CHAT_STOP), TRUE);
+    SetWindowTextW(GetDlgItem(g_window, IDC_CHAT_STOP), L"Stop evaluation");
+    SetWindowTextW(g_status, learning_lab?L"Learning Lab running":L"Evaluation running");
+    append_log(learning_lab?L"\r\n--- Starting fixed-data Learning Lab (isolated synthetic fixtures) ---\r\n":L"\r\n--- Starting 25-question logic evaluation (greedy decoding) ---\r\n");
+    g_thread = minima_engine_start_reader(rd, g_window, g_process, WM_APPEND_LOG, WM_ENGINE_EXIT, WM_CHAT_READY);
+    if (!g_thread) {
+        if (g_eval_job) { CloseHandle(g_eval_job); g_eval_job = NULL; }
+        else TerminateProcess(g_process, 1);
+        CloseHandle(g_process); g_process = NULL; CloseHandle(rd);
+        g_evaluation_mode = FALSE; g_learning_lab_mode=FALSE; set_running(FALSE);
+        MessageBoxW(g_window, L"Could not create evaluation output-reader thread.", L"ProjectMinima", MB_ICONERROR);
+    }
+}
+
 static void start_logic_evaluation(void) {
     if (InterlockedCompareExchange(&g_running, 0, 0)) return;
     if (!checkpoint_artifact_exists(L"minima.model")) {
@@ -1767,69 +1839,43 @@ static void start_logic_evaluation(void) {
         return;
     }
     wcscat_s(command, _countof(command), L" --max-new-tokens 64");
-    DWORD cpu_limit_percent = 0, ram_limit_gb = 0, arena_budget_gb = 0;
-    DWORD cpu_warning_percent = 0, ram_warning_gb = 0;
-    if (!read_resource_limits(&cpu_limit_percent, &ram_limit_gb) ||
-        !read_bounded_integer(g_arena_budget, 64, &arena_budget_gb) ||
-        !read_bounded_integer(g_cpu_warning, 100, &cpu_warning_percent) ||
-        !read_bounded_integer(g_ram_warning, 64, &ram_warning_gb)) {
-        MessageBoxW(g_window, L"CPU cap/warning must be 0-100%, process commit cap/arena budget/RAM warning must be 0-64 GB. Use 0 to disable each setting.", L"Resource limits", MB_ICONWARNING);
-        return;
+    start_python_experiment(command,_countof(command),root,FALSE);
+}
+
+static void start_learning_lab(void) {
+    if (InterlockedCompareExchange(&g_running,0,0)) return;
+    wchar_t root[MAX_PATH], script[MAX_PATH], output[MAX_PATH];
+    if (!repository_root_path(root,_countof(root)) ||
+        _snwprintf_s(script,_countof(script),_TRUNCATE,L"%s\\tools\\learning_lab.py",root)<0 ||
+        _snwprintf_s(output,_countof(output),_TRUNCATE,L"%s\\runs\\learning_lab\\gui-%lu-%llu",root,
+            (unsigned long)GetCurrentProcessId(),(unsigned long long)GetTickCount64())<0) {
+        MessageBoxW(g_window,L"Could not resolve Learning Lab paths.",L"Learning Lab",MB_ICONERROR); return;
     }
-    g_cpu_warning_limit = cpu_warning_percent;
-    g_ram_warning_limit_gb = ram_warning_gb;
-    if (arena_budget_gb > 0 &&
-        !append_option(command, _countof(command), L"--memory-budget-gb", g_arena_budget)) {
-        MessageBoxW(g_window, L"Could not add the arena memory budget to the process command.", L"Resource limits", MB_ICONERROR);
-        return;
+    if (!g_gui_self_test && GetFileAttributesW(script)==INVALID_FILE_ATTRIBUTES) {
+        MessageBoxW(g_window,L"Learning Lab script is missing. Keep the repository tools folder beside the build.",L"Learning Lab",MB_ICONERROR); return;
     }
-    SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE };
-    HANDLE rd = NULL, wr = NULL;
-    if (!CreatePipe(&rd, &wr, &sa, 0)) { MessageBoxW(g_window, L"Could not create evaluation output pipe.", L"ProjectMinima", MB_ICONERROR); return; }
-    SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
-    HANDLE nul = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (nul == INVALID_HANDLE_VALUE) { CloseHandle(rd); CloseHandle(wr); MessageBoxW(g_window, L"Could not open NUL.", L"ProjectMinima", MB_ICONERROR); return; }
-    HANDLE eval_job = CreateJobObjectW(NULL, NULL);
-    if (!eval_job) { CloseHandle(nul); CloseHandle(rd); CloseHandle(wr); MessageBoxW(g_window, L"Could not create an evaluation process group.", L"ProjectMinima", MB_ICONERROR); return; }
-    if (!configure_resource_job(eval_job, cpu_limit_percent, ram_limit_gb, selected_resource_priority())) {
-        CloseHandle(eval_job); CloseHandle(nul); CloseHandle(rd); CloseHandle(wr);
-        MessageBoxW(g_window, L"Could not configure evaluation process cleanup.", L"ProjectMinima", MB_ICONERROR); return;
+    wchar_t command[8192]=L"py -3";
+    if (!append_argument(command,_countof(command),script) ||
+        !append_argument(command,_countof(command),L"--exe") ||
+        !append_argument(command,_countof(command),g_engine_path) ||
+        !append_argument(command,_countof(command),L"--output") ||
+        !append_argument(command,_countof(command),output)) {
+        MessageBoxW(g_window,L"Could not construct Learning Lab command.",L"Learning Lab",MB_ICONERROR); return;
     }
-    STARTUPINFOW si; PROCESS_INFORMATION pi; ZeroMemory(&si, sizeof(si)); ZeroMemory(&pi, sizeof(pi));
-    si.cb = sizeof(si); si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE;
-    si.hStdInput = nul; si.hStdOutput = wr; si.hStdError = wr;
-    if (!CreateProcessW(NULL, command, NULL, NULL, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, NULL, root, &si, &pi)) {
-        CloseHandle(eval_job); CloseHandle(nul); CloseHandle(rd); CloseHandle(wr);
-        MessageBoxW(g_window, L"Could not launch Python. Install Python 3 and ensure the 'py' launcher is available.", L"25-question evaluation", MB_ICONERROR);
-        return;
+    if (g_gui_self_test) { wcscpy_s(g_test_command,_countof(g_test_command),command); return; }
+    append_log(L"Learning Lab output folder: "); append_log(output); append_log(L"\r\n");
+    start_python_experiment(command,_countof(command),root,TRUE);
+}
+
+static void open_learning_reports(void) {
+    wchar_t root[MAX_PATH], path[MAX_PATH];
+    if (!repository_root_path(root,_countof(root)) ||
+        _snwprintf_s(path,_countof(path),_TRUNCATE,L"%s\\runs\\learning_lab",root)<0) return;
+    if (GetFileAttributesW(path)==INVALID_FILE_ATTRIBUTES) {
+        MessageBoxW(g_window,L"No Learning Lab reports exist yet.",L"Learning Lab",MB_ICONINFORMATION); return;
     }
-    CloseHandle(nul); CloseHandle(wr);
-    if (!AssignProcessToJobObject(eval_job, pi.hProcess)) {
-        TerminateProcess(pi.hProcess, 1); CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
-        CloseHandle(eval_job); CloseHandle(rd);
-        MessageBoxW(g_window, L"Could not attach the evaluation process to its cleanup group.", L"ProjectMinima", MB_ICONERROR);
-        return;
-    }
-    ResumeThread(pi.hThread); CloseHandle(pi.hThread);
-    g_eval_job = eval_job; g_process = pi.hProcess;
-    g_last_cpu_pid = 0; g_last_cpu_tick = g_last_cpu_100ns = 0;
-    reset_resource_peaks();
-    update_resource_monitor();
-    g_chat_mode = FALSE; g_evaluation_mode = TRUE;
-    gui_layout_select_main_page(g_window, 3); set_running(TRUE);
-    EnableWindow(GetDlgItem(g_window, IDC_STOP), FALSE);
-    EnableWindow(GetDlgItem(g_window, IDC_CHAT_STOP), TRUE);
-    SetWindowTextW(GetDlgItem(g_window, IDC_CHAT_STOP), L"Stop evaluation");
-    SetWindowTextW(g_status, L"Evaluation running");
-    append_log(L"\r\n--- Starting 25-question logic evaluation (greedy decoding) ---\r\n");
-    g_thread = minima_engine_start_reader(rd, g_window, g_process, WM_APPEND_LOG, WM_ENGINE_EXIT, WM_CHAT_READY);
-    if (!g_thread) {
-        if (g_eval_job) { CloseHandle(g_eval_job); g_eval_job = NULL; }
-        else TerminateProcess(g_process, 1);
-        CloseHandle(g_process); g_process = NULL; CloseHandle(rd);
-        g_evaluation_mode = FALSE; set_running(FALSE);
-        MessageBoxW(g_window, L"Could not create evaluation output-reader thread.", L"ProjectMinima", MB_ICONERROR);
-    }
+    if ((INT_PTR)ShellExecuteW(g_window,L"open",path,NULL,NULL,SW_SHOWNORMAL)<=32)
+        MessageBoxW(g_window,L"Could not open Learning Lab report folder.",L"Learning Lab",MB_ICONWARNING);
 }
 
 static BOOL get_positive_control_value(HWND control, long* value) {
@@ -2213,6 +2259,9 @@ static void create_controls(HWND hwnd) {
     SendMessageW(g_metrics_file,EM_SETLIMITTEXT,MAX_PATH-57,0);
     SendMessageW(g_checkpoint_directory,EM_SETCUEBANNER,FALSE,(LPARAM)L"Default: repository checkpoints folder");
     SendMessageW(g_metrics_file,EM_SETCUEBANNER,FALSE,(LPARAM)L"Default: engine minima_metrics.csv");
+    CreateWindowW(L"BUTTON",L"Measure learning before and after training (fixed-window loss and top-1 accuracy)",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LEARNING_BASELINE,NULL,NULL);
+    CreateWindowW(L"BUTTON",L"Run G4 Learning Lab",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LEARNING_LAB,NULL,NULL);
+    CreateWindowW(L"BUTTON",L"Open learning reports",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LEARNING_REPORTS,NULL,NULL);
     /* gui_pages_create_content assigns these handles directly through page_controls.
        Do not re-resolve them with GetDlgItem: control IDs can collide with other
        child controls, which can silently return a BUTTON instead of the EDIT. */
@@ -2365,7 +2414,8 @@ static void create_controls(HWND hwnd) {
         GetDlgItem(hwnd,IDC_REBUILD_TOKENIZER),GetDlgItem(hwnd,IDC_AUTO_SETTINGS),
         g_group_advanced,g_chat_input,GetDlgItem(hwnd,IDC_CHAT_SEND),GetDlgItem(hwnd,IDC_CHAT_STOP),g_eval_button,
         g_main_tabs,g_clear_chat,g_clear_logs,g_compare_runs_button,g_lab_prompt,
-        GetDlgItem(hwnd,IDC_PREFLIGHT),GetDlgItem(hwnd,IDC_DIAGNOSTICS),GetDlgItem(hwnd,IDC_TOOLS_CANCEL),GetDlgItem(hwnd,IDC_ALLOW_CHANGE),GetDlgItem(hwnd,IDC_REUSE_TOKENIZER),g_checkpoint_directory,g_metrics_file
+        GetDlgItem(hwnd,IDC_PREFLIGHT),GetDlgItem(hwnd,IDC_DIAGNOSTICS),GetDlgItem(hwnd,IDC_TOOLS_CANCEL),GetDlgItem(hwnd,IDC_ALLOW_CHANGE),GetDlgItem(hwnd,IDC_REUSE_TOKENIZER),g_checkpoint_directory,g_metrics_file,
+        GetDlgItem(hwnd,IDC_LEARNING_BASELINE),GetDlgItem(hwnd,IDC_LEARNING_LAB),GetDlgItem(hwnd,IDC_LEARNING_REPORTS)
     };
     g_tab_control_count=(int)_countof(tab_controls);
     for(int i=0;i<g_tab_control_count;i++) {
@@ -2544,8 +2594,13 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             switch (LOWORD(wp)) {
             case IDC_PREFLIGHT: start_engine_mode(FALSE,FALSE,TRUE,FALSE); return 0;
             case IDC_DIAGNOSTICS: start_engine_mode(FALSE,FALSE,FALSE,TRUE); return 0;
+            case IDC_LEARNING_LAB: start_learning_lab(); return 0;
+            case IDC_LEARNING_REPORTS: open_learning_reports(); return 0;
             case IDC_TOOLS_CANCEL:
-                if (g_process && (g_tokenizer_rebuild_mode || g_preflight_mode || g_diagnostics_mode))
+                if (g_process && g_learning_lab_mode) {
+                    if (g_eval_job) { CloseHandle(g_eval_job); g_eval_job=NULL; }
+                    else TerminateProcess(g_process,3);
+                } else if (g_process && (g_tokenizer_rebuild_mode || g_preflight_mode || g_diagnostics_mode))
                     TerminateProcess(g_process,3);
                 return 0;
             }
@@ -2628,7 +2683,8 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_ENGINE_EXIT: {
         const BOOL was_evaluation = g_evaluation_mode;
-        g_evaluation_mode = FALSE;
+        const BOOL was_learning_lab = g_learning_lab_mode;
+        g_evaluation_mode = FALSE; g_learning_lab_mode=FALSE;
         SetWindowTextW(GetDlgItem(hwnd, IDC_CHAT_STOP), L"Stop generation");
         update_resource_monitor();
         if(wp==0 && g_tokenizer_rebuild_mode) {
@@ -2654,7 +2710,9 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         g_chat_send_when_ready=FALSE;
         g_chat_mode=FALSE;
         set_running(FALSE);
-        append_log(was_evaluation
+        append_log(was_learning_lab
+            ? (wp == 0 ? L"\r\n--- Learning Lab passed ---\r\n" : L"\r\n--- Learning Lab stopped or failed; inspect report folder ---\r\n")
+            : was_evaluation
             ? (wp == 0 ? L"\r\n--- Evaluation completed ---\r\n" : L"\r\n--- Evaluation stopped or failed ---\r\n")
             : (wp == 0 ? L"\r\n--- Engine exited successfully ---\r\n" : L"\r\n--- Engine exited with an error ---\r\n"));
         if (g_close_when_done) DestroyWindow(hwnd);
@@ -2769,11 +2827,18 @@ static int gui_self_test(HWND hwnd) {
     REQUIRE_GUI(test_field_equals(g_checkpoint_directory,L"runs\\gui test\\checkpoints"));
     SetWindowTextW(g_checkpoint_directory,L"");
     SetWindowTextW(g_metrics_file,L"");
+    SendDlgItemMessageW(hwnd,IDC_LEARNING_BASELINE,BM_SETCHECK,BST_CHECKED,0);
+    g_test_command[0]=0;test_click(hwnd,IDC_START);
+    REQUIRE_GUI(test_option(L"--learning-baseline",NULL));
     g_test_command[0]=0; test_click(hwnd,IDC_PREFLIGHT);
-    REQUIRE_GUI(test_option(L"--preflight-only",NULL) && !test_option(L"--metrics",NULL));
+    REQUIRE_GUI(test_option(L"--preflight-only",NULL) && !test_option(L"--metrics",NULL) &&
+        !test_option(L"--learning-baseline",NULL));
     g_test_command[0]=0; test_click(hwnd,IDC_DIAGNOSTICS);
     REQUIRE_GUI(test_option(L"--diagnostics-only",NULL) && test_option(L"--resume",NULL));
-    REQUIRE_GUI(!test_option(L"--stop-file",NULL));
+    REQUIRE_GUI(!test_option(L"--stop-file",NULL) && test_option(L"--learning-baseline",NULL));
+    g_test_command[0]=0;test_click(hwnd,IDC_LEARNING_LAB);
+    REQUIRE_GUI(test_option(L"--exe",g_engine_path) && test_option(L"--output",NULL) && !test_option(L"--checkpoint-dir",NULL));
+    SendDlgItemMessageW(hwnd,IDC_LEARNING_BASELINE,BM_SETCHECK,BST_UNCHECKED,0);
     SendDlgItemMessageW(hwnd,IDC_RESUME,BM_SETCHECK,BST_CHECKED,0);test_click(hwnd,IDC_RESUME);
     REQUIRE_GUI(!IsWindowEnabled(g_lr) && IsWindowEnabled(GetDlgItem(hwnd,IDC_ALLOW_CHANGE)));
     SendDlgItemMessageW(hwnd,IDC_ALLOW_CHANGE,BM_SETCHECK,BST_CHECKED,0);
