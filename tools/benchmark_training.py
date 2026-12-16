@@ -13,6 +13,7 @@ import shutil
 import statistics
 import subprocess
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 CORE = ("sampling_seconds", "forward_seconds", "loss_seconds",
@@ -20,6 +21,10 @@ CORE = ("sampling_seconds", "forward_seconds", "loss_seconds",
 ENGINE = ("tokenizer_sample_seconds", "corpus_load_seconds",
           "tokenizer_train_seconds", "corpus_encode_seconds",
           "managed_peak_bytes", "token_map_bytes", "rejected_allocations")
+OS_FIELDS = ("peak_working_set_bytes", "peak_commit_bytes", "private_commit_at_report_bytes",
+             "page_fault_count", "user_cpu_seconds", "kernel_cpu_seconds", "physical_memory_bytes",
+             "active_logical_cpus", "affinity_group_logical_cpus", "openmp_version",
+             "openmp_max_threads", "msvc_full_version", "pointer_bits")
 
 
 def sha256(path: Path) -> str:
@@ -71,7 +76,18 @@ def summarize(log: str, meta: dict, threads: int, steps: int,
     wall = t["segment_wall_seconds"]
     if core <= 0 or wall <= 0 or process_wall <= 0:
         raise ValueError("timing below clock resolution; increase --steps")
-    return {**t, **e, "threads": threads, "process_wall_seconds": process_wall,
+    os_stats = record(log, "PERF_PROCESS_JSON ")
+    for k in OS_FIELDS:
+        nonnegative(os_stats, k)
+    if (os_stats["peak_working_set_bytes"] <= 0 or os_stats["peak_commit_bytes"] <= 0 or
+            os_stats["physical_memory_bytes"] <= 0 or os_stats["active_logical_cpus"] <= 0 or
+            os_stats["openmp_max_threads"] != threads or os_stats["pointer_bits"] != 64):
+        raise ValueError("missing or inconsistent Windows process measurements")
+    cpu_seconds = os_stats["user_cpu_seconds"] + os_stats["kernel_cpu_seconds"]
+    return {**t, **e, **os_stats, "threads": threads, "process_wall_seconds": process_wall,
+            "process_cpu_seconds": cpu_seconds,
+            "mean_logical_cpus_used": cpu_seconds / process_wall,
+            "end_to_end_tokens_per_second": t["target_tokens"] / process_wall,
             "core_seconds": core, "core_ms_per_step": 1000 * core / steps,
             "core_tokens_per_second": t["target_tokens"] / core,
             "segment_tokens_per_second": t["target_tokens"] / wall}
@@ -90,14 +106,14 @@ def identity(meta: dict) -> tuple:
                      json.dumps(meta["data"], sort_keys=True))
 
 
-def invoke(command: list[str], directory: Path) -> tuple[str, float]:
+def invoke(command: list[str], directory: Path, timeout: int = 3600) -> tuple[str, float]:
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "command.json").write_text(
         json.dumps(command, indent=2), encoding="utf-8")
     started = time.perf_counter()
     with (directory / "engine.log").open("wb") as log:
         proc = subprocess.run(command, cwd=directory, stdout=log,
-                              stderr=subprocess.STDOUT, check=False)
+                              stderr=subprocess.STDOUT, check=False, timeout=timeout)
     elapsed = time.perf_counter() - started
     output = (directory / "engine.log").read_text(encoding="utf-8", errors="replace")
     if proc.returncode:
@@ -108,10 +124,12 @@ def invoke(command: list[str], directory: Path) -> tuple[str, float]:
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--exe", type=Path, required=True)
-    p.add_argument("--corpus", type=Path, required=True)
+    p.add_argument("--corpus", type=Path, nargs="+", required=True, help="Ordered plaintext sources; keep them separate")
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--threads", type=int, nargs="+", default=[1, 2, 4, 8, 16])
+    p.add_argument("--thread-sweep", help="Comma-separated alternative to --threads, e.g. 1,2,4,8,16")
     p.add_argument("--repeats", type=int, default=3)
+    p.add_argument("--timeout", type=int, default=3600, help="Maximum seconds per engine process")
     p.add_argument("--steps", type=int, default=100)
     p.add_argument("--vocab", type=int, default=2048)
     p.add_argument("--dim", type=int, default=128)
@@ -120,7 +138,11 @@ def main() -> int:
     p.add_argument("--ffn", type=int, default=256)
     p.add_argument("--batch", type=int, default=4)
     p.add_argument("--sequence", type=int, default=128)
+    p.add_argument("--context", type=int, default=None)
     p.add_argument("--sample-bytes", type=int, default=4194304)
+    p.add_argument("--lr", type=float, default=None)
+    p.add_argument("--grad-clip", type=float, default=None)
+    p.add_argument("--corpus-mix", choices=("sqrt","proportional","equal"), default="sqrt")
     p.add_argument("--memory-budget-gb", type=int, default=8)
     p.add_argument("--optimizer", choices=("adamw", "lion"), default="adamw")
     p.add_argument("--seed", type=int, default=1234)
@@ -129,25 +151,50 @@ def main() -> int:
     p.add_argument("--machine-notes", default="",
                    help="power mode, cooling, temperatures, background load")
     a = p.parse_args()
+    if a.thread_sweep is not None:
+        try:
+            a.threads = [int(t) for t in a.thread_sweep.split(",")]
+        except ValueError:
+            p.error("--thread-sweep must contain comma-separated integers")
+    if a.timeout < 1:
+        p.error("--timeout must be positive")
     if a.steps < 2 or a.repeats < 1 or any(t < 1 or t > 256 for t in a.threads):
         p.error("need >=2 steps, >=1 repeat and thread counts in 1..256")
     if len(set(a.threads)) != len(a.threads):
         p.error("thread counts must be unique")
-    exe, corpus, output = a.exe.resolve(), a.corpus.resolve(), a.output.resolve()
-    if not exe.is_file() or not corpus.is_file() or not corpus.stat().st_size:
-        p.error("executable and non-empty corpus must exist")
-    binary_hash, corpus_hash = sha256(exe), sha256(corpus)
+    exe, output = a.exe.resolve(), a.output.resolve()
+    corpora = [path.resolve() for path in a.corpus]
+    if not exe.is_file() or any(not c.is_file() or not c.stat().st_size for c in corpora):
+        p.error("executable and non-empty corpus files must exist")
+    if len(set(corpora)) != len(corpora) or len(corpora) > 32:
+        p.error("select 1-32 distinct corpus files")
+    binary_hash = sha256(exe)
+    sources = [{"path": str(c), "sha256": sha256(c), "bytes": c.stat().st_size} for c in corpora]
     output.mkdir(parents=True, exist_ok=False)
     base = [str(exe), "--vocab-size", str(a.vocab), "--dim", str(a.dim),
             "--layers", str(a.layers), "--heads", str(a.heads),
             "--ffn-dim", str(a.ffn), "--sequence-length", str(a.sequence),
-            "--max-seq", str(max(32, a.sequence)), "--batch-size", str(a.batch),
+            "--max-seq", str(a.context if a.context is not None else max(32, a.sequence)), "--batch-size", str(a.batch),
             "--tokenizer-sample-bytes", str(a.sample_bytes),
             "--memory-budget-gb", str(a.memory_budget_gb),
-            "--optimizer", a.optimizer, "--seed", str(a.seed)]
-    manifest = {"schema_version": 1, "executable": str(exe),
-                "executable_sha256": binary_hash, "corpus": str(corpus),
-                "corpus_sha256": corpus_hash, "corpus_bytes": corpus.stat().st_size,
+            "--optimizer", a.optimizer, "--seed", str(a.seed), "--corpus-mix", a.corpus_mix]
+    for flag, value in (("--lr", a.lr), ("--grad-clip", a.grad_clip)):
+        if value is not None:
+            base.extend((flag, str(value)))
+    cpu_name = platform.processor()
+    if os.name == "nt":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+                cpu_name = winreg.QueryValueEx(key, "ProcessorNameString")[0].strip()
+        except OSError:
+            pass
+    manifest = {"schema_version": 2, "status": "running", "executable": str(exe),
+                "started_utc": datetime.now(timezone.utc).isoformat(),
+                "executable_sha256": binary_hash, "sources": sources,
+                "corpus_bytes": sum(s["bytes"] for s in sources),
+                "cpu_name": cpu_name, "python_version": platform.python_version(),
+                "environment": {k: os.environ[k] for k in ("OMP_NUM_THREADS","OMP_PROC_BIND","OMP_PLACES","OMP_WAIT_POLICY","KMP_AFFINITY") if k in os.environ},
                 "source_revision_claimed": a.revision, "platform": platform.platform(),
                 "processor": os.environ.get("PROCESSOR_IDENTIFIER", platform.processor()),
                 "logical_cpus": os.cpu_count(), "machine_notes": a.machine_notes,
@@ -156,7 +203,7 @@ def main() -> int:
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     tokenizer_dir = output / "tokenizer"
     _, fit_wall = invoke(base + ["--threads", "1", "--retrain-tokenizer-only",
-                                 str(corpus)], tokenizer_dir)
+                                 *map(str, corpora)], tokenizer_dir, a.timeout)
     tokenizer = tokenizer_dir / "checkpoints" / "minima.bpe"
     manifest["tokenizer_file_sha256"] = sha256(tokenizer)
     manifest["tokenizer_build_process_seconds"] = fit_wall
@@ -180,8 +227,8 @@ def main() -> int:
                               "--validation-interval", str(a.steps),
                               "--checkpoint-interval", str(a.steps),
                               "--checkpoint-retention", "0", "--metrics", "metrics.csv",
-                              str(corpus)]
-            log, elapsed = invoke(command, directory)
+                              *map(str, corpora)]
+            log, elapsed = invoke(command, directory, a.timeout)
             meta = json.loads((directory / "metrics.csv.meta.json").read_text(encoding="utf-8"))
             key = identity(meta)
             if reference is None:
@@ -192,10 +239,15 @@ def main() -> int:
             row.update(repeat=repeat + 1, directory=directory.name,
                        checkpoint_sha256=sha256(directory / "checkpoints" / "minima.model"))
             rows.append(row)
+            # Persist completed trials immediately, even if a later trial fails.
+            with (output / "runs.csv").open("w", newline="", encoding="utf-8") as f:
+                writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+                writer.writeheader()
+                writer.writerows(rows)
             print(f"threads={threads} repeat={repeat + 1}: "
                   f"{row['core_tokens_per_second']:.2f} core tokens/s, "
                   f"{row['segment_tokens_per_second']:.2f} segment tokens/s", flush=True)
-    if sha256(exe) != binary_hash or sha256(corpus) != corpus_hash:
+    if sha256(exe) != binary_hash or any(sha256(c) != s["sha256"] for c, s in zip(corpora, sources)):
         raise ValueError("executable or corpus changed during benchmark")
     with (output / "runs.csv").open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
@@ -212,13 +264,47 @@ def main() -> int:
                         "median_segment_tokens_per_second": statistics.median(
                             r["segment_tokens_per_second"] for r in group),
                         "median_managed_peak_bytes": statistics.median(
-                            r["managed_peak_bytes"] for r in group)})
+                            r["managed_peak_bytes"] for r in group),
+                        "median_peak_working_set_bytes": statistics.median(r["peak_working_set_bytes"] for r in group),
+                        "max_peak_working_set_bytes": max(r["peak_working_set_bytes"] for r in group),
+                        "median_peak_commit_bytes": statistics.median(r["peak_commit_bytes"] for r in group),
+                        "median_mean_logical_cpus_used": statistics.median(r["mean_logical_cpus_used"] for r in group),
+                        "median_end_to_end_tokens_per_second": statistics.median(r["end_to_end_tokens_per_second"] for r in group),
+                        "median_final_validation_loss": statistics.median(r["final_validation_loss"] for r in group),
+                        "median_core_stage_seconds": {k: statistics.median(r[k] for r in group) for k in CORE}})
     baseline = summary[0]["median_core_tokens_per_second"]
     for row in summary:
         row["core_speedup_vs_lowest_threads"] = row["median_core_tokens_per_second"] / baseline
-    (output / "summary.json").write_text(json.dumps(
-        {"schema_version": 1, "baseline_threads": summary[0]["threads"],
-         "results": summary}, indent=2), encoding="utf-8")
+        row["relative_scaling_efficiency"] = row["core_speedup_vs_lowest_threads"] * summary[0]["threads"] / row["threads"]
+        row["dominant_core_stage"] = max(row["median_core_stage_seconds"], key=row["median_core_stage_seconds"].get)
+    hardware_keys = ("physical_memory_bytes","active_logical_cpus","affinity_group_logical_cpus",
+                     "openmp_version","msvc_full_version","pointer_bits")
+    hardware = {k: rows[0][k] for k in hardware_keys}
+    if any(r[k] != hardware[k] for r in rows for k in hardware_keys):
+        raise ValueError("hardware/build counters changed between trials")
+    manifest["hardware"] = hardware
+    manifest["status"] = "completed"
+    (output / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    report = {"schema_version": 2, "status": "completed", "baseline_threads": summary[0]["threads"],
+              "results": summary, "hardware": hardware,
+              "fastest_core_threads": max(summary, key=lambda r: r["median_core_tokens_per_second"])["threads"]}
+    (output / "summary.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    lines = ["# Minima CPU scaling benchmark", "",
+             f"CPU: {cpu_name}; logical CPUs: {hardware['active_logical_cpus']}; RAM: {hardware['physical_memory_bytes']/2**30:.2f} GiB",
+             f"Binary SHA-256: {binary_hash}", f"Steps per trial: {a.steps}; repeats: {a.repeats}", "",
+             "| Threads | Core tok/s | Segment tok/s | End-to-end tok/s | Peak WS MiB (median) | Peak commit MiB (median) | Avg logical CPUs | Scaling efficiency | Dominant stage |",
+             "|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
+    for r in summary:
+        lines.append(f"| {r['threads']} | {r['median_core_tokens_per_second']:.2f} | "
+                     f"{r['median_segment_tokens_per_second']:.2f} | {r['median_end_to_end_tokens_per_second']:.2f} | "
+                     f"{r['median_peak_working_set_bytes']/2**20:.2f} | {r['median_peak_commit_bytes']/2**20:.2f} | "
+                     f"{r['median_mean_logical_cpus_used']:.2f} | {r['relative_scaling_efficiency']:.1%} | {r['dominant_core_stage']} |")
+    lines += ["", f"Fastest measured core throughput: {report['fastest_core_threads']} threads.",
+              "", "Whole-process OS peaks include preprocessing, training, checkpoint checks and diagnostics. "
+              "Average CPU use is process CPU seconds divided by external elapsed time, not system CPU load. "
+              "A short CI run is a correctness smoke test, not sustained target-hardware evidence. "
+              "Losses are sampled nats per token, not independently measured language quality."]
+    (output / "report.md").write_text("\n".join(lines)+"\n", encoding="utf-8")
     print(f"Benchmark results: {output}")
     return 0
 

@@ -30,6 +30,8 @@
 #include <direct.h>
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <psapi.h>
+#pragma comment(lib, "Psapi.lib")
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -751,6 +753,49 @@ static void report_resource_preflight(const TrainOptions* options,
             printf("WARNING: checkpoint staging/rotation may require more free disk space.\n");
     } else printf("  Checkpoint volume availability: unknown (directory may not exist yet)\n");
     printf("  Estimates exclude some runtime overhead, mapping residency and external activity; no throughput/ETA inferred.\n\n");
+}
+
+/* OS counters cover the whole engine process, not just managed arenas.
+   Windows maintains the peak working-set/commit counters, so short-lived
+   spikes do not depend on a polling interval. */
+static unsigned long long filetime_ticks(FILETIME ft) {
+    ULARGE_INTEGER value;
+    value.LowPart=ft.dwLowDateTime; value.HighPart=ft.dwHighDateTime;
+    return value.QuadPart;
+}
+
+static void report_process_measurements(void) {
+    PROCESS_MEMORY_COUNTERS_EX memory;
+    ZeroMemory(&memory,sizeof(memory)); memory.cb=sizeof(memory);
+    FILETIME created, exited, kernel, user;
+    MEMORYSTATUSEX system_memory;
+    ZeroMemory(&system_memory,sizeof(system_memory)); system_memory.dwLength=sizeof(system_memory);
+    HANDLE process=GetCurrentProcess();
+    DWORD_PTR process_mask=0, system_mask=0;
+    if (!GetProcessMemoryInfo(process,(PROCESS_MEMORY_COUNTERS*)&memory,sizeof(memory)) ||
+        !GetProcessTimes(process,&created,&exited,&kernel,&user) ||
+        !GlobalMemoryStatusEx(&system_memory) ||
+        !GetProcessAffinityMask(process,&process_mask,&system_mask)) {
+        printf("PERF_PROCESS_UNAVAILABLE: Windows counter query failed\n");
+        return;
+    }
+    unsigned int affinity_cpus=0;
+    for (DWORD_PTR mask=process_mask; mask; mask>>=1) affinity_cpus+=(unsigned int)(mask&1u);
+    int omp_version=0, omp_threads=1, compiler_version=0;
+#ifdef _OPENMP
+    omp_version=_OPENMP;
+    omp_threads=omp_get_max_threads();
+#endif
+#ifdef _MSC_VER
+    compiler_version=_MSC_FULL_VER;
+#endif
+    printf("PERF_PROCESS_JSON {\"schema_version\":1,\"peak_working_set_bytes\":%zu,\"peak_commit_bytes\":%zu,\"private_commit_at_report_bytes\":%zu,\"page_fault_count\":%lu,\"user_cpu_seconds\":%.9g,\"kernel_cpu_seconds\":%.9g,\"physical_memory_bytes\":%llu,\"active_logical_cpus\":%lu,\"affinity_group_logical_cpus\":%u,\"openmp_version\":%d,\"openmp_max_threads\":%d,\"msvc_full_version\":%d,\"pointer_bits\":%u}\n",
+        (size_t)memory.PeakWorkingSetSize,(size_t)memory.PeakPagefileUsage,
+        (size_t)memory.PrivateUsage,(unsigned long)memory.PageFaultCount,
+        (double)filetime_ticks(user)*1e-7,(double)filetime_ticks(kernel)*1e-7,
+        (unsigned long long)system_memory.ullTotalPhys,
+        (unsigned long)GetActiveProcessorCount(ALL_PROCESSOR_GROUPS),affinity_cpus,
+        omp_version,omp_threads,compiler_version,(unsigned int)(sizeof(void*)*8u));
 }
 
 int main(int argc, char** argv) {
@@ -1655,6 +1700,7 @@ int main(int argc, char** argv) {
         profile_tokenizer_sample_seconds, profile_corpus_load_seconds,
         profile_tokenizer_train_seconds, profile_corpus_encode_seconds,
         memory_budget.peak, token_ids_mapping.size, memory_budget.failed);
+    report_process_measurements();
     printf("Engine budget high-water mark: %.2f GiB (arena + tracked heap); rejected allocations: %zu\n",
         (double)memory_budget.peak / (1024.0*1024.0*1024.0), memory_budget.failed);
     mapped_buffer_destroy(&token_ids_mapping);

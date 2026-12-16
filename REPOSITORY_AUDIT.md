@@ -128,3 +128,7 @@ A fixed synthetic byte-pattern learning gate now exercises AdamW and Lion, compa
 ### G4 verification and G5 implementation
 
 G4 passed Windows CI 49707431480 (AdamW 5.6300 to 0.0580, Lion 5.6300 to 0.0559, both 99.6% same-pattern accuracy, validation-tail isolation passed). G5 adds strict nontruncating framed evaluation, paired seeded objective tasks, immutable result directories, blank human scorecards, latency and provenance. CI runtime smoke and GUI command tests pending. Human scoring, independent text BPB and broad generalization remain open.
+
+### G6 process measurement follow-up
+
+G5 passed Windows CI 49712183343. G6 extends Q6 with Windows OS memory high-water marks, process CPU time, hardware/build provenance, ordered multiple corpus sources, partial trial persistence and readable stage/scaling report. CI verification and sustained target-machine measurements remain open; managed allocation peaks are not OS resident memory.

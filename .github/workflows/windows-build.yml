@@ -620,6 +620,8 @@ jobs:
           if ($summary.results.Count -ne 2 -or $summary.baseline_threads -ne 1) { throw "Benchmark report is incomplete." }
           $rows = @(Import-Csv .\minima_ci_benchmark\runs.csv)
           if ($rows.Count -ne 2 -or @($rows | Where-Object { [int]$_.target_tokens -ne 96 }).Count -ne 0) { throw "Benchmark workload mismatch." }
+          if (@($rows | Where-Object { [long]$_.peak_working_set_bytes -le 0 -or [long]$_.peak_commit_bytes -le 0 -or [int]$_.openmp_max_threads -ne [int]$_.threads }).Count -ne 0) { throw "OS process measurement missing." }
+          if (!(Test-Path .\minima_ci_benchmark\report.md)) { throw "Readable benchmark report missing." }
 
       - name: Preserve CPU benchmark logs on failure
         if: failure()
@@ -641,6 +643,7 @@ jobs:
             minima_ci_benchmark/manifest.json
             minima_ci_benchmark/runs.csv
             minima_ci_benchmark/summary.json
+            minima_ci_benchmark/report.md
             matmul_benchmark_1.csv
             matmul_benchmark_2.csv
           if-no-files-found: error

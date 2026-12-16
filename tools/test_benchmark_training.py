@@ -1,6 +1,6 @@
 import json
 import unittest
-from benchmark_training import CORE, ENGINE, identity, summarize
+from benchmark_training import CORE, ENGINE, OS_FIELDS, identity, summarize
 
 class BenchmarkTests(unittest.TestCase):
     def setUp(self):
@@ -12,6 +12,10 @@ class BenchmarkTests(unittest.TestCase):
                           final_validation_loss=3)
         self.engine = dict.fromkeys(ENGINE, 0)
         self.engine["schema_version"] = 1
+        self.os_stats = dict.fromkeys(OS_FIELDS, 0)
+        self.os_stats.update(schema_version=1, peak_working_set_bytes=1024, peak_commit_bytes=2048,
+                             physical_memory_bytes=4096, active_logical_cpus=8,
+                             openmp_max_threads=1, pointer_bits=64, user_cpu_seconds=2, kernel_cpu_seconds=1)
         self.meta = {"resumed": False, "model": {"dim": 32},
                      "data": {"mix": "sqrt"}, "training": {
                          "threads": 1, "batch_size": 1, "sequence_length": 8,
@@ -22,13 +26,17 @@ class BenchmarkTests(unittest.TestCase):
 
     def log(self):
         return ("PERF_TRAIN_JSON " + json.dumps(self.train) + "\n"
-                + "PERF_ENGINE_JSON " + json.dumps(self.engine))
+                + "PERF_ENGINE_JSON " + json.dumps(self.engine) + "\n"
+                + "PERF_PROCESS_JSON " + json.dumps(self.os_stats))
 
     def test_rates(self):
         r = summarize(self.log(), self.meta, 1, 2, 1, 8, 4)
         self.assertEqual(r["core_tokens_per_second"], 12.8)
         self.assertEqual(r["segment_tokens_per_second"], 8)
         self.assertEqual(r["core_ms_per_step"], 625)
+        self.assertEqual(r["mean_logical_cpus_used"], .75)
+        self.assertEqual(r["end_to_end_tokens_per_second"], 4)
+        self.assertEqual(r["peak_working_set_bytes"], 1024)
 
     def test_submillisecond_segment(self):
         for k in CORE:
@@ -37,6 +45,13 @@ class BenchmarkTests(unittest.TestCase):
         r = summarize(self.log(), self.meta, 1, 2, 1, 8, 0.1)
         self.assertAlmostEqual(r["segment_tokens_per_second"], 32000)
         self.assertAlmostEqual(r["core_tokens_per_second"], 160000)
+
+    def test_reject_missing_or_inconsistent_os_counters(self):
+        with self.assertRaises(ValueError):
+            summarize(self.log().split("\nPERF_PROCESS_JSON ")[0], self.meta, 1, 2, 1, 8, 4)
+        self.os_stats["openmp_max_threads"] = 2
+        with self.assertRaises(ValueError):
+            summarize(self.log(), self.meta, 1, 2, 1, 8, 4)
 
     def test_reject_zero_duration(self):
         self.train["segment_wall_seconds"] = 0
