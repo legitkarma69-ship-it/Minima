@@ -1526,7 +1526,12 @@ int main(int argc, char** argv) {
 
     const float saved_weight = model.tok_emb[0];
     const float saved_moment = opt.m_tok_emb[0];
-    const float saved_variance = opt.v_tok_emb[0];
+    /* Lion has only a first moment. The verification itself must not
+       dereference absent AdamW variance storage. */
+    const bool has_variance = opt.type == OPTIMIZER_ADAMW;
+    if ((has_variance && !opt.v_tok_emb) || (!has_variance && opt.v_tok_emb))
+        die("checkpoint optimizer variance storage does not match optimizer type");
+    const float saved_variance = has_variance ? opt.v_tok_emb[0] : 0.0f;
     const uint64_t saved_rng_state = rng.state;
     const float saved_schedule_lr = opt.schedule_base_lr;
     const int64_t saved_schedule_total = opt.schedule_total_steps;
@@ -1534,7 +1539,7 @@ int main(int argc, char** argv) {
     const int32_t saved_schedule_type = opt.schedule_type;
     model.tok_emb[0] += 1.0f;
     opt.m_tok_emb[0] += 1.0f;
-    opt.v_tok_emb[0] += 1.0f;
+    if (has_variance) opt.v_tok_emb[0] += 1.0f;
     rng.state ^= 0x55aa55aa55aa55aaULL;
 
     if (!checkpoint_load(model_path, &model, &opt,
@@ -1542,7 +1547,8 @@ int main(int argc, char** argv) {
         die("checkpoint round-trip load failed");
     if (model.tok_emb[0] != saved_weight ||
         opt.m_tok_emb[0] != saved_moment ||
-        opt.v_tok_emb[0] != saved_variance ||
+        opt.type != optimizer_type ||
+        (has_variance ? (!opt.v_tok_emb || opt.v_tok_emb[0] != saved_variance) : opt.v_tok_emb != NULL) ||
         opt.step != final_step || rng.state != saved_rng_state ||
         opt.schedule_base_lr != saved_schedule_lr ||
         opt.schedule_total_steps != saved_schedule_total ||
@@ -1577,7 +1583,7 @@ int main(int argc, char** argv) {
 
         const float guard_weight = model.tok_emb[0];
         const float guard_moment = opt.m_tok_emb[0];
-        const float guard_variance = opt.v_tok_emb[0];
+        const float guard_variance = has_variance ? opt.v_tok_emb[0] : 0.0f;
         const float guard_lr = opt.lr;
         const int64_t guard_step = opt.step;
         const uint64_t guard_rng = rng.state;
@@ -1587,14 +1593,14 @@ int main(int argc, char** argv) {
         const int32_t guard_schedule_type = opt.schedule_type;
         model.tok_emb[0] = guard_weight + 3.0f;
         opt.m_tok_emb[0] = guard_moment + 4.0f;
-        opt.v_tok_emb[0] = guard_variance + 5.0f;
+        if (has_variance) opt.v_tok_emb[0] = guard_variance + 5.0f;
         opt.lr = guard_lr + 0.125f;
         opt.step = guard_step + 7;
         rng.state ^= 0x1122334455667788ULL;
 
         const float expected_weight = model.tok_emb[0];
         const float expected_moment = opt.m_tok_emb[0];
-        const float expected_variance = opt.v_tok_emb[0];
+        const float expected_variance = has_variance ? opt.v_tok_emb[0] : 0.0f;
         const float expected_lr = opt.lr;
         const int64_t expected_step = opt.step;
         const uint64_t expected_rng = rng.state;
@@ -1602,7 +1608,8 @@ int main(int argc, char** argv) {
             &model, &opt, &rng, tokenizer_hash);
         const bool unchanged = model.tok_emb[0] == expected_weight &&
             opt.m_tok_emb[0] == expected_moment &&
-            opt.v_tok_emb[0] == expected_variance &&
+            opt.type == optimizer_type &&
+            (has_variance ? (opt.v_tok_emb && opt.v_tok_emb[0] == expected_variance) : opt.v_tok_emb == NULL) &&
             opt.lr == expected_lr && opt.step == expected_step &&
             opt.schedule_base_lr == guard_schedule_lr &&
             opt.schedule_total_steps == guard_schedule_total &&
@@ -1611,7 +1618,7 @@ int main(int argc, char** argv) {
 
         model.tok_emb[0] = guard_weight;
         opt.m_tok_emb[0] = guard_moment;
-        opt.v_tok_emb[0] = guard_variance;
+        if (has_variance && opt.v_tok_emb) opt.v_tok_emb[0] = guard_variance;
         opt.lr = guard_lr;
         opt.step = guard_step;
         rng.state = guard_rng;

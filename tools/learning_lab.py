@@ -111,9 +111,10 @@ def run_arm(exe: Path, output: Path, name: str, corpus: bytes,
     with (directory / "engine.log").open("wb") as stream:
         result = subprocess.run(command, cwd=directory, stdout=stream,
                                 stderr=subprocess.STDOUT, timeout=timeout)
-    if result.returncode:
-        raise RuntimeError(f"{name}: exit {result.returncode}; see {directory / 'engine.log'}")
     log = (directory / "engine.log").read_text(encoding="utf-8", errors="replace")
+    if result.returncode:
+        print(f"{name}: last engine output:\n" + "\n".join(log.splitlines()[-50:]), flush=True)
+        raise RuntimeError(f"{name}: exit {result.returncode}; see {directory / 'engine.log'}")
     before = measured(log, "LEARNING_BASELINE_JSON ", 0)
     after = measured(log, "LEARNING_FINAL_JSON ", STEPS)
     perf = record(log, "PERF_TRAIN_JSON ")
@@ -190,8 +191,10 @@ def main() -> int:
             learning_checks(arm, matched)
             report["checks"][name] = "PASS"
             save()
-        isolation_checks(report["arms"][0], report["arms"][1])
-        report["checks"]["validation_tail_isolation"] = "PASS"
+            if name == "adamw_shifted":
+                isolation_checks(report["arms"][0], report["arms"][1])
+                report["checks"]["validation_tail_isolation"] = "PASS"
+                save()
         require(sha256(exe) == report["executable_sha256"], "executable changed during test")
         report["status"] = "passed"
         save()
