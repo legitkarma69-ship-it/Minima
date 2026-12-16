@@ -104,3 +104,7 @@ The Win32 shell is being split into focused modules while keeping the existing w
 This is an incremental extraction: concrete action callbacks and application/process state remain in the application file, while the page controls, layout, and command routing now sit behind dedicated interfaces. The goal is to keep each extraction behavior-preserving and independently buildable.
 
 The CLI additionally exposes `--preflight-only` and the Q6 CPU scaling runner. Dedicated GUI preflight/benchmark controls are not yet implemented. The GUI Monitor's working-set and private-commit measurements are distinct from the engine's managed allocation peak.
+
+### GUI maintenance pass
+
+Profile loading replaces the corpus list and preserves imported custom intervals and resource values. The three training presets use one reset routine and preserve corpus selection. Optimizer selection updates its fresh-training defaults; resume-only settings are locked. Chat and resume no longer reject a rebuilt active tokenizer if the engine can find the checkpoint's matching snapshot. The Advanced and Generation pages use dedicated top-aligned layouts, and captured layout rectangles scale with DPI. Auto settings includes Britannica in the default source estimate and maintains a valid warmup/horizon for small jobs.

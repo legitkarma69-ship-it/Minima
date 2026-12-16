@@ -37,7 +37,7 @@ static const wchar_t* const g_combo_defaults[5] = {
 
 static void load_edit_setting(const wchar_t* path, const wchar_t* key,
     HWND control, const wchar_t* fallback) {
-    wchar_t value[128];
+    wchar_t value[2048];
     GetPrivateProfileStringW(L"Training", key, fallback, value,
         (DWORD)_countof(value), path);
     SetWindowTextW(control, value);
@@ -71,7 +71,7 @@ static void migrate_long_run_intervals(const MinimaSettingsContext* context) {
 }
 
 static void save_edit_setting(const wchar_t* path, const wchar_t* key, HWND control) {
-    wchar_t value[128];
+    wchar_t value[2048];
     GetWindowTextW(control, value, (int)_countof(value));
     WritePrivateProfileStringW(L"Training", key, value, path);
 }
@@ -83,6 +83,8 @@ static void load_combo_setting(const wchar_t* path, const wchar_t* key,
         (DWORD)_countof(value), path);
     LRESULT index = SendMessageW(control, CB_FINDSTRINGEXACT,
         (WPARAM)-1, (LPARAM)value);
+    if (index < 0) index = SendMessageW(control, CB_FINDSTRINGEXACT,
+        (WPARAM)-1, (LPARAM)fallback);
     if (index >= 0) SendMessageW(control, CB_SETCURSEL, (WPARAM)index, 0);
 }
 
@@ -99,7 +101,8 @@ void minima_settings_load(const MinimaSettingsContext* context) {
     for (int i = 0; i < 43; ++i)
         load_edit_setting(context->path, g_edit_keys[i],
             context->edit_controls[i], g_edit_defaults[i]);
-    migrate_long_run_intervals(context);
+    if (!GetPrivateProfileIntW(L"UI", L"training_defaults_version", 0, context->path))
+        migrate_long_run_intervals(context);
     for (int i = 0; i < 5; ++i)
         load_combo_setting(context->path, g_combo_keys[i],
             context->combo_controls[i], g_combo_defaults[i]);
@@ -125,6 +128,7 @@ void minima_settings_load(const MinimaSettingsContext* context) {
         GetPrivateProfileStringW(L"Training", L"prebuilt_sampling", L"",
             context->prebuilt_sampling, 64, context->path);
 
+    SendMessageW(context->corpus_control, LB_RESETCONTENT, 0, 0);
     int count = GetPrivateProfileIntW(L"Corpus", L"count", 0, context->path);
     if (count < 0) count = 0;
     if (count > 32) count = 32;
@@ -133,7 +137,8 @@ void minima_settings_load(const MinimaSettingsContext* context) {
         _snwprintf_s(key, _countof(key), _TRUNCATE, L"file%d", i);
         GetPrivateProfileStringW(L"Corpus", key, L"", file_path,
             (DWORD)_countof(file_path), context->path);
-        if (file_path[0])
+        if (file_path[0] && SendMessageW(context->corpus_control,
+                LB_FINDSTRINGEXACT, (WPARAM)-1, (LPARAM)file_path) == LB_ERR)
             SendMessageW(context->corpus_control, LB_ADDSTRING, 0, (LPARAM)file_path);
     }
     if (context->update_fresh_only_controls)

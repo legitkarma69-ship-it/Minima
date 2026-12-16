@@ -16,7 +16,7 @@ static BOOL is_advanced_page_control(HWND child) {
 
 static BOOL is_chat_page_control(HWND child) {
     return child == g_group_output || child == g_output_label ||
-        child == g_chat_display || child == g_chat_input || child == g_clear_chat || child == g_eval_button || child == g_compare_runs_button ||
+        child == g_chat_display || child == g_chat_input || child == g_clear_chat || child == g_eval_button ||
         child == GetDlgItem(g_window, IDC_STATUS) ||
         child == GetDlgItem(g_window, IDC_CHAT_START) ||
         child == GetDlgItem(g_window, IDC_CHAT_SEND) ||
@@ -74,7 +74,7 @@ void gui_layout_layout_controls(HWND hwnd) {
     const int output_bottom=height-bottom_h-scale_px(30);
     const int output_h=output_bottom-output_top;
     const int left_w=(inner-gap)*56/100, right_x=pad+left_w+gap, right_w=inner-left_w-gap;
-    const int advanced_y=work_top+scale_px(106);
+    const int advanced_y=scale_px(48);
     if(g_main_tabs) {
         MoveWindow(g_main_tabs,pad,scale_px(6),inner,scale_px(28),TRUE);
         TabCtrl_SetItemSize(g_main_tabs, scale_px(150), scale_px(23));
@@ -90,9 +90,9 @@ void gui_layout_layout_controls(HWND hwnd) {
     if(g_group_training)MoveWindow(g_group_training,pad,work_top+scale_px(54),left_w,scale_px(48),TRUE);
     if(g_group_advanced)MoveWindow(g_group_advanced,pad,advanced_y,scale_px(220),scale_px(24),TRUE);
     if(g_group_monitor)MoveWindow(g_group_monitor,right_x,work_top,right_w,scale_px(430),TRUE);
-    if(g_group_generation)MoveWindow(g_group_generation,pad,work_top,inner,scale_px(160),TRUE);
-    if(g_status_bar)MoveWindow(g_status_bar,pad,height-bottom_h-scale_px(22),inner,scale_px(18),TRUE);
-    const int gy = work_top + scale_px(34);
+    if(g_group_generation)MoveWindow(g_group_generation,pad,scale_px(46),inner,scale_px(220),TRUE);
+    if(g_status_bar)MoveWindow(g_status_bar,pad,height-scale_px(26),inner,scale_px(20),TRUE);
+    const int gy = scale_px(82);
     MoveWindow(GetDlgItem(hwnd,IDC_GEN_TEMP_LABEL),pad+scale_px(8),gy+scale_px(3),scale_px(45),scale_px(18),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_GEN_TEMP),pad+scale_px(55),gy,scale_px(55),scale_px(23),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_GEN_TOPK_LABEL),pad+scale_px(130),gy+scale_px(3),scale_px(42),scale_px(18),TRUE);
@@ -118,7 +118,7 @@ void gui_layout_layout_controls(HWND hwnd) {
     MoveWindow(GetDlgItem(hwnd,IDC_GEN_SEED_LABEL),pad+scale_px(8),gy3+scale_px(3),scale_px(90),scale_px(18),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_GEN_SEED),pad+scale_px(100),gy3,scale_px(100),scale_px(23),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_GEN_STOP_LABEL),pad+scale_px(220),gy3+scale_px(3),scale_px(90),scale_px(18),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_STOP),pad+scale_px(312),gy3,scale_px(500),scale_px(23),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_GEN_STOP),pad+scale_px(312),gy3,inner-scale_px(440),scale_px(23),TRUE);
 
     if(g_graph)MoveWindow(g_graph,right_x+scale_px(8),work_top+scale_px(22),right_w-scale_px(16),scale_px(220),TRUE);
     if(g_resource_status)MoveWindow(g_resource_status,right_x+scale_px(8),work_top+scale_px(244),right_w-scale_px(16),scale_px(20),TRUE);
@@ -144,18 +144,19 @@ void gui_layout_layout_controls(HWND hwnd) {
            child==g_group_advanced||child==g_group_monitor||child==g_group_output||child==g_group_generation||child==g_status_bar||child==g_main_tabs||child==g_corpus||
            child==g_graph||child==g_log||child==g_chat_display||child==g_chat_input||child==g_chat_test||child==g_clear_chat||child==g_clear_logs||child==g_eval_button||child==g_compare_runs_button||child==g_log_label||child==g_resource_status||child==g_cpu_limit||child==g_ram_limit||child==g_arena_budget||child==g_cpu_warning||child==g_ram_warning||child==g_resource_profile||is_generation_page_control(child)||GetDlgCtrlID(child)==IDC_SAVE_PROFILE||GetDlgCtrlID(child)==IDC_LOAD_PROFILE)continue;
         int id=GetDlgCtrlID(child);
+        if ((id >= IDC_CPU_LIMIT_LABEL && id <= IDC_RESOURCE_PROFILE) || id==IDC_PAUSE) continue;
+        if (child == g_output_label || child == g_group_advanced) continue;
         if(id==IDC_ADD||id==IDC_REMOVE||id==IDC_BASIC_DEFAULTS||id==IDC_RELIABLE_DEFAULTS||id==IDC_VOCAB4096_DEFAULTS||id==IDC_START||id==IDC_STOP||id==IDC_CHAT_START||
            id==IDC_SAVE_NOW||id==IDC_REBUILD_TOKENIZER||id==IDC_AUTO_SETTINGS||id==IDC_STATUS||
            id==IDC_CHAT_SEND||id==IDC_CHAT_STOP||id==IDC_LOG||id==IDC_CLEAR_CHAT||id==IDC_CLEAR_LOGS||id==IDC_RUN_EVAL)continue;
         int oy=r.top;
-        if(oy>=scale_px(168)&&oy<scale_px(250)){
+        if (is_advanced_page_control(child)) {
+            const int x=pad+scale_px(8)+r.left;
+            const int y=advanced_y+scale_px(36)+oy-scale_px(258);
+            MoveWindow(child,x,y,r.right-r.left,r.bottom-r.top,TRUE);
+        } else if(oy>=scale_px(168)&&oy<scale_px(236)){
             int x=pad+scale_px(8)+(int)((r.left-scale_px(12))*xs);
             int y=work_top+scale_px(19)+(oy-scale_px(168));
-            int w=(int)((r.right-r.left)*xs);
-            MoveWindow(child,x,y,w>scale_px(20)?w:scale_px(20),r.bottom-r.top,TRUE);
-        }else if(oy>=scale_px(258)&&oy<scale_px(470)){
-            int x=pad+scale_px(8)+(int)((r.left-scale_px(12))*xs);
-            int y=advanced_y+scale_px(28)+(oy-scale_px(258));
             int w=(int)((r.right-r.left)*xs);
             MoveWindow(child,x,y,w>scale_px(20)?w:scale_px(20),r.bottom-r.top,TRUE);
         }
@@ -178,10 +179,10 @@ void gui_layout_layout_controls(HWND hwnd) {
     if(g_active_page==3)
         MoveWindow(GetDlgItem(hwnd,IDC_STATUS),width-pad-scale_px(150),
             output_top+scale_px(4),scale_px(140),scale_px(18),TRUE);
-    if(g_chat_display)MoveWindow(g_chat_display,pad,output_top+scale_px(24),inner,output_h-scale_px(68),TRUE);
+    if(g_chat_display)MoveWindow(g_chat_display,pad,output_top+scale_px(30),inner,output_h-scale_px(68),TRUE);
     if(g_log)MoveWindow(g_log,pad,output_top+scale_px(24),inner,output_h-scale_px(68),TRUE);
     const int chat_y=height-bottom_h-scale_px(72);
-    if(g_chat_input)MoveWindow(g_chat_input,g_active_page==3?pad+scale_px(270):pad,chat_y,inner-scale_px(500),scale_px(42),TRUE);
+    if(g_chat_input)MoveWindow(g_chat_input,pad,chat_y+scale_px(34),inner-scale_px(230),scale_px(28),TRUE);
     if(g_active_page==3) {
         MoveWindow(GetDlgItem(hwnd,IDC_CHAT_START),pad,chat_y,scale_px(104),scale_px(28),TRUE);
         MoveWindow(g_eval_button,pad+scale_px(112),chat_y,scale_px(150),scale_px(28),TRUE);
@@ -191,9 +192,9 @@ void gui_layout_layout_controls(HWND hwnd) {
         MoveWindow(g_compare_runs_button,width-pad-scale_px(240),output_top+scale_px(2),scale_px(120),scale_px(24),TRUE);
         MoveWindow(g_clear_logs,width-pad-scale_px(112),output_top+scale_px(2),scale_px(100),scale_px(24),TRUE);
     }
-    if(g_chat_test)MoveWindow(g_chat_test,pad+scale_px(820),gy3,scale_px(100),scale_px(23),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_CHAT_SEND),width-pad-scale_px(218),chat_y,scale_px(108),scale_px(28),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_CHAT_STOP),width-pad-scale_px(104),chat_y,scale_px(104),scale_px(28),TRUE);
+    if(g_chat_test)MoveWindow(g_chat_test,width-pad-scale_px(110),gy3,scale_px(110),scale_px(23),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_CHAT_SEND),width-pad-scale_px(218),chat_y+scale_px(34),scale_px(108),scale_px(28),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_CHAT_STOP),width-pad-scale_px(104),chat_y+scale_px(34),scale_px(104),scale_px(28),TRUE);
 }
 
 
@@ -218,4 +219,11 @@ void gui_layout_scale_children(HWND hwnd, UINT old_dpi, UINT new_dpi) {
     if (!new_dpi) new_dpi = old_dpi;
     DpiScaleContext context = { hwnd, old_dpi, new_dpi };
     EnumChildWindows(hwnd, scale_child_for_dpi, (LPARAM)&context);
+    for (int i=0;i<g_initial_rect_count;++i) {
+        RECT* r=&g_initial_rects[i].rect;
+        r->left=MulDiv(r->left,(int)new_dpi,(int)old_dpi);
+        r->top=MulDiv(r->top,(int)new_dpi,(int)old_dpi);
+        r->right=MulDiv(r->right,(int)new_dpi,(int)old_dpi);
+        r->bottom=MulDiv(r->bottom,(int)new_dpi,(int)old_dpi);
+    }
 }
