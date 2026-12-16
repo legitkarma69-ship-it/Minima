@@ -28,6 +28,8 @@
 #include <share.h>
 #include <sys/stat.h>
 #include <direct.h>
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -80,6 +82,7 @@ typedef struct {
     bool beta1_explicit, beta2_explicit, epsilon_explicit;
     bool tokenizer_spread;
     bool tokenizer_only;
+    bool preflight_only;
     bool use_existing_tokenizer;
 } TrainOptions;
 
@@ -130,6 +133,7 @@ static void print_usage(const char* exe) {
     printf("  --source-weights CSV (positive multipliers, one per non-empty corpus file)\n");
     printf("  --retrain-tokenizer-only (rebuild minima.bpe from corpus and exit)\n");
     printf("  --use-existing-tokenizer (fresh model using a previously rebuilt minima.bpe)\n");
+    printf("  --preflight-only (read-only resource estimate; no training or artifact writes)\n");
     printf("  --diagnostics-only --help\n");
 }
 
@@ -324,7 +328,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     o->optimizer=OPTIMIZER_ADAMW; o->optimizer_explicit=false;
     o->learning_rate_explicit=false;
     o->total_steps=DEFAULT_TOTAL_STEPS; o->total_steps_explicit=false;
-    o->tokenizer_only=false; o->use_existing_tokenizer=false;
+    o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
@@ -343,6 +347,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
         else if (strcmp(argv[i], "--use-existing-tokenizer") == 0) {
             o->use_existing_tokenizer = true;
         }
+        else if (strcmp(argv[i], "--preflight-only") == 0) o->preflight_only=true;
         else if (strcmp(argv[i], "--chat") == 0) o->chat_mode=true;
         else if (strcmp(argv[i], "--steps") == 0 ||
             strcmp(argv[i], "--warmup") == 0 ||
@@ -541,7 +546,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
 static void ensure_checkpoint_storage(const char* directory,
     char* model_path, size_t model_capacity,
     char* tokenizer_path, size_t tokenizer_capacity,
-    char* best_model_path, size_t best_model_capacity) {
+    char* best_model_path, size_t best_model_capacity, bool read_only) {
     if (!directory || !directory[0] ||
         _snprintf_s(model_path, model_capacity, _TRUNCATE, "%s\\minima.model", directory) < 0 ||
         _snprintf_s(tokenizer_path, tokenizer_capacity, _TRUNCATE, "%s\\minima.bpe", directory) < 0 ||
@@ -549,6 +554,7 @@ static void ensure_checkpoint_storage(const char* directory,
             "%s\\minima.segment_best.model", directory) < 0)
         die("checkpoint directory path is invalid or too long");
 
+    if (read_only) return;
     if (_mkdir(directory) != 0 && errno != EEXIST)
         die("could not create checkpoint directory: %s", directory);
 
@@ -572,6 +578,145 @@ static void ensure_checkpoint_storage(const char* directory,
     }
 }
 
+/* Metadata only: do not read or tokenize corpus contents during preflight.
+   Missing optional files are skipped. Whitespace/BOM and chat markers are
+   resolved by the actual loader, so file-size projections are advisory. */
+static uint64_t preflight_source_bytes(const char* const* paths, size_t count,
+    size_t* existing, bool* complete) {
+    uint64_t total = 0;
+    *existing = 0;
+    *complete = true;
+    for (size_t i = 0; i < count; ++i) {
+        WIN32_FILE_ATTRIBUTE_DATA info;
+        if (!GetFileAttributesExA(paths[i], GetFileExInfoStandard, &info)) {
+            const DWORD error = GetLastError();
+            if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
+                *complete = false;
+            continue;
+        }
+        if (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            *complete = false;
+            continue;
+        }
+        const uint64_t size = ((uint64_t)info.nFileSizeHigh << 32) | info.nFileSizeLow;
+        if (!size) continue;
+        if (size > UINT64_MAX - total) {
+            *complete = false;
+            return UINT64_MAX;
+        }
+        total += size;
+        ++*existing;
+    }
+    return total;
+}
+
+static bool preflight_disk_free(const char* directory, uint64_t* bytes) {
+    ULARGE_INTEGER available;
+    if (!directory || !GetDiskFreeSpaceExA(directory, &available, NULL, NULL))
+        return false;
+    *bytes = (uint64_t)available.QuadPart;
+    return true;
+}
+
+static bool preflight_temp_free(uint64_t* bytes) {
+    char directory[MAX_PATH];
+    const DWORD n = GetTempPathA(MAX_PATH, directory);
+    return n > 0 && n < MAX_PATH && preflight_disk_free(directory, bytes);
+}
+
+static void report_resource_preflight(const TrainOptions* options,
+    OptimizerType optimizer_type, bool resume, bool diagnostics_only,
+    int steps, size_t activation_bytes, const char* const* paths,
+    const char* const* fallback_paths, size_t path_count, bool defaults) {
+    const double mib = 1024.0 * 1024.0;
+    const bool model_run = !options->tokenizer_only;
+    const bool train = model_run && !options->chat_mode;
+    const bool fit = !options->chat_mode && !resume && !options->use_existing_tokenizer;
+    size_t existing = 0;
+    bool complete = true;
+    uint64_t source_bytes = options->chat_mode ? 0 :
+        preflight_source_bytes(paths, path_count, &existing, &complete);
+    if (!options->chat_mode && !existing && defaults && complete)
+        source_bytes = preflight_source_bytes(fallback_paths, path_count, &existing, &complete);
+    const size_t weight_bytes = model_config_weight_bytes(&options->model);
+    if (!weight_bytes) die("invalid model configuration (resource preflight)");
+    const size_t moments = optimizer_type == OPTIMIZER_LION ? 1u : 2u;
+    const double weights = model_run ? (double)weight_bytes : 0;
+    const double optimizer = weights * moments;
+    const double gradients = train ? weights : 0;
+    const double activation = train ? (double)activation_bytes : 0;
+    const double restore_staging = resume ? weights + optimizer : 0;
+    const double core_floor = weights + optimizer +
+        (gradients + activation > restore_staging ? gradients + activation : restore_staging);
+    const double source_snapshot = train ? (double)source_bytes + 2.0 * existing + 1 : 0;
+    const double sample_bytes = fit ? (double)options->tokenizer_sample_bytes : 0;
+    const double sample_estimate = source_bytes && complete && sample_bytes > (double)source_bytes
+        ? (double)source_bytes : sample_bytes;
+    const double bpe_workspace = fit ? sample_estimate * 230.0 + 3.0 * mib : 0;
+    /* Planning sum, not a measured high-water mark. Arena pages remain
+       committed after cursor rewinds; the tokenizer estimate is approximate. */
+    const double managed_plan = core_floor + source_snapshot + sample_estimate + bpe_workspace;
+    const double mapping = train ? 2.0 * (source_snapshot + 2.0 * existing) : 0;
+    const double checkpoint_payload = model_run ? weights + optimizer + 124.0 : 0;
+    const double budget = (double)options->memory_budget_gb * 1024.0 * mib;
+    printf("\nResource preflight (before corpus reads and tokenizer fitting)\n");
+    printf("  Corpus metadata: %zu non-empty files, %.2f MiB raw bytes%s\n",
+        existing, (double)source_bytes / mib, complete ? "" : " (incomplete metadata)");
+    if (!existing && !options->chat_mode)
+        printf("  No non-empty source files located by metadata; loader will resolve fallback or report missing text.\n");
+    if (model_run) printf("  Parameters: %zu | weights %.2f MiB | optimizer %.2f MiB (%s)\n",
+        weight_bytes / sizeof(float), weights / mib, optimizer / mib,
+        optimizer_type == OPTIMIZER_LION ? "Lion" : "AdamW");
+    printf("  Gradients %.2f MiB | activation planning bound %.2f MiB | resume staging %.2f MiB\n",
+        gradients / mib, activation / mib, restore_staging / mib);
+    printf("  Corpus snapshot %.2f MiB | BPE sample %.2f MiB | BPE workspace planning allowance %.2f MiB\n",
+        source_snapshot / mib, sample_estimate / mib, bpe_workspace / mib);
+    printf("  Managed allocation planning sum: %.2f MiB (not measured resident RAM)\n", managed_plan / mib);
+    printf("  Token-map base disk capacity: %.2f MiB (chat EOS and exact source sizes resolved later)\n", mapping / mib);
+    if (train && !diagnostics_only) {
+        printf("  Checkpoint payload estimate: %.2f MiB each; retention %d; allow extra space for staging, best and older larger models.\n",
+            checkpoint_payload / mib, options->checkpoint_retention);
+        printf("  Requested training targets: %llu tokens (%d steps; validation and preprocessing excluded)\n",
+            (unsigned long long)steps * (unsigned long long)options->batch_size *
+                (unsigned long long)options->sequence_length, steps);
+    }
+    if (budget > 0) {
+        printf("  Managed budget: %.2f MiB\n", budget / mib);
+        /* Activation is a conservative upper estimate, so do not reject
+           solely from it. Weights/moments/gradients and restore staging are
+           actual required payloads, excluding allocation alignment. */
+        const double mandatory = weights + optimizer +
+            (gradients > restore_staging ? gradients : restore_staging);
+        if (mandatory > budget)
+            die("resource preflight: required model/optimizer/gradient or restore payload exceeds --memory-budget-gb");
+        if (managed_plan > budget)
+            printf("WARNING: resource preflight planning sum exceeds managed memory budget; actual allocator guards remain authoritative.\n");
+    }
+    if (train && source_bytes >= (uint64_t)INT_MAX)
+        printf("WARNING: raw source sizes approach/exceed the current INT_MAX corpus/token mapping envelope; actual usable input is checked by the loader.\n");
+    MEMORYSTATUSEX status;
+    memset(&status, 0, sizeof(status));
+    status.dwLength = sizeof(status);
+    if (GlobalMemoryStatusEx(&status)) {
+        printf("  Windows available physical RAM: %.2f MiB | available commit: %.2f MiB (point-in-time, not reservations)\n",
+            (double)status.ullAvailPhys / mib, (double)status.ullAvailPageFile / mib);
+        if (managed_plan > (double)status.ullAvailPageFile)
+            printf("WARNING: managed allocation planning sum exceeds currently available commit.\n");
+    } else printf("  Windows memory availability: unknown\n");
+    uint64_t free_bytes = 0;
+    if (train && preflight_temp_free(&free_bytes)) {
+        printf("  Temporary volume available: %.2f MiB\n", (double)free_bytes / mib);
+        if (mapping > (double)free_bytes)
+            printf("WARNING: estimated token-map capacity exceeds currently available temporary disk space.\n");
+    } else if (train) printf("  Temporary volume availability: unknown\n");
+    if (preflight_disk_free(options->checkpoint_dir, &free_bytes)) {
+        printf("  Checkpoint volume available: %.2f MiB\n", (double)free_bytes / mib);
+        if (train && !diagnostics_only && checkpoint_payload * 3.0 > (double)free_bytes)
+            printf("WARNING: checkpoint staging/rotation may require more free disk space.\n");
+    } else printf("  Checkpoint volume availability: unknown (directory may not exist yet)\n");
+    printf("  Estimates exclude some runtime overhead, mapping residency and external activity; no throughput/ETA inferred.\n\n");
+}
+
 int main(int argc, char** argv) {
     /* Keep redirected GUI output responsive instead of fully buffered. */
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -583,14 +728,11 @@ int main(int argc, char** argv) {
     TrainOptions options;
     const int user_path_count = parse_arguments(argc, argv,
         &resume, &diagnostics_only, &steps_to_run, user_paths, &options);
-    if (!options.chat_mode && !options.tokenizer_only &&
-        !reserve_run_outputs(options.metrics_path))
-        die("metrics CSV or sidecar already exists, or cannot be created: %s; use a new --metrics path or archive both files", options.metrics_path);
     char model_path[4096], tokenizer_path[4096], best_model_path[4096];
     char previous_model_path[4096];
     ensure_checkpoint_storage(options.checkpoint_dir,
         model_path, sizeof(model_path), tokenizer_path, sizeof(tokenizer_path),
-        best_model_path, sizeof(best_model_path));
+        best_model_path, sizeof(best_model_path), options.preflight_only);
     const int previous_path_len = snprintf(previous_model_path,
         sizeof(previous_model_path), "%s.prev.1", model_path);
     if (previous_path_len < 0 ||
@@ -638,6 +780,32 @@ int main(int argc, char** argv) {
         printf("Steps this run: %d%s\n\n", steps_to_run,
             resume ? " (resume)" : "");
 
+    const char* project_paths[] = {
+        "../data/books.txt",
+        "../data/chatlogs.txt",
+        "../data/britannica.txt"
+    };
+    const char* root_paths[] = {
+        "data/books.txt",
+        "data/chatlogs.txt",
+        "data/britannica.txt"
+    };
+    const char* const* corpus_paths = user_path_count > 0
+        ? user_paths : project_paths;
+    size_t corpus_path_count = user_path_count > 0
+        ? (size_t)user_path_count : 3u;
+    const bool default_paths = user_path_count == 0;
+
+    report_resource_preflight(&options, optimizer_type, resume, diagnostics_only,
+        steps_to_run, activation_bytes, corpus_paths, root_paths, corpus_path_count, default_paths);
+    if (options.preflight_only) {
+        printf("Resource preflight complete (read-only; no artifacts written).\n");
+        return 0;
+    }
+    if (!options.chat_mode && !options.tokenizer_only &&
+        !reserve_run_outputs(options.metrics_path))
+        die("metrics CSV or sidecar already exists, or cannot be created: %s; use a new --metrics path or archive both files", options.metrics_path);
+
     if (!optim_check_adamw())
         die("AdamW numerical regression check failed");
     printf("AdamW bias-correction check: PASS\n");
@@ -673,22 +841,6 @@ int main(int argc, char** argv) {
     // ------------------------------------------------------------------
     // 2. Select corpus sources and sample the tokenizer directly from disk
     // ------------------------------------------------------------------
-    const char* project_paths[] = {
-        "../data/books.txt",
-        "../data/chatlogs.txt",
-        "../data/britannica.txt"
-    };
-    const char* root_paths[] = {
-        "data/books.txt",
-        "data/chatlogs.txt",
-        "data/britannica.txt"
-    };
-    const char* const* corpus_paths = user_path_count > 0
-        ? user_paths : project_paths;
-    size_t corpus_path_count = user_path_count > 0
-        ? (size_t)user_path_count : 3u;
-    const bool default_paths = user_path_count == 0;
-
     uint8_t* tokenizer_sample = NULL;
     size_t tokenizer_sample_len = 0;
     size_t tokenizer_sample_segment_ends[CORPUS_MAX_SAMPLE_SEGMENTS];
@@ -737,7 +889,8 @@ int main(int argc, char** argv) {
 
     // Tokenizer-only mode deliberately does not load the complete corpus.
     // This keeps a 900+ MiB source set out of RAM while rebuilding minima.bpe.
-    const size_t max_corpus_bytes = SIZE_MAX;
+    /* Enforce the engine's supported byte envelope before allocating the corpus. */
+    const size_t max_corpus_bytes = (size_t)INT_MAX;
     Corpus loaded_corpus;
     bool have_corpus = false;
     if (!options.tokenizer_only && !options.chat_mode) {
@@ -943,8 +1096,13 @@ int main(int argc, char** argv) {
         die("token ID mapping size overflow");
     MappedBuffer token_ids_mapping;
     memset(&token_ids_mapping, 0, sizeof(token_ids_mapping));
-    if (!mapped_buffer_create(&token_ids_mapping,
-            token_capacity * sizeof(uint16_t)))
+    uint64_t temporary_free = 0;
+    const size_t mapping_bytes = token_capacity * sizeof(uint16_t);
+    if (preflight_temp_free(&temporary_free) && (uint64_t)mapping_bytes > temporary_free)
+        die("insufficient temporary disk space for token-ID mapping: need %.2f MiB, available %.2f MiB",
+            (double)mapping_bytes / (1024.0 * 1024.0),
+            (double)temporary_free / (1024.0 * 1024.0));
+    if (!mapped_buffer_create(&token_ids_mapping, mapping_bytes))
         die("could not create disk-backed token ID mapping");
     uint16_t* all_ids = (uint16_t*)token_ids_mapping.data;
     TrainSourceSpan train_sources[TRAIN_MAX_SOURCES];

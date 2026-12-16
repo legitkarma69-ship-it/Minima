@@ -52,6 +52,19 @@ bool model_config_validate(const ModelConfig* config) {
         config->max_seq <= MODEL_MAX_SEQ_LIMIT;
 }
 
+size_t model_config_weight_bytes(const ModelConfig* config) {
+    if (!model_config_validate(config)) return 0;
+    const size_t dim = (size_t)config->dim;
+    const size_t layers = (size_t)config->n_layers;
+    const size_t ffn = (size_t)config->ffn_dim;
+    const size_t kv_dim = (size_t)model_kv_head_count(config->n_heads) *
+        (size_t)(config->dim / config->n_heads);
+    const size_t params = (size_t)config->vocab_size * dim +
+        layers * ((dim + 2 * kv_dim) * dim + dim * dim +
+            3 * ffn * dim + 2 * dim) + dim;
+    return params * sizeof(float);
+}
+
 bool model_validate(const Model* model) {
     if (!model) return false;
     const ModelConfig config = {
@@ -68,8 +81,6 @@ bool model_validate(const Model* model) {
         return false;
 
     const size_t dim = (size_t)model->dim;
-    const size_t layers = (size_t)model->n_layers;
-    const size_t ffn = (size_t)model->ffn_dim;
     const int expected_kv_heads = model_kv_head_count(model->n_heads);
     const size_t kv_dim = (size_t)expected_kv_heads *
         (size_t)(model->dim / model->n_heads);
@@ -77,15 +88,7 @@ bool model_validate(const Model* model) {
     if (model->n_kv_heads != expected_kv_heads ||
         model->kv_dim != (int)kv_dim || model->qkv_dim != (int)qkv_dim)
         return false;
-    const size_t params =
-        (size_t)model->vocab_size * dim +
-        layers * qkv_dim * dim +
-        layers * dim * dim +
-        layers * ffn * dim * 2 +
-        layers * dim * ffn +
-        layers * dim * 2 + dim;
-    return params <= SIZE_MAX / sizeof(float) &&
-        model->weight_bytes == params * sizeof(float);
+    return model->weight_bytes == model_config_weight_bytes(&config);
 }
 
 // ------------------------------------------------------------------

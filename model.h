@@ -47,6 +47,8 @@ bool model_init_config(Model* m, Arena* arena, uint64_t seed, const ModelConfig*
 
 /* Shared invariants used by initialization, forward/backward, and training. */
 bool model_config_validate(const ModelConfig* config);
+/* Exact weight payload size for a supported configuration; zero if invalid. */
+size_t model_config_weight_bytes(const ModelConfig* config);
 bool model_validate(const Model* model);
 
 // Convenience: number of parameters

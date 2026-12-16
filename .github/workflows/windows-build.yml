@@ -104,6 +104,22 @@ jobs:
             [System.Text.UTF8Encoding]::new($false)
           )
 
+      - name: Verify read-only early resource preflight
+        shell: pwsh
+        run: |
+          $dir = ".\minima_ci_preflight_unused"
+          $metrics = ".\minima_ci_preflight.csv"
+          $output = & ".\x64\Release\Minima.exe" --preflight-only --vocab-size 300 --dim 96 --layers 3 --heads 4 --ffn-dim 192 --sequence-length 8 --max-seq 80 --batch-size 1 --memory-budget-gb 1 --checkpoint-dir $dir --metrics $metrics ".\minima_ci_corpus.txt" 2>&1
+          $output | ForEach-Object { Write-Host $_ }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $report = $output -join " "
+          if ($report -notmatch "Parameters: 278304" -or $report -notmatch "Resource preflight complete" -or $report -notmatch "Temporary volume available") {
+            throw "Preflight did not report expected model or resource metadata."
+          }
+          if ($report -match "Tokenizer trainer sample:|loaded:|Gradient allocation layout:" -or (Test-Path $dir) -or (Test-Path $metrics) -or (Test-Path "$metrics.meta.json")) {
+            throw "Read-only preflight performed preparation or created artifacts."
+          }
+
       - name: Test shared arena memory budget
         shell: pwsh
         run: |
