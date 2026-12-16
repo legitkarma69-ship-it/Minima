@@ -495,8 +495,13 @@ static CorpusLoadResult corpus_sample_segmented(Arena* arena,
         FILE* f = NULL;
         size_t bom = 0;
         if (!files[i].data) {
+#ifdef _MSC_VER
+            if (fopen_s(&f, files[i].path, "rb") != 0 || !f)
+                return CORPUS_LOAD_ERROR;
+#else
             f = fopen(files[i].path, "rb");
             if (!f) return CORPUS_LOAD_ERROR;
+#endif
             uint8_t prefix[3] = {0, 0, 0};
             const size_t prefix_len = fread(prefix, 1, sizeof(prefix), f);
             if (ferror(f)) {
