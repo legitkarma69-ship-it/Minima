@@ -198,6 +198,8 @@ def add(root,args):
         raise ValueError("queued corpus sources must be .txt files")
     settings = settings_from(args)
     validate_settings(settings,len(paths))
+    if len(args.label)>200 or any(ord(ch)<32 or ord(ch)==127 for ch in args.label):
+        raise ValueError("label must be at most 200 printable characters")
     if args.timeout < 1 or args.grace < 1:
         raise ValueError("positive timeout and checkpoint grace required")
     job = {"schema_version":1,"id":uuid.uuid4().hex[:12],
@@ -215,6 +217,8 @@ def add(root,args):
 
 def command(job):
     s=job["settings"]
+    if not 1<=len(job["sources"])<=32 or any(Path(x["path"]).suffix.lower()!=".txt" for x in job["sources"]):
+        raise ValueError("invalid queued source list")
     validate_settings(s,len(job["sources"]))
     result=[job["executable"]["path"]]
     for k,v in s.items():
@@ -470,7 +474,8 @@ def review(root,args):
             if job["status"]!="completed" or not job.get("result"):
                 raise ValueError("only a completed, verified experiment may be accepted")
             for item in (job["result"]["checkpoint"],job["result"]["tokenizer"]):
-                if sha256(Path(item["path"]))!=item["sha256"]:
+                artifact=Path(item["path"]).resolve(strict=True)
+                if artifact.parent != (path/"attempt"/"checkpoints").resolve() or sha256(artifact)!=item["sha256"]:
                     raise ValueError("candidate artifact changed since completion")
             atomic_json(path/"candidate.json",{"schema_version":1,"job":job["id"],
                 "settings":job["settings"],"sources":job["sources"],

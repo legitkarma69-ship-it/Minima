@@ -36,7 +36,7 @@ static BOOL is_logs_page_control(HWND child) {
 static BOOL is_tools_page_control(HWND child) {
     const int id = GetDlgCtrlID(child);
     return (id >= IDC_PREFLIGHT && id <= IDC_TOOLS_CANCEL) ||
-        (id >= IDC_CHECKPOINT_PATH_LABEL && id <= IDC_EVIDENCE_REPORT);
+        (id >= IDC_CHECKPOINT_PATH_LABEL && id <= IDC_QUEUE_REJECT);
 }
 
 static BOOL CALLBACK apply_page_visibility(HWND child, LPARAM page_parameter) {
@@ -207,7 +207,7 @@ void gui_layout_layout_controls(HWND hwnd) {
     MoveWindow(GetDlgItem(hwnd,IDC_CHAT_STOP),width-pad-scale_px(104),chat_y+scale_px(34),scale_px(104),scale_px(28),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_LAB_PROMPT_LABEL),pad+scale_px(8),gy3+scale_px(44),scale_px(100),scale_px(20),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_LAB_PROMPT),pad+scale_px(112),gy3+scale_px(40),inner-scale_px(126),scale_px(28),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_TOOLS_GROUP),pad,scale_px(46),inner,scale_px(530),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_TOOLS_GROUP),pad,scale_px(46),inner,scale_px(622),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_TOOLS_NOTE),pad+scale_px(16),scale_px(72),inner-scale_px(32),scale_px(76),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_PREFLIGHT),pad+scale_px(16),scale_px(158),scale_px(160),scale_px(32),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_DIAGNOSTICS),pad+scale_px(184),scale_px(158),scale_px(160),scale_px(32),TRUE);
@@ -231,6 +231,16 @@ void gui_layout_layout_controls(HWND hwnd) {
     MoveWindow(GetDlgItem(hwnd,IDC_BENCHMARK_RUN),pad+scale_px(16),scale_px(500),scale_px(180),scale_px(32),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_BENCHMARK_REPORTS),pad+scale_px(204),scale_px(500),scale_px(190),scale_px(32),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_EVIDENCE_REPORT),pad+scale_px(402),scale_px(500),scale_px(190),scale_px(32),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_LABEL),pad+scale_px(16),scale_px(548),scale_px(110),scale_px(20),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_LABEL_EDIT),pad+scale_px(126),scale_px(544),scale_px(240),scale_px(26),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_ADD),pad+scale_px(378),scale_px(542),scale_px(180),scale_px(30),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_RUN),pad+scale_px(566),scale_px(542),scale_px(124),scale_px(30),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_STATUS),pad+scale_px(16),scale_px(582),scale_px(150),scale_px(30),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_FOLDER),pad+scale_px(174),scale_px(582),scale_px(192),scale_px(30),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_ID_LABEL),pad+scale_px(16),scale_px(628),scale_px(110),scale_px(20),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_ID),pad+scale_px(126),scale_px(624),scale_px(240),scale_px(26),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_ACCEPT),pad+scale_px(378),scale_px(622),scale_px(150),scale_px(30),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_REJECT),pad+scale_px(536),scale_px(622),scale_px(154),scale_px(30),TRUE);
 }
 
 

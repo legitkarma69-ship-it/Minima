@@ -50,7 +50,7 @@ extern HWND g_group_corpus, g_group_model, g_group_training;
 extern HWND g_group_advanced, g_group_monitor, g_group_output, g_output_label;
 extern HWND g_advanced_controls[64];
 extern int g_advanced_control_count;
-extern GuiInitialRect g_initial_rects[192];
+extern GuiInitialRect g_initial_rects[224];
 extern int g_initial_rect_count;
 extern int g_active_page;
 extern BOOL g_advanced_expanded;
@@ -120,4 +120,14 @@ extern HWND g_status_bar;
 #define IDC_BENCHMARK_RUN 1097
 #define IDC_BENCHMARK_REPORTS 1098
 #define IDC_EVIDENCE_REPORT 1099
+#define IDC_QUEUE_LABEL 1100
+#define IDC_QUEUE_LABEL_EDIT 1101
+#define IDC_QUEUE_ADD 1102
+#define IDC_QUEUE_RUN 1103
+#define IDC_QUEUE_STATUS 1104
+#define IDC_QUEUE_FOLDER 1105
+#define IDC_QUEUE_ID_LABEL 1106
+#define IDC_QUEUE_ID 1107
+#define IDC_QUEUE_ACCEPT 1108
+#define IDC_QUEUE_REJECT 1109
 #endif
