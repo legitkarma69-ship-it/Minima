@@ -539,6 +539,28 @@ jobs:
             throw "One-thread uninterrupted and segmented checkpoints differ."
           }
 
+      - name: Test benchmark measurement parsing
+        run: python tools/test_benchmark_training.py
+
+      - name: Benchmark production matmul kernels with numerical reference parity
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ([Environment]::GetEnvironmentVariable("ProgramFiles(x86)")) "Microsoft Visual Studio/Installer/vswhere.exe"
+          $vs = & $vswhere -latest -products "*" -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw "Visual C++ x64 tools were not found." }
+          $vcvars = Join-Path $vs "VC/Auxiliary/Build/vcvars64.bat"
+          $command = 'call "' + $vcvars + '" >nul && cl /nologo /O2 /fp:precise /openmp /W4 /TC /I. tests\matmul_benchmark.c forward.c model.c arena.c util.c /Fe:matmul_benchmark.exe'
+          & cmd.exe /d /s /c $command
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\matmul_benchmark.exe 1 3 | Set-Content -Encoding utf8 .\matmul_benchmark_1.csv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\matmul_benchmark.exe 2 3 | Set-Content -Encoding utf8 .\matmul_benchmark_2.csv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($file in @(".\matmul_benchmark_1.csv", ".\matmul_benchmark_2.csv")) {
+            $rows = @(Import-Csv $file)
+            if ($rows.Count -ne 5 -or @($rows | Where-Object { $_.parity -ne "PASS" }).Count -ne 0) { throw "Kernel benchmark parity report incomplete." }
+          }
+
       - name: Smoke-test isolated CPU scaling benchmark
         shell: pwsh
         run: |
@@ -557,6 +579,8 @@ jobs:
             minima_ci_benchmark/manifest.json
             minima_ci_benchmark/runs.csv
             minima_ci_benchmark/summary.json
+            matmul_benchmark_1.csv
+            matmul_benchmark_2.csv
           if-no-files-found: error
 
       - name: Publish Windows executables

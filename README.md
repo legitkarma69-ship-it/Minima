@@ -160,7 +160,7 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 
 | ID | Task | Status / acceptance |
 |---|---|---|
-| B7 | Establish reproducible Release CPU microbenchmarks and per-kernel profiles. | [~] Isolated fixed-input CPU thread sweep with repeated trials, binary/corpus hashes and stage timings implemented; per-kernel microbenchmarks and target-machine measurements remain (Q6). |
+| B7 | Establish reproducible Release CPU microbenchmarks and per-kernel profiles. | [~] Isolated fixed-input CPU thread sweep with repeated trials, binary/corpus hashes and stage timings implemented; production matmul microbenchmark with double-precision numerical reference and Release-style /O2 /openmp build added. Backward/attention kernel coverage and target-machine measurements remain (Q6). |
 | B8 | Develop tiled AVX2/FMA matrix kernels with scalar fallback and safe CPU/OS feature detection. | [ ] Compare forward/backward and output projection on representative shapes; require tolerance-based parity and end-to-end measured benefit. |
 | B9 | Optimize serial hotspots when B7 justifies them. | [?] Portions of LM-head backward are already OpenMP-parallel. Profile before changing attention, RoPE, cross-entropy, RMSNorm or optimizer loops; avoid shared KV-gradient races. |
 | B10 | Gradient accumulation and effective batch-size controls. | [ ] Separate microbatch, accumulation steps and optimizer steps; normalize gradients correctly, clip once per update, advance schedules once per update, and test equivalent batches, partial accumulation and resume behavior. |
@@ -741,3 +741,11 @@ Run the Release x64 engine with Python 3.11+ (standard library only):
 python tools/benchmark_training.py --exe x64/Release/Minima.exe --corpus data/books.txt --output runs/benchmark_cpu_01 --threads 1 2 4 8 16 --repeats 3 --steps 100 --revision $(git rev-parse HEAD) --machine-notes "plugged in, performance mode"
 ```
 The runner fits a single tokenizer in an isolated directory, copies it to each fresh trial, fixes the seed, architecture and update workload, rotates thread order, and rejects incomparable run identities. It refuses an existing output directory. Raw logs, command lines, sidecars, checkpoints, diagnostics and CSV metrics remain in each trial directory; manifest.json records executable/corpus SHA-256, claimed source revision and machine notes. runs.csv contains per-trial results; summary.json contains medians, ranges and speedup relative to the lowest thread count. Core throughput excludes validation/checkpoint I/O; segment throughput includes periodic validation/checkpoint I/O but excludes final fixed-window diagnostics. Process wall time includes all engine preparation and diagnostics. Managed peak bytes are arena plus tracked heap, not OS working set. No cross-thread checkpoint equality is assumed. Keep the power mode fixed and use longer runs for sustained Ryzen measurements; no performance thresholds are imposed on shared CI runners. Benchmark artifacts under runs/benchmark* are local and ignored.
+
+For focused kernel measurements, from an x64 Native Tools Command Prompt for VS 2022:
+
+```bat
+cl /nologo /O2 /fp:precise /openmp /W4 /TC /I. tests\matmul_benchmark.c forward.c model.c arena.c util.c /Fe:matmul_benchmark.exe
+matmul_benchmark.exe 8 9 > matmul_8_threads.csv
+```
+Five fixed production matmul shapes cover single-token projection, grouped QKV, FFN up/down and vocabulary projection. Every timed repetition must pass the double-precision reference tolerance; report median/min/max, nominal GFLOP/s, kernel input/output buffer bytes and max absolute error. The production row threshold can make a one-row projection serial even when more threads are requested. No optimized backend is selected by this test, and no CI speed threshold is applied.

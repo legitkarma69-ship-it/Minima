@@ -1,0 +1,50 @@
+import json
+import unittest
+from benchmark_training import CORE, ENGINE, identity, summarize
+
+class BenchmarkTests(unittest.TestCase):
+    def setUp(self):
+        self.train = dict.fromkeys(CORE, 0.25)
+        self.train.update(schema_version=1, initial_step=0, final_step=2,
+                          target_tokens=16, segment_wall_seconds=2,
+                          paused_seconds=0, validation_seconds=0.5,
+                          checkpoint_seconds=0.25, final_train_loss=2,
+                          final_validation_loss=3)
+        self.engine = dict.fromkeys(ENGINE, 0)
+        self.engine["schema_version"] = 1
+        self.meta = {"resumed": False, "model": {"dim": 32},
+                     "data": {"mix": "sqrt"}, "training": {
+                         "threads": 1, "batch_size": 1, "sequence_length": 8,
+                         "requested_steps": 2, "initial_step": 0}}
+        for k in ("tokenizer_hash", "training_identity", "training_token_hash",
+                  "validation_token_hash", "validation_policy", "loss_unit"):
+            self.meta[k] = "example"
+
+    def log(self):
+        return ("PERF_TRAIN_JSON " + json.dumps(self.train) + "\n"
+                + "PERF_ENGINE_JSON " + json.dumps(self.engine))
+
+    def test_rates(self):
+        r = summarize(self.log(), self.meta, 1, 2, 1, 8, 4)
+        self.assertEqual(r["core_tokens_per_second"], 12.8)
+        self.assertEqual(r["segment_tokens_per_second"], 8)
+        self.assertEqual(r["core_ms_per_step"], 625)
+
+    def test_reject_wrong_workload(self):
+        self.train["final_step"] = 1
+        with self.assertRaises(ValueError):
+            summarize(self.log(), self.meta, 1, 2, 1, 8, 4)
+
+    def test_reject_duplicate_record(self):
+        with self.assertRaises(ValueError):
+            summarize(self.log() + "\n" + self.log(), self.meta, 1, 2, 1, 8, 4)
+
+    def test_only_threads_ignored(self):
+        before = identity(self.meta)
+        self.meta["training"]["threads"] = 2
+        self.assertEqual(before, identity(self.meta))
+        self.meta["training"]["batch_size"] = 2
+        self.assertNotEqual(before, identity(self.meta))
+
+if __name__ == "__main__":
+    unittest.main()
