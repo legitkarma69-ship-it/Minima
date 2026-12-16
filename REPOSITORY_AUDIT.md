@@ -102,3 +102,21 @@ The tree contains a small tracked Britannica file, not the historical 906 MiB me
 5. Only then prioritize measured kernels, accumulation, larger data paths, GUI workflow consolidation and objective interfaces.
 
 Use existing regression infrastructure and keep each change small. New implementation work should reference its roadmap ID and acceptance test. This audit intentionally does not modify engine, GUI, tests, workflows, data or model artifacts.
+
+## Remediation follow-up
+
+**Implementation baseline:** [`50c30f9`](https://github.com/legitkarma69-ship-it/Minima/commit/50c30f91df9ec986a1c1fc274f4ed10c727a956e), [Windows x64 CI #49702151371](https://github.com/legitkarma69-ship-it/Minima/actions/runs/49702151371) passed. The original findings above remain historical evidence at the pinned audit revision; do not read them as current defects without consulting this ledger. Q7 changes documentation only.
+
+| Finding | Verified core remediation | Remaining acceptance work |
+|---|---|---|
+| Q1 | Source-local byte partitions before fitting, UTF-8/complete chat exchange splits, separate encoding; [CI](https://github.com/legitkarma69-ship-it/Minima/actions/runs/49684348041). | Document IDs, deduplication, persisted manifests, cross-EOS window policy, provenance for reused tokenizers. |
+| Q2 | Exclusive metrics/sidecar reservation, partition fingerprints and compatible evaluation groups; same CI as Q1. | Complete immutable experiment IDs, common held-out BPB, measured validation-row flags and full artifact isolation. |
+| Q3 | Immutable local tokenizer snapshots, fingerprint lookup, compatible archive recovery; [CI](https://github.com/legitkarma69-ship-it/Minima/actions/runs/49698291659). | Atomic full experiment manifests, portable bundles, cross-architecture selection, retention and publication fault injection. |
+| Q4 | Automatic and read-only resource preflight, disk mapping checks, separated managed/commit/physical memory; [CI](https://github.com/legitkarma69-ship-it/Minima/actions/runs/49699081971). | Sustained measured target envelope, full disk/commit failure tests and GUI preflight. |
+| Q5 | Transactional sampler RNG and LR on rejected updates, V7 training identity, explicit change override, byte-identical one-thread segmented checkpoint test; [CI](https://github.com/legitkarma69-ship-it/Minima/actions/runs/49700455222). | Fault injection for failed writes/updates, lifetime token/best accounting, cross-machine numerical limits. |
+| Q6 | Isolated CPU sweep, structured stage records, reference matmul parity, high-resolution segment timing; [CI](https://github.com/legitkarma69-ship-it/Minima/actions/runs/49702151371). | Sustained Ryzen data, backward/attention microbenchmarks, held-out tokenizer sweep, binary/dependency audit and measured optimized backend. |
+| Q7 | Reconciled checkpoint, data, GUI, tokenizer design, memory and experiment docs; historical audit retained. | Full historical Britannica source recovery is external to the repository and is not a software gate. |
+
+### Readiness after remediation
+
+R1 has a green Release x64 regression baseline, not exhaustive certification. R2–R6 have materially stronger evidence but still require the remaining acceptance work listed above. R7 needs independently scored held-out behavior, R8 needs interactive desktop regression and R9 needs objective/SFT interfaces and fixtures. No readiness gate is declared complete solely from the remediation ledger. Next: a small fixed-data learning/overfit fixture and a recorded behavioral baseline, then sustained target-machine measurements; select optimizations only after measurement. The full model-development track remains gated.

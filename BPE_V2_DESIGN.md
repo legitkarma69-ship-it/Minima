@@ -1,8 +1,12 @@
 # Hybrid BPE v2: implementation study and design
 
-## Scope
+## Current status (Q7 reconciliation)
 
-Minima currently implements byte-level BPE over one contiguous sample. It starts with four reserved IDs and all 256 byte IDs, repeatedly recounts every adjacent token pair across the full sample, chooses the most frequent pair, and replaces its occurrences left-to-right without overlap. Encoding then replays every merge rule over the complete token sequence.
+This is a historical design study, not the current implementation specification. The production incremental trainer uses linked byte nodes, indexed pair states and a frequency heap with deterministic slot tie-breaking. The reference trainer uses its own hash-table slot ordering; equal-frequency choices can differ because the tables and insertion histories differ. Identical learned merge tables across trainers are not required. For a fixed learned tokenizer, optimized encoding must reproduce the reference encoder's exact token IDs. Current training samples independent pieces from authoritative training byte spans; no cross-piece merges are learned. The proposed whitespace/Unicode pretokenizer modes and new file-format metadata are not implemented. See `TOKENIZATION_AND_MEMORY.md` and the tokenizer regression tests for current behavior. Historical proposals and upstream snapshot references below are retained for provenance.
+
+## Original scope
+
+At the time of the original study, Minima implemented byte-level BPE over one contiguous sample. It started with four reserved IDs and all 256 byte IDs, repeatedly recounts every adjacent token pair across the full sample, chooses the most frequent pair, and replaces its occurrences left-to-right without overlap. Encoding then replays every merge rule over the complete token sequence.
 
 Hybrid BPE v2 should improve the trainer and encoder independently. The existing raw-byte behavior remains the compatibility baseline. Pretokenization is a separate, explicit model setting, not a silent change to how existing BPE1 files are interpreted.
 
@@ -67,7 +71,7 @@ Use the SentencePiece/Hugging Face idea, adapted to Minima's single raw byte seq
 - Represent each original byte position as a node with token ID and prev/next links. Merged-away nodes become inactive; the active sequence remains linked without moving the whole token array.
 - Maintain a hash table from (left_id, right_id) to pair state: frequency, occurrence-list head/tail, and heap position.
 - Each active node represents at most one outgoing adjacent pair. Pair occurrence lists retain left-to-right order. A merge removes the three affected edges (prev->left, left->right, right->next) and adds the two replacement edges (prev->merged, merged->next).
-- Maintain an indexed max-heap of pair states. Update only the pair states touched by each merge. Use the existing hash-slot tie-break initially so equal-frequency choices remain deterministic and comparable with the current trainer.
+- Maintain an indexed max-heap of pair states. Update only the pair states touched by each merge. The original proposal sought to emulate the old hash-slot tie-break. Current production uses its own deterministic slot order; do not infer identical merge sequences between trainers.
 - Preserve the existing overlapping-frequency / non-overlapping replacement behavior. For example, pair counting sees both adjacent AA pairs in AAA, while the left-to-right merge consumes the first pair and invalidates the overlapping second occurrence.
 - Preserve the maximum token byte length rule and stop threshold as explicit configuration, rather than burying them in the data structure.
 
@@ -104,7 +108,7 @@ Run the same corpus prefix, sample length, target vocabulary, and repetition cou
 
 Correctness gates:
 - exact byte round-trip for all 256 values;
-- exhaustive short-sequence comparison against the old reference trainer and encoder;
+- short-sequence reference checks: each learned tokenizer's optimized encoder must match its own reference encoder; trainer merge-table identity is not required;
 - deterministic results across repeated runs;
 - overlapping pairs such as AAA, AAAAA, and repeated mixed patterns;
 - empty and one-byte input;

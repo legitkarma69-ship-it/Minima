@@ -53,15 +53,15 @@ You can also pass explicit paths as command-line arguments:
 Minima.exe ..\data\books.txt ..\data\chatlogs.txt ..\data\britannica.txt
 ```
 
-Empty or missing default files are skipped. If neither contains text, the program uses its small built-in synthetic corpus so the smoke tests remain runnable.
+Empty or missing default files are skipped. If no default source contains usable text, normal training can use its small synthetic smoke corpus. Explicit unusable inputs fail; tokenizer-only rebuilds require real text.
 
-There is no arbitrary 5 MiB input cap. The loader attempts to read all supplied text, subject to available memory and the current implementation limits: the permanent arena reserves 8 GiB of virtual address space on Windows and commits pages only as needed, and the tokenizer uses integer byte/token counts with a maximum input length of INT_MAX bytes (approximately 2 GiB). The 8 GiB reservation does not mean 8 GiB of RAM is consumed at startup; Windows backs pages as the allocator uses them. Actual capacity is still limited by available commit charge/RAM, address space, and the additional memory needed for token IDs, tokenizer data, and model state. The Windows build should target x64; a 32-bit process cannot reserve an 8 GiB region. If allocation fails, loading or training stops with an error rather than silently truncating the corpus.
+There is no arbitrary 5 MiB input cap. The loader attempts to read all supplied text, subject to available memory and the current implementation limits: the separate corpus arena reserves 8 GiB of virtual address space on Windows and commits pages only as needed, and the loader limits combined input bytes (including separators) to INT_MAX (approximately 2 GiB). Token counts including EOS/boundaries must also fit INT_MAX. Token IDs are held in a temporary disk-backed mapping, with actual available disk space checked before mapping; the raw corpus arena is released after encoding. The 8 GiB reservation does not mean 8 GiB of RAM is consumed at startup; Windows backs pages as the allocator uses them. Actual capacity is still limited by available commit charge/RAM, address space, and the additional memory needed for token IDs, tokenizer data, and model state. The Windows build should target x64; a 32-bit process cannot reserve an 8 GiB region. If allocation fails, loading or training stops with an error rather than silently truncating the corpus.
 
 By default, BPE learns from a source-balanced spread sample of up to 4 MiB drawn exclusively from preselected training byte spans. Ordinary text reserves approximately the final 5% of bytes (with UTF-8 boundary alignment); recognized chat logs use an eligible complete exchange boundary at or before the nominal split. Normal training samples its loaded corpus snapshot, then encodes training and validation separately. A source whose fixed partitions cannot supply the requested sequence length is skipped, never repartitioned after fitting. Tokenizer-only streaming uses the same boundary rule; existing tokenizers and checkpoints fitted before this change do not establish holdout provenance. Arbitrary document parsing, deduplication and persisted manifests remain planned.
 
 ## Training output and checkpoints
 
-The default experiment has no fixed plaintext-size cap and targets a 5,808,256-parameter model: a 30,000-entry BPE vocabulary, dimension 128, 8 transformer layers, 4 attention heads, FFN dimension 512, and context length 128. It uses batch size 4, sequence length 128, a base learning rate of 2e-4, 3,000 warmup steps, and a 100,000-step cosine schedule. A normal invocation performs 10,000 steps, so long runs can be split into resumable segments. Validation and checkpoint intervals default to 1,000 steps. The vocabulary includes four reserved tokens and 256 raw-byte tokens; the remaining entries are learned BPE merges.
+Within the implementation limits above, the default experiment targets a 5,808,256-parameter model: a 30,000-entry BPE vocabulary, dimension 128, 8 transformer layers, 4 attention heads, FFN dimension 512, and context length 128. It uses batch size 4, sequence length 128, a base learning rate of 2e-4, 3,000 warmup steps, and a 100,000-step cosine schedule. A normal invocation performs 10,000 steps, so long runs can be split into resumable segments. Validation and checkpoint intervals default to 1,000 steps. The vocabulary includes four reserved tokens and 256 raw-byte tokens; the remaining entries are learned BPE merges.
 
 After training, the program writes the paired model artifacts under `checkpoints/` in its working directory:
 
@@ -69,14 +69,7 @@ After training, the program writes the paired model artifacts under `checkpoints
 - `checkpoints/minima.model`: model weights, optimizer state (two moment arrays
   for AdamW or one momentum array for Lion), hyperparameters, and optimizer step.
 
-New saves use checkpoint format version 6. It stores the training RNG state,
-the exact tokenizer fingerprint, and a checksum covering the serialized header, model, and optimizer payload. The loader also rejects non-finite state. Version-4 and
-version-5 checkpoints remain readable; version-3 and older checkpoints are
-unsupported. If the primary checkpoint is invalid, Minima tries
-`minima.model.prev.1` and restores the validated archive as the primary file.
-Resume refuses to load if the model architecture or tokenizer differs, but the
-corpus may be expanded or updated between training segments.
-Keep `checkpoints/minima.bpe` paired with `checkpoints/minima.model`.
+New provenance-bound training saves use checkpoint format V7, adding a training identity to V6's checksummed model, optimizer, RNG, schedule and tokenizer fingerprint. V4–V6 remain readable; V3 and older are unsupported. When possible the loader validates and recovers a compatible previous archive. It looks up the exact tokenizer by fingerprint, trying the active candidate, a matching local snapshot, and the legacy previous tokenizer. A V7 training resume rejects changed encoded partitions, source weights/mix, batch, sequence length or clipping unless `--allow-training-change` is explicitly supplied. Legacy checkpoints warn that training provenance is unknown. Keep matching snapshots with retained models; the active tokenizer may be a fresh-training candidate, not the active model's vocabulary. See [checkpoint recovery](../checkpoints/README.md).
 
 The GUI always targets the repository-root `checkpoints/` folder even though its engine process runs from `x64/Release`. For command-line use, run from the repository root or pass `--checkpoint-dir PATH` to select another folder.
 
@@ -99,24 +92,13 @@ Minima.exe [--resume] [--steps N] [--checkpoint-dir PATH] [corpus.txt ...]
   paths are used.
 
 A step-zero checkpoint is written before fresh training begins, then updated
-every 1,000 steps by default and at the end of each run. Checkpoint replacement
-is atomic, and the previous archives are retained. An interrupted run therefore
-loses at most 999 completed optimizer steps between scheduled saves. A
-non-finite loss or gradient norm triggers an attempt to save the latest finite
-model/optimizer state before the process aborts. The optimizer step counter, optimizer state, and random training-sample
-sequence continue from their saved states.
+every 1,000 steps by default and at the end of each run. Checkpoint replacement uses a flushed temporary file and atomic replacement; previous archives are retained according to the configured retention. With successful scheduled saves every 1,000 steps, an interruption between them can lose up to 999 completed updates (a failure during the next save can lose more). Non-finite loss, gradients or a rejected optimizer update trigger an attempted recovery save; the rejected batch does not advance the committed RNG or learning rate. The saved optimizer step, moments and random-sample sequence continue from the checkpoint.
 
 The learning-rate schedule uses the absolute optimizer step and is stored in
 the checkpoint. A resumed run continues the same warmup/cosine schedule rather
 than restarting it. On a fresh run, use `--total-steps N` to choose the full
 schedule horizon; `--steps N` controls how many updates this invocation
-performs. Resume requires the same tokenizer, but it can use updated or
-expanded training text. Version-3 and older checkpoints are not supported;
-version-4 and version-5 files can be resumed and are upgraded to version 6 on
-the next save. The new corpus is encoded with the saved tokenizer, and the
-source-local byte partitions are recalculated from that corpus before encoding.
-Changing vocabulary size or tokenizer contents requires a fresh model run.
-Unsupported legacy checkpoint files are left in place rather than migrated.
+performs. Resume requires the checkpoint's exact tokenizer and architecture. For an intentional continuation on updated or expanded text, use `--resume --allow-training-change` with the same tokenizer; this is not equivalent to uninterrupted training. V4–V6 training checkpoints adopt current inputs with a provenance warning and write V7 at the next training save. The source-local byte partitions are recalculated before encoding and checked against the saved training identity. Changing the vocabulary or model architecture requires fresh training. Unsupported legacy checkpoint files are left in place rather than migrated.
 
 The smoke test includes a deterministic generation benchmark using five fixed
 prompts and greedy top-k=1 decoding. Each prompt is generated twice from the
@@ -138,10 +120,10 @@ The first benchmark is intentionally small. It establishes a repeatable starting
 ## Tokenizer maintenance
 
 A normal fresh training run trains a tokenizer from the current corpus. Resume
-loads the tokenizer paired with the checkpoint. The GUI's **Rebuild tokenizer**
+loads the tokenizer matching the checkpoint fingerprint, including local snapshots. The GUI's **Rebuild tokenizer**
 button runs a tokenizer-only pass and backs up the previous tokenizer as
 `checkpoints/minima.bpe.previous`. After it completes, use **Start training** with Resume
-unchecked. The GUI reuses the prebuilt tokenizer if the corpus selection and
+unchecked to train with the rebuilt candidate. The old model can still be resumed or chatted with if its matching snapshot exists and the model settings match. The GUI reuses the prebuilt tokenizer if the corpus selection and
 tokenizer settings have not changed.
 
 The command-line equivalents are:
@@ -162,12 +144,9 @@ corpus size alone.
 
 ## Current implementation limits and checks
 
-The training forward/backward attention kernels use a maximum sequence length of
-512 because their per-query score workspaces are currently fixed at that size.
-The inference path additionally requires dimension <= 512, FFN dimension <=
-1024, and vocabulary size <= 32768. These limits are checked before those
-buffers are used; increasing the model configuration beyond them requires
-replacing the fixed inference workspaces with arena-backed buffers.
+The supported sequence/context limit is 512; training score scratch is allocated for the requested sequence, not fixed at 512. Inference also uses bounded workspaces, and model validation enforces dimension <= 512, FFN dimension <= 1024 and vocabulary <= 32768. Runtime shape/resource checks remain necessary within these limits.
+
+Chat reserves reply capacity from the configured maximum new tokens (normally capped at 48 unless the minimum requires more; if reserve reaches context length, it falls back to half the context). The remaining context is for the serialized prompt, including roles and history. Old turns are removed first; a single oversized message may lose its oldest UTF-8 text. Actual generation is capped by remaining context. EOS can terminate generation subject to minimum-token gating. Training still predicts all next tokens, including Human text; assistant-only loss masking is not implemented. Source-local windows may cross internal EOS markers. A nominal 95/5 byte partition is not a guaranteed 95/5 token or document split.
 
 The smoke test now includes an AdamW bias-correction regression check, tokenizer
 save/load encoding and fingerprint parity, checkpoint save/load verification
@@ -175,3 +154,7 @@ save/load encoding and fingerprint parity, checkpoint save/load verification
 KV-cache parity across every prefix position in the test sequence, and the
 repeated deterministic multi-prompt generation benchmark. These checks are regression guards, not a substitute for evaluating
 training on held-out text.
+
+## Historical Britannica artifact
+
+The tracked `data/britannica.txt` at the Q7 review is 1,083,537 bytes. It is not the historical approximately 906 MiB merge of 195 parts. The `britannica-merge.yml` workflow requires the missing `data/EN CY COM/` directory and produces root-level merge artifacts; it cannot recreate the full corpus from this checkout alone. Restore authorized source files separately and record their provenance and checksums before preparing training text. This is not a build or CI prerequisite.

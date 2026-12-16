@@ -10,10 +10,10 @@ Minima.exe --retrain-tokenizer-only --tokenizer-sample-bytes 4194304 ^
 ```
 
 - The default tokenizer sample is 4 MiB.
-- The sample budget is shared evenly across the selected source files, but only the first 95% of each source's bytes are eligible. This keeps the tokenizer sample out of the source-local validation tail. A small source can use all of its available training-region text; its unused share is redistributed to the other sources.
+- The sample budget is source-balanced across eligible preselected training spans. Plain text reserves roughly the last 5% of bytes with UTF-8 alignment; recognized chat sources split at an eligible complete exchange before or at that target. Unusable sources are skipped. Unused quotas are redistributed. Fresh training samples the loaded snapshot; tokenizer-only mode uses the same boundary rule while streaming. This is not a document-level or exact token-ratio split, and reused tokenizers do not establish holdout provenance.
 - `spread` takes up to 64 evenly spaced chunks from each source. `prefix` samples the beginning of each source.
 - Each sampled chunk and each inter-file separator is trained as an independent piece. The tokenizer never counts a byte pair across distant spread-sample chunks or across source-file boundaries.
-- The sampler reads only the selected chunks. Tokenizer-only rebuilds do not load the full corpus into the permanent arena.
+- Tokenizer-only sampling does not retain full corpus text; it may scan source contents to determine usable text and chat boundaries before reading sampled chunks. Tokenizer-only rebuilds do not load the full corpus into the permanent arena.
 - Merge progress and elapsed time are printed every 50 merges.
 
 ## Full-corpus encoding and training
@@ -45,7 +45,7 @@ one 32-bit momentum value per parameter instead of AdamW's two moment values.
 That saves about 4 MiB of optimizer RAM per million parameters; model weights
 and activation memory are unchanged. Lion's sign-based updates generally need
 a smaller learning rate and stronger weight decay, so Minima starts Lion at
-`3e-5` / `0.1` rather than AdamW's `3e-4` / `0.01`. These are starting points
+`3e-5` / `0.1` rather than AdamW's `2e-4` / `0.01`. These are starting points
 for tuning, not a promise that Lion will lower loss on every small-batch run.
 Override them with `--lr` and `--weight-decay`.
 
@@ -53,11 +53,7 @@ Override them with `--lr` and `--weight-decay`.
 Minima.exe --optimizer lion --steps 2000 data/books.txt data/chatlogs.txt
 ```
 
-Checkpoints store the optimizer choice and state. New saves use version 6 with
-a checksum over the serialized header and model/optimizer payload, finite-value validation,
-and durable file commits. Version-4 and version-5 checkpoints remain readable.
-If the primary file fails validation, Minima tries the `.prev.1` archive and
-restores it as the primary checkpoint.
+Checkpoints store optimizer choice and state. New training saves bind the encoded training identity in V7; V6 already checksums the header and model/optimizer payload. V4–V6 remain readable. Compatible previous-archive recovery and fingerprinted tokenizer snapshots are supported; see [checkpoint documentation](checkpoints/README.md). Use an explicit `--allow-training-change` for intentional incompatible training-input changes, not for a normal equivalent resume.
 
 ## Attention architecture
 
@@ -65,3 +61,7 @@ restores it as the primary checkpoint.
 - Grouped-query attention derives fewer key/value heads from the configured query-head count. Each KV head serves an equal group of query heads. The default uses at most half as many KV heads, reducing attention projection weights and generation-cache memory; a one-head model keeps ordinary multi-head attention.
 - These architecture changes alter checkpoint tensor shapes. Existing model checkpoints must be replaced by training a new model; tokenizer files remain usable.
 - More aggressive options such as ternary-weight pretraining need specialized quantization-aware training and CPU kernels. Minima currently keeps standard float32 weights and provides AdamW and Lion for portable CPU training.
+
+## Resource preflight and measured performance
+
+`--preflight-only` reports metadata-based estimates without corpus reads, training or artifact writes. Automatic preflight also runs before preparation. Managed allocations (arena pages and tracked heap), available Windows physical memory and system commit, and disk-backed token capacity are distinct quantities. Planning estimates are advisory unless a known allocation limit is exceeded. The actual token mapping is checked against available temporary disk before allocation. The Q6 runner in `tools/benchmark_training.py` records managed peak bytes, mapping bytes, stage durations and CPU scaling; it does not measure total process working set. See the root README for commands. Windows CI verifies benchmark functionality and numerical parity, not Ryzen performance.

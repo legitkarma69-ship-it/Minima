@@ -126,7 +126,7 @@ powershell -ExecutionPolicy Bypass -File tools/compare_gradient_clipping.ps1 `
   -BatchSize 4 -SequenceLength 128 -Threads 8
 ```
 
-Each arm receives a byte-identical copy of the model and tokenizer. The
+Each arm receives a byte-identical copy of the model and tokenizer. The clipping script explicitly passes `--allow-training-change` because the clipping threshold is part of V7 training identity; the arms are intentional changed-input continuations, not equivalent resumes. The
 checkpoint's optimizer state, global step, learning-rate schedule, and RNG
 state are restored independently in both arms. Both runs use the same corpus,
 source weighting, batch size, sequence length, thread count, validation

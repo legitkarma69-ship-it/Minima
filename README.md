@@ -36,7 +36,7 @@ These requirements apply to the application, not merely to Minima's eventual inf
 
 ## Developer workflows
 
-- [Repository audit (2026-12-15)](REPOSITORY_AUDIT.md): pinned implementation/test crosswalk, readiness gaps, source evidence and prioritized findings Q1–Q7. Start here before implementing the next roadmap item.
+- [Repository audit (2026-12-15)](REPOSITORY_AUDIT.md): historical pinned findings, remediation ledger and remaining acceptance gaps. Read the current follow-up before implementing the next roadmap item.
 
 - [Reproducible training experiment](TRAINING_EXPERIMENT.md): manually build, train, diagnose, and download a fully recorded Windows x64 experiment.
 - [Held-out reasoning evaluation](data/evaluation/RUNNING.md): run the deterministic logic benchmark against a checkpoint.
@@ -102,7 +102,7 @@ These are starting limits, not hard-coded truths. Do not automatically use all 1
 
 ### Memory implications
 
-The engine currently reserves an 8 GiB permanent arena, an 8 GiB corpus arena for training, and a 256 MiB temporary arena. On Windows these arenas reserve virtual address space and commit pages as allocations are made; the reservation sizes are not the same as immediate physical RAM consumption. The corpus is nevertheless loaded into memory, and token IDs use 16-bit storage. A 906 MiB text corpus can therefore require roughly another 1.77 GiB for token IDs in a worst-case byte-per-token estimate, before tokenizer, model, optimizer, activations, and Windows overhead.
+The engine currently reserves an 8 GiB permanent arena, an 8 GiB corpus arena for training, and a 256 MiB temporary arena. On Windows these arenas reserve virtual address space and commit pages as allocations are made; the reservation sizes are not the same as immediate physical RAM consumption. The corpus is nevertheless loaded into memory, and token IDs use 16-bit storage. A 906 MiB text corpus can require roughly 1.77 GiB of temporary disk-backed token capacity before chat EOS/boundaries. Mapping capacity is not equivalent to resident RAM or the managed allocation budget. The raw corpus arena is released after encoding.
 
 The current code also rejects corpus byte/token lengths above `INT_MAX`. Consequently, the roadmap's 1–5 GiB corpus goal is not yet achievable as a single ordinary training input: the upper end requires a streaming/chunked corpus and tokenization design, plus removal of the signed-int length bottleneck. Do not simply increase arena reservations or remove the guard. First measure the actual working set and design the data path.
 
@@ -141,7 +141,7 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 | A10 | Broaden numerical and concurrency regression coverage. | [~] Existing C/Python tests cover gradients, optimizer rejection, tokenization, sampling and boundaries. Expand optimized/threaded paths, randomized shapes and failure injection. |
 | A11 | Verify Release x64 compiler/linker settings, dependencies and binary footprint. | [~] Engine project explicitly selects MaxSpeed and OpenMP. Measure actual compiler flags, executable size, runtime dependencies and numerical behavior. |
 | A12 | Investigate a narrow platform abstraction and Linux CLI sanitizer build; strengthen Windows CI. | [?] Windows workflow already has read permissions and timeout. POSIX engine, ASan/UBSan, optimized test matrix and reproducible dependency review remain conditional. |
-| A13 | Validate supported x64 build targets and checkpoint migration rules; label incompatible legacy fixtures. | [~] V3 rejection and legacy migration guard exist, V4/V5/V6 supported. Win32/x86 configurations still appear; verify supported build targets and label legacy artifacts. |
+| A13 | Validate supported x64 build targets and checkpoint migration rules; label incompatible legacy fixtures. | [~] V3 rejection and legacy migration guard exist, V4–V7 readable; new provenance-bound saves use V7. Win32/x86 configurations still appear; verify supported build targets and label legacy artifacts. |
 
 ## 2. Memory, training core, and performance
 
@@ -150,7 +150,7 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 | B1 | Reuse the logits buffer in-place for cross-entropy/backpropagation after the max, sum, and loss calculations. | [x] Implemented in the backward contract and training path, with equivalence tests. The original estimate was about 58 MiB saved at batch 4 / sequence 128 / vocabulary 30k; re-measure for other configurations. |
 | B2 | Determine authoritative document-aware train/validation partitions before tokenizer fitting and persist the split manifest. | [~] Shared pre-tokenization source byte partitions implemented (Q1); chat uses complete exchange boundaries, plain text uses a UTF-8-aligned byte tail. Loaded-snapshot sampling and separate encoding prevent post-fit boundary shifts. Windows x64 CI passed for commit `03e9d58`; persisted document manifests remain. |
 | B3 | Add selective activation recomputation if memory remains a limiting factor after existing buffer reuse. | [>] Later; more invasive and should be justified by measurements. |
-| B4 | Add structured stage profiling for attention, matrix multiplication, output projection, backward pass, optimizer, tokenizer, and validation. | [~] Wall-time profiles now separate corpus loading, tokenizer sampling/training, corpus encoding, batch sampling, forward, loss, backward, optimizer, validation, and checkpoint I/O. Machine-readable training/preprocessing timing and exact tracked allocation records feed the CPU scaling benchmark (Q6; CI pending). Per-kernel attention/matmul/output-projection timings remain. |
+| B4 | Add structured stage profiling for attention, matrix multiplication, output projection, backward pass, optimizer, tokenizer, and validation. | [~] Wall-time profiles now separate corpus loading, tokenizer sampling/training, corpus encoding, batch sampling, forward, loss, backward, optimizer, validation, and checkpoint I/O. Machine-readable training/preprocessing timing and exact tracked allocation records feed the CPU scaling benchmark (Q6; Windows x64 CI passed on `50c30f9`). Per-kernel attention/matmul/output-projection timings remain. |
 | B5 | Evaluate blocked and/or SIMD matrix multiplication while retaining the scalar implementation as the correctness reference. | [ ] Only after B4 identifies a meaningful bottleneck. |
 | B6 | Measure optimizer cost and memory. Evaluate AdamW moment-loop costs and the existing Lion implementation; expose optimizer choice in the GUI when ready. | [~] AdamW/Lion selection is already exposed in the CLI and GUI (E2.1); comparative optimizer cost and memory measurements remain. |
 
@@ -246,10 +246,10 @@ Lifecycle: **configure → validate → prepare → train → evaluate → compa
 |---|---|---|
 | G1 | Unique experiment and run IDs; isolated output directories and immutable configuration snapshots. | [~] Each training segment reserves a new metrics CSV/sidecar pair; GUI archives both before fresh and resumed runs. Schema 2 records token-partition fingerprints. Fingerprint-addressed tokenizer snapshots now preserve checkpoint vocabulary identity (Q3); independent run directories and persisted run identities remain. |
 | G2 | Artifact manifests for raw/prepared/tokenized data, tokenizer, checkpoint, inference model, metrics, evaluation and report. | [~] Checkpoint/tokenizer hashes and manual experiment manifests exist; local immutable tokenizer snapshots and checkpoint-driven lookup implemented (Q3; Windows x64 CI passed on `df66ed5`). Complete run manifests, retention management and cross-architecture archive selection remain. |
-| G3 | Reproducible run comparison and sweep planning. | [~] Comparison now ranks only within matching tokenizer, validation-token fingerprint, mixture, evaluation settings and step-grid groups. Unknown/legacy/incompatible runs remain visible but unranked. BPB on a common held-out byte corpus and CI verification remain. |
-| G4 | Diagnostics Lab and small fixed-data overfit tests. | [~] CLI diagnostics, gradients/KV checks, entropy, frequency loss and clipping logs exist; unify reports and add controlled overfit and resume-equivalence fixtures. |
+| G3 | Reproducible run comparison and sweep planning. | [~] Comparison now ranks only within matching tokenizer, validation-token fingerprint, mixture, evaluation settings and step-grid groups. Unknown/legacy/incompatible runs remain visible but unranked. Compatibility grouping regression tests passed; BPB on a common held-out byte corpus remains. |
+| G4 | Diagnostics Lab and small fixed-data overfit tests. | [~] CLI diagnostics, gradients/KV checks, entropy, frequency loss and clipping logs exist; one-thread resume-equivalence fixture passed (Q5). Unify reports and add a controlled overfit fixture. |
 | G5 | Independent evaluation and scorecard tooling. | [~] Keep fixed held-out prompts, isolated reference answers, raw outputs, human scoring and fingerprints. Add validation loss/BPB, behavioral categories, generalization, reliability and efficiency; separate smoke tests from model-quality claims. |
-| G6 | Benchmark and run reports. | [~] Stage profiles, manual workflow artifacts, resource logs and metadata exist. Standardize fingerprinted reports with hardware/build, preprocessing/training/evaluation time, RAM/disk and quality/resource measures. |
+| G6 | Benchmark and run reports. | [~] Q6 structured stage records, isolated CPU sweep manifests, per-trial CSV, summary JSON and matrix parity reports exist and passed CI. Broader hardware/build provenance, measured OS working set, held-out behavioral scorecards and sustained target-machine results remain. |
 | G7 | Controlled experiment queue and cancellation. | [ ] Run sequentially by default on modest hardware; enforce resource limits, checkpoint safely, retain partial results and provide explicit adoption/rejection. No autonomous code modification or automatic replacement of defaults. |
 
 Experiment families to support incrementally: vocabulary/sample/merge policy; width/depth/heads/FFN/context; effective batch and accumulation; learning rate, schedules, initialization, clipping and optimizer; source/document weights; CPU backends and threads; generation settings; and inference precision. Training-objective experiments become available as their contracts and tests mature. Match budgets and evaluation data where meaningful and record differences otherwise.
@@ -312,7 +312,7 @@ Harness Lab's propose–probe–compare–retain approach is the seed for the br
 |---|---|---|
 | E5.1 | Reorganize GUI workflows around Training, Data/Tokenizer, Experiments, Chat/Generation, Resources, Diagnostics and Settings, using a compact tab layout. | [ ] |
 | E5.2 | Add corpus analysis for sizes, duplicates, encoding, document counts and source contribution statistics. | [~] Engine reports source sizes, train/validation token counts and token frequency. Unified corpus analysis, dedup and document manifests remain C12. |
-| E5.3 | Add model/checkpoint integrity checks, fingerprints, and compatibility validation. | [~] Checkpoint V6 hashes the serialized header and model/optimizer payload, rejects non-finite state, validates tokenizer/architecture compatibility, and recovers from the previous archive. A broader integrity manifest remains. |
+| E5.3 | Add model/checkpoint integrity checks, fingerprints, and compatibility validation. | [~] V6/V7 hash the serialized header and payload; V7 also binds training identity. Finite-state checks, matching tokenizer snapshots, architecture validation and compatible previous-archive recovery exist. A broader integrity manifest remains. |
 | E5.4 | Record structured benchmark results: commit, dimensions, vocabulary, corpus fingerprint, losses, peak RAM, milliseconds/step, tokens/second and fixed-prompt generations. | [~] Existing run sidecars, metrics and manual workflow outputs provide partial coverage; consolidate under G6. |
 
 ### 5.6 Permanent GUI requirements and remaining work
@@ -364,7 +364,7 @@ The tables above are the detailed backlog; this section orders remaining work by
 
 A12 portability, B3 activation recomputation, D3 inference quantization and advanced tokenizer/model research may be evaluated independently when measurements justify the cost. They do not delay the initial training-platform gate by default.
 
-**Next implementation focus (repository audit Q1–Q5):** (1) authoritative data partitions before tokenizer fitting; (2) comparison compatibility and immutable experiment/artifact identity, including model/tokenizer bundle recovery; (3) finish early resource preflight and failure/resume tests; (4) extend the existing benchmarks and fixed-data reference experiment. These integrity prerequisites take priority over kernel optimization or new GUI features. No large Minima training run is required.
+**Next implementation focus after Q1–Q7:** The core Q1–Q6 remediation passed the Windows x64 suite through `50c30f9`; Q7 reconciles documentation without changing engine behavior. This does not close every audit acceptance criterion. Next, establish a small fixed-data overfit/reference experiment and independent held-out behavioral baseline; collect sustained target-machine CPU/memory measurements using Q6; then implement document manifests, fuller fault-injection coverage and isolated experiment artifacts. Select kernel optimizations only from measured bottlenecks. Keep the software-readiness gate active; no large Minima training run is required. See the [remediation ledger](REPOSITORY_AUDIT.md#remediation-follow-up).
 
 ---
 
@@ -695,7 +695,7 @@ This is a compact reminder of important work already present. Reopen the relevan
 - GUI **Basic defaults** reset for model, training, tokenizer, and generation controls while preserving the selected corpus list; Reliable defaults, Vocab 4096, Auto settings and independent tokenizer rebuild also exist.
 - Basic EOS generation termination, minimum-token gating and decoded-byte stop matching; chat output trimming and reply-token reservation.
 - Incremental BPE production tie-selection no longer scans historical reference ties; reference/hybrid encoding equivalence and adversarial chunk boundary tests.
-- Transactional AdamW/Lion non-finite rejection; V6 checkpoint hash and disk flush; 64-bit corpus file offsets and disk-backed token IDs.
+- Transactional AdamW/Lion non-finite rejection; V6/V7 checkpoint checksum and disk flush; 64-bit corpus file offsets and disk-backed token IDs.
 - Paired gradient-clipping experiment script, sample tokenizer benchmark, next-token distribution diagnostics, responsive/DPI GUI and cached graph rendering. Extend these rather than re-implementing them.
 
 ---
