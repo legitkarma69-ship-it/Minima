@@ -10,6 +10,9 @@ import argparse
 import hashlib
 import json
 import subprocess
+import shutil
+import struct
+import tempfile
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,6 +28,61 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+def bpe_fingerprint(path: Path) -> int:
+    """Match the engine's BPE1 fingerprint on little-endian Windows."""
+    data = path.read_bytes()
+    if len(data) < 12:
+        raise ValueError("truncated BPE1 header")
+    magic, vocab, merges = struct.unpack_from("<III", data)
+    if magic != 0x42504531 or not 260 <= vocab <= 32768 or merges > vocab - 260:
+        raise ValueError("invalid BPE1 header")
+    h = 14695981039346656037
+    def update(chunk: bytes):
+        nonlocal h
+        for b in chunk:
+            h = ((h ^ b) * 1099511628211) & 0xffffffffffffffff
+    update(data[4:12])
+    pos = 12
+    for _ in range(vocab):
+        if pos + 2 > len(data):
+            raise ValueError("truncated BPE1 token length")
+        length = struct.unpack_from("<H", data, pos)[0]
+        pos += 2
+        if not 1 <= length <= 64 or pos + length > len(data):
+            raise ValueError("invalid BPE1 token")
+        update(struct.pack("<I", length))
+        update(data[pos:pos + length])
+        pos += length
+    if len(data) - pos != merges * 4:
+        raise ValueError("invalid BPE1 merge data")
+    update(data[pos:])
+    return h or 1
+
+
+def resolve_checkpoint_pair(workdir: Path, checkpoint_dir: Path | None = None) -> tuple[Path, Path]:
+    directory = checkpoint_dir.resolve() if checkpoint_dir is not None else workdir / "checkpoints"
+    if checkpoint_dir is None and not (directory / "minima.model").is_file():
+        directory = workdir
+    model = directory / "minima.model"
+    with model.open("rb") as f:
+        header = f.read(68)
+    if len(header) != 68 or header[:8] not in (b"MINIMA04", b"MINIMA05", b"MINIMA06", b"MINIMA07"):
+        raise ValueError("invalid primary checkpoint header; repair it before evaluation")
+    version = struct.unpack_from("<I", header, 8)[0]
+    if version != int(header[6:8]):
+        raise ValueError("checkpoint magic/version mismatch")
+    expected = struct.unpack_from("<Q", header, 60)[0]
+    active = directory / "minima.bpe"
+    for candidate in (active, directory / f"minima.bpe.snapshot.{expected:016x}",
+                      directory / "minima.bpe.previous"):
+        try:
+            if bpe_fingerprint(candidate) == expected:
+                return model, candidate
+        except (OSError, ValueError):
+            continue
+    raise ValueError("no tokenizer matches the primary checkpoint fingerprint")
+
 
 def load_cases(path: Path) -> list[dict[str, Any]]:
     cases: list[dict[str, Any]] = []
@@ -85,27 +143,30 @@ def run(args: argparse.Namespace) -> int:
         candidates = (Path.cwd(), Path.cwd() / "Minima")
         workdir = next(
             (candidate.resolve() for candidate in candidates
-             if ((candidate / "checkpoints" / "minima.model").is_file()
-                 and (candidate / "checkpoints" / "minima.bpe").is_file())
-             or ((candidate / "minima.model").is_file()
-                 and (candidate / "minima.bpe").is_file())),
+             if (candidate / "checkpoints" / "minima.model").is_file()
+             or (candidate / "minima.model").is_file()),
             Path.cwd().resolve(),
         )
     output = args.output.resolve()
     if not executable.is_file():
         raise FileNotFoundError(f"Minima executable not found: {executable}")
-    checkpoint_dir = workdir / "checkpoints"
-    if not (checkpoint_dir / "minima.model").is_file() or not (checkpoint_dir / "minima.bpe").is_file():
-        checkpoint_dir = workdir  # Backward compatibility for explicit legacy workdirs.
-    model_path = checkpoint_dir / "minima.model"
-    tokenizer_path = checkpoint_dir / "minima.bpe"
-    if not model_path.is_file():
-        raise FileNotFoundError(f"Checkpoint not found: {model_path}")
-    if not tokenizer_path.is_file():
-        raise FileNotFoundError(f"Tokenizer not found: {tokenizer_path}")
+    model_path, tokenizer_path = resolve_checkpoint_pair(workdir, args.checkpoint_dir)
+    # Evaluate private copies; the engine cannot repair or replace the active
+    # model, and the reported hashes describe the actual staged files.
+    with tempfile.TemporaryDirectory(prefix="minima-eval-") as temporary:
+        directory = Path(temporary)
+        model = directory / "minima.model"
+        tokenizer = directory / "minima.bpe"
+        shutil.copyfile(model_path, model)
+        shutil.copyfile(tokenizer_path, tokenizer)
+        return run_staged(args, executable, dataset, workdir, output, model, tokenizer)
+
+
+def run_staged(args, executable, dataset, workdir, output, model_path, tokenizer_path):
     cases = load_cases(dataset)
     command = [
-        str(executable), "--chat", "--resume",
+        str(executable), "--chat", "--resume", "--batch-size", "1", "--sequence-length", "8",
+        "--checkpoint-dir", str(model_path.parent), "--threads", str(args.threads),
         "--temperature", str(args.temperature),
         "--top-k", str(args.top_k),
         "--top-p", str(args.top_p),
@@ -243,6 +304,9 @@ def parse_args() -> argparse.Namespace:
                         help="Path to Minima.exe (default: x64/Release/Minima.exe)")
     parser.add_argument("--workdir", type=Path, default=None,
                         help="Repository/work directory containing checkpoints/minima.model and checkpoints/minima.bpe (legacy root-level pairs are also accepted)")
+    parser.add_argument("--checkpoint-dir", type=Path, default=None,
+                        help="Explicit checkpoint directory; primary must be valid")
+    parser.add_argument("--threads", type=int, default=0)
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET,
                         help="Evaluation JSONL file (default: data/evaluation/logic.jsonl)")
     parser.add_argument("--output", type=Path, default=Path("logic_results.jsonl"),
@@ -279,6 +343,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--timeout", type=int, default=900,
                         help="Process timeout in seconds (default: 900)")
     args = parser.parse_args()
+    if not 0 <= args.threads <= 256:
+        parser.error("--threads must be between 0 and 256")
     if not 0 <= args.memory_budget_gb <= 64:
         parser.error("--memory-budget-gb must be between 0 and 64")
     if not 1 <= args.max_new_tokens <= 512:

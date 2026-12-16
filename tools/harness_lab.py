@@ -16,6 +16,7 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from evaluate_logic import resolve_checkpoint_pair
 
 ROOT = Path(__file__).resolve().parents[1]
 EVALUATOR = ROOT / "tools" / "evaluate_logic.py"
@@ -294,18 +295,11 @@ def command_run(args):
         candidates = (Path.cwd(), Path.cwd() / "Minima")
         workdir = next(
             (candidate.resolve() for candidate in candidates
-             if ((candidate / "checkpoints" / "minima.model").is_file()
-                 and (candidate / "checkpoints" / "minima.bpe").is_file())
-             or ((candidate / "minima.model").is_file()
-                 and (candidate / "minima.bpe").is_file())),
+             if (candidate / "checkpoints" / "minima.model").is_file()
+             or (candidate / "minima.model").is_file()),
             Path.cwd().resolve(),
         )
-    checkpoint_dir = workdir / "checkpoints"
-    if not (checkpoint_dir / "minima.model").is_file() or not (checkpoint_dir / "minima.bpe").is_file():
-        checkpoint_dir = workdir  # Backward compatibility for legacy workdirs.
-    model, tokenizer = checkpoint_dir / "minima.model", checkpoint_dir / "minima.bpe"
-    if not model.is_file() or not tokenizer.is_file():
-        raise FileNotFoundError(f"checkpoint/tokenizer pair not found in {workdir}; pass --workdir")
+    model, tokenizer = resolve_checkpoint_pair(workdir)
     profiles = load_profiles(args.profiles_file)
     names = [name.strip() for name in args.profiles.split(",") if name.strip()]
     if not names:

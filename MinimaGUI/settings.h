@@ -10,6 +10,8 @@ typedef struct MinimaSettingsContext {
     HWND combo_controls[5];
     HWND resume_control;
     HWND corpus_control;
+    HWND checkpoint_path_control;
+    HWND metrics_path_control;
     HWND window;
     BOOL* use_saved_tokenizer;
     BOOL* advanced_expanded;

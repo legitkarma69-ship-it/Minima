@@ -54,6 +54,9 @@ static HWND g_min_new_tokens, g_sampling_seed, g_stop_sequence;
 HWND g_group_generation, g_status_bar;
 HWND g_cpu_limit, g_ram_limit, g_arena_budget, g_cpu_warning, g_ram_warning, g_resource_profile, g_resource_status;
 static wchar_t g_metrics_path[MAX_PATH];
+static wchar_t g_default_metrics_path[MAX_PATH];
+static HWND g_checkpoint_directory, g_metrics_file;
+static BOOL selected_metrics_path(wchar_t* path,size_t capacity);
 static wchar_t g_settings_path[MAX_PATH];
 static HANDLE g_process, g_thread, g_stdin_write, g_eval_job, g_resource_job;
 static ULONGLONG g_last_cpu_100ns, g_last_cpu_tick;
@@ -693,6 +696,8 @@ static void set_running(BOOL running) {
     for(int i=0;i<(int)_countof(fields);i++)if(fields[i])EnableWindow(fields[i],!running);
     EnableWindow(g_chat_input, !running || g_chat_mode);
     EnableWindow(g_lab_prompt, !running || g_chat_mode);
+    EnableWindow(g_checkpoint_directory,!running);
+    EnableWindow(g_metrics_file,!running);
     /* Sampling controls remain editable during chat; each test uses a one-shot override. */
     EnableWindow(g_temperature,!running || g_chat_mode);
     EnableWindow(g_top_k,!running || g_chat_mode);
@@ -1134,11 +1139,40 @@ static BOOL repository_root_path(wchar_t* root, size_t capacity) {
     return TRUE;
 }
 
+/* Blank uses the previous defaults. Relative overrides are anchored to
+   the repository, never the last directory visited by a file dialog. */
+static BOOL resolve_artifact_override(HWND control,const wchar_t* fallback,
+    wchar_t* path,size_t capacity) {
+    wchar_t text[MAX_PATH], input[MAX_PATH*2], root[MAX_PATH];
+    if (!control || GetWindowTextLengthW(control)>=(int)_countof(text)) return FALSE;
+    GetWindowTextW(control,text,_countof(text));
+    if (!text[0]) return wcscpy_s(path,capacity,fallback)==0;
+    if ((text[0] && text[1]==L':' && (text[2]==L'\\'||text[2]==L'/')) ||
+        (text[0]==L'\\' && text[1]==L'\\')) {
+        if (wcscpy_s(input,_countof(input),text)!=0) return FALSE;
+    } else {
+        if (wcschr(text,L':') || text[0]==L'\\' || text[0]==L'/' ||
+            !repository_root_path(root,_countof(root)) ||
+            _snwprintf_s(input,_countof(input),_TRUNCATE,L"%s\\%s",root,text)<0) return FALSE;
+    }
+    DWORD n=GetFullPathNameW(input,(DWORD)capacity,path,NULL);
+    return n>0 && n<capacity && n<MAX_PATH-56;
+}
+static BOOL selected_checkpoint_directory(wchar_t* path,size_t capacity) {
+    wchar_t root[MAX_PATH], fallback[MAX_PATH];
+    if (!repository_root_path(root,_countof(root)) ||
+        _snwprintf_s(fallback,_countof(fallback),_TRUNCATE,L"%s\\checkpoints",root)<0) return FALSE;
+    return resolve_artifact_override(g_checkpoint_directory,fallback,path,capacity);
+}
+static BOOL selected_metrics_path(wchar_t* path,size_t capacity) {
+    if (!resolve_artifact_override(g_metrics_file,g_default_metrics_path,path,capacity)) return FALSE;
+    size_t n=wcslen(path);
+    return n>4 && !_wcsicmp(path+n-4,L".csv");
+}
 static BOOL checkpoint_artifact_path(const wchar_t* filename, wchar_t* path, size_t capacity) {
-    wchar_t root[MAX_PATH];
-    if (!filename || !path || !repository_root_path(root, _countof(root))) return FALSE;
-    return _snwprintf_s(path, capacity, _TRUNCATE,
-        L"%s\\checkpoints\\%s", root, filename) >= 0;
+    wchar_t directory[MAX_PATH];
+    if (!filename || !path || !selected_checkpoint_directory(directory,_countof(directory))) return FALSE;
+    return _snwprintf_s(path,capacity,_TRUNCATE,L"%s\\%s",directory,filename)>=0;
 }
 
 static BOOL checkpoint_artifact_exists(const wchar_t* filename) {
@@ -1189,11 +1223,11 @@ static BOOL ensure_checkpoint_folder_and_migrate_legacy(void) {
 
 static BOOL archive_existing_metrics(void) {
     const DWORD attributes = GetFileAttributesW(g_metrics_path);
-    if (attributes == INVALID_FILE_ATTRIBUTES) {
-        const DWORD error = GetLastError();
-        return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
-    }
-    if (attributes & FILE_ATTRIBUTE_DIRECTORY) return FALSE;
+    const BOOL have_csv=attributes!=INVALID_FILE_ATTRIBUTES;
+    if (!have_csv) {
+        const DWORD error=GetLastError();
+        if (error!=ERROR_FILE_NOT_FOUND && error!=ERROR_PATH_NOT_FOUND) return FALSE;
+    } else if (attributes & FILE_ATTRIBUTE_DIRECTORY) return FALSE;
 
     wchar_t stem[MAX_PATH];
     if (wcscpy_s(stem, _countof(stem), g_metrics_path) != 0) return FALSE;
@@ -1213,6 +1247,8 @@ static BOOL archive_existing_metrics(void) {
             return FALSE;
     }
 
+    if (!have_csv && !have_metadata) return TRUE;
+    if (metadata_attributes!=INVALID_FILE_ATTRIBUTES && !have_metadata) return FALSE;
     SYSTEMTIME now;
     GetLocalTime(&now);
     for (unsigned int attempt = 0; attempt < 100; ++attempt) {
@@ -1236,7 +1272,7 @@ static BOOL archive_existing_metrics(void) {
             if (!MoveFileExW(metadata_source, metadata_destination, MOVEFILE_WRITE_THROUGH))
                 return FALSE;
         }
-        if (!MoveFileExW(g_metrics_path, archive_path, MOVEFILE_WRITE_THROUGH)) {
+        if (have_csv && !MoveFileExW(g_metrics_path, archive_path, MOVEFILE_WRITE_THROUGH)) {
             if (have_metadata)
                 MoveFileExW(metadata_destination, metadata_source, MOVEFILE_REPLACE_EXISTING);
             return FALSE;
@@ -1330,6 +1366,12 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
     if (InterlockedCompareExchange(&g_running,0,0)) return;
     const BOOL resume=diagnostics || SendMessageW(g_resume,BM_GETCHECK,0,0)==BST_CHECKED;
     const BOOL training=!chat_mode && !tokenizer_only && !preflight && !diagnostics;
+    wchar_t checkpoint_directory[MAX_PATH], metrics_path[MAX_PATH];
+    if (!selected_checkpoint_directory(checkpoint_directory,_countof(checkpoint_directory)) ||
+        (training && !selected_metrics_path(metrics_path,_countof(metrics_path)))) {
+        if (!g_gui_self_test) MessageBoxW(g_window,L"Invalid checkpoint folder or metrics CSV path. Use a short absolute path or repository-relative path; metrics must end in .csv.",L"Artifact paths",MB_ICONWARNING);
+        return;
+    }
     if (!validate_launch_fields(chat_mode,tokenizer_only,resume)) return;
     if (chat_mode) {
         float temperature, top_p, repetition, min_p, frequency, presence;
@@ -1462,7 +1504,11 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
             MessageBoxW(g_window,L"Check the total training-step horizon.",L"ProjectMinima",MB_ICONWARNING);return;
         }
         if(use_prebuilt_tokenizer)wcscat_s(command,_countof(command),L" --use-existing-tokenizer");
-        if (training) wcscat_s(command,_countof(command),L" --metrics \"minima_metrics.csv\" --stop-file \"minima.stop\" --pause-file \"minima.pause\" --save-file \"minima.save\"");
+        if (training) {
+            if (!append_argument(command,_countof(command),L"--metrics") ||
+                !append_argument(command,_countof(command),metrics_path)) return;
+            wcscat_s(command,_countof(command),L" --stop-file \"minima.stop\" --pause-file \"minima.pause\" --save-file \"minima.save\"");
+        }
         if (diagnostics) {
             wchar_t metrics[96];
             _snwprintf_s(metrics,_countof(metrics),_TRUNCATE,L"minima_diagnostics_%lu_%llu.csv",(unsigned long)GetCurrentProcessId(),(unsigned long long)GetTickCount64());
@@ -1472,7 +1518,8 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
     if ((chat_mode || tokenizer_only) &&
         !append_option(command,_countof(command),L"--threads",g_threads)) return;
     if (chat_mode && !append_option(command,_countof(command),L"--seed",g_seed)) return;
-    wcscat_s(command, _countof(command), L" --checkpoint-dir \"..\\..\\checkpoints\"");
+    if (!append_argument(command,_countof(command),L"--checkpoint-dir") ||
+        !append_argument(command,_countof(command),checkpoint_directory)) return;
     int corpus_count = chat_mode ? 0 : (int)SendMessageW(g_corpus, LB_GETCOUNT, 0, 0);
     if (!chat_mode && corpus_count==0 && !g_gui_self_test) {
         wchar_t root[MAX_PATH], path[MAX_PATH];
@@ -1525,6 +1572,8 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
         return;
     }
     if (training) {
+        wcscpy_s(g_metrics_path,_countof(g_metrics_path),metrics_path);
+        minima_graph_set_metrics_path(g_metrics_path);
         wchar_t stop_path[MAX_PATH];wcscpy_s(stop_path,_countof(stop_path),g_engine_path);
         wchar_t* stop_slash=wcsrchr(stop_path,L'\\');
         if(stop_slash)wcscpy_s(stop_slash+1,_countof(stop_path)-(size_t)(stop_slash+1-stop_path),L"minima.stop");
@@ -1676,8 +1725,8 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
 
 static void start_logic_evaluation(void) {
     if (InterlockedCompareExchange(&g_running, 0, 0)) return;
-    if (!checkpoint_artifact_exists(L"minima.model") || !checkpoint_artifact_exists(L"minima.bpe")) {
-        MessageBoxW(g_window, L"Train a model and create minima.bpe before running the evaluation.", L"25-question evaluation", MB_ICONWARNING);
+    if (!checkpoint_artifact_exists(L"minima.model")) {
+        MessageBoxW(g_window, L"Select a valid primary model checkpoint before running the evaluation.", L"25-question evaluation", MB_ICONWARNING);
         return;
     }
     wchar_t engine_dir[MAX_PATH], root[MAX_PATH];
@@ -1694,8 +1743,13 @@ static void start_logic_evaluation(void) {
         MessageBoxW(g_window, L"Could not find the evaluation script or dataset. Keep the repository folders beside the x64 build folder.", L"25-question evaluation", MB_ICONERROR);
         return;
     }
+    wchar_t checkpoint_dir[MAX_PATH];
+    if (!selected_checkpoint_directory(checkpoint_dir,_countof(checkpoint_dir))) return;
     wchar_t command[8192] = L"py -3";
     if (!append_argument(command, _countof(command), script) ||
+        !append_argument(command,_countof(command),L"--checkpoint-dir") ||
+        !append_argument(command,_countof(command),checkpoint_dir) ||
+        !append_option(command,_countof(command),L"--threads",g_threads) ||
         !append_argument(command, _countof(command), L"--exe") ||
         !append_argument(command, _countof(command), g_engine_path) ||
         !append_argument(command, _countof(command), L"--workdir") ||
@@ -2071,6 +2125,8 @@ static void initialize_settings_context(HWND hwnd) {
     CopyMemory(g_settings_context.combo_controls, combos, sizeof(combos));
     g_settings_context.resume_control = g_resume;
     g_settings_context.corpus_control = g_corpus;
+    g_settings_context.checkpoint_path_control=g_checkpoint_directory;
+    g_settings_context.metrics_path_control=g_metrics_file;
 }
 
 static void create_controls(HWND hwnd) {
@@ -2149,6 +2205,14 @@ static void create_controls(HWND hwnd) {
     CreateWindowW(L"BUTTON",L"Use active tokenizer candidate for fresh training (explicit override)",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_REUSE_TOKENIZER,NULL,NULL);
     CreateWindowW(L"STATIC",L"Lab prompt",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LAB_PROMPT_LABEL,NULL,NULL);
     g_lab_prompt=CreateWindowW(L"EDIT",L"",WS_CHILD|WS_BORDER|WS_TABSTOP|ES_AUTOHSCROLL,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LAB_PROMPT,NULL,NULL);
+    CreateWindowW(L"STATIC",L"Checkpoint folder (optional)",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_CHECKPOINT_PATH_LABEL,NULL,NULL);
+    g_checkpoint_directory=CreateWindowW(L"EDIT",L"",WS_CHILD|WS_BORDER|WS_TABSTOP|ES_AUTOHSCROLL,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_CHECKPOINT_PATH,NULL,NULL);
+    CreateWindowW(L"STATIC",L"Metrics CSV (optional)",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_METRICS_PATH_LABEL,NULL,NULL);
+    g_metrics_file=CreateWindowW(L"EDIT",L"",WS_CHILD|WS_BORDER|WS_TABSTOP|ES_AUTOHSCROLL,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_METRICS_PATH,NULL,NULL);
+    SendMessageW(g_checkpoint_directory,EM_SETLIMITTEXT,MAX_PATH-57,0);
+    SendMessageW(g_metrics_file,EM_SETLIMITTEXT,MAX_PATH-57,0);
+    SendMessageW(g_checkpoint_directory,EM_SETCUEBANNER,FALSE,(LPARAM)L"Default: repository checkpoints folder");
+    SendMessageW(g_metrics_file,EM_SETCUEBANNER,FALSE,(LPARAM)L"Default: engine minima_metrics.csv");
     /* gui_pages_create_content assigns these handles directly through page_controls.
        Do not re-resolve them with GetDlgItem: control IDs can collide with other
        child controls, which can silently return a BUTTON instead of the EDIT. */
@@ -2301,7 +2365,7 @@ static void create_controls(HWND hwnd) {
         GetDlgItem(hwnd,IDC_REBUILD_TOKENIZER),GetDlgItem(hwnd,IDC_AUTO_SETTINGS),
         g_group_advanced,g_chat_input,GetDlgItem(hwnd,IDC_CHAT_SEND),GetDlgItem(hwnd,IDC_CHAT_STOP),g_eval_button,
         g_main_tabs,g_clear_chat,g_clear_logs,g_compare_runs_button,g_lab_prompt,
-        GetDlgItem(hwnd,IDC_PREFLIGHT),GetDlgItem(hwnd,IDC_DIAGNOSTICS),GetDlgItem(hwnd,IDC_TOOLS_CANCEL),GetDlgItem(hwnd,IDC_ALLOW_CHANGE),GetDlgItem(hwnd,IDC_REUSE_TOKENIZER)
+        GetDlgItem(hwnd,IDC_PREFLIGHT),GetDlgItem(hwnd,IDC_DIAGNOSTICS),GetDlgItem(hwnd,IDC_TOOLS_CANCEL),GetDlgItem(hwnd,IDC_ALLOW_CHANGE),GetDlgItem(hwnd,IDC_REUSE_TOKENIZER),g_checkpoint_directory,g_metrics_file
     };
     g_tab_control_count=(int)_countof(tab_controls);
     for(int i=0;i<g_tab_control_count;i++) {
@@ -2509,6 +2573,10 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             apply_resource_profile();
             return 0;
         }
+        if (HIWORD(wp)==EN_CHANGE && (HWND)lp==g_checkpoint_directory && !g_applying_resource_profile) {
+            g_use_saved_tokenizer=FALSE;
+            SendDlgItemMessageW(hwnd,IDC_REUSE_TOKENIZER,BM_SETCHECK,BST_UNCHECKED,0);
+        }
         if (HIWORD(wp) == EN_CHANGE && !g_applying_resource_profile &&
             ((HWND)lp == g_cpu_limit || (HWND)lp == g_ram_limit ||
              (HWND)lp == g_arena_budget || (HWND)lp == g_threads)) {
@@ -2662,7 +2730,7 @@ static int gui_self_test(HWND hwnd) {
         REQUIRE_GUI(SendMessageW(g_corpus,LB_GETCOUNT,0,0)==1);
         g_test_command[0]=0;test_click(hwnd,IDC_START);
         REQUIRE_GUI(test_option(L"--vocab-size",vocab[i]) && test_option(L"--dim",L"128"));
-        REQUIRE_GUI(test_option(L"--metrics",L"minima_metrics.csv"));
+        REQUIRE_GUI(test_option(L"--metrics",g_default_metrics_path));
     }
     const wchar_t* profiles[]={L"Eco",L"Balanced",L"Performance",L"Training",L"Chat"};
     const wchar_t* cpu[]={L"35",L"65",L"100",L"85",L"50"};
@@ -2688,6 +2756,19 @@ static int gui_self_test(HWND hwnd) {
         REQUIRE_GUI(((GetWindowLongPtrW(g_grad_clip,GWL_STYLE)&WS_VISIBLE)!=0)==(page==1));
         REQUIRE_GUI(((GetWindowLongPtrW(g_corpus,GWL_STYLE)&WS_VISIBLE)!=0)==(page==0));
     }
+    SetWindowTextW(g_checkpoint_directory,L"runs\\gui test\\checkpoints");
+    SetWindowTextW(g_metrics_file,L"runs\\gui test\\metrics.csv");
+    wchar_t selected_dir[MAX_PATH], selected_csv[MAX_PATH];
+    REQUIRE_GUI(selected_checkpoint_directory(selected_dir,_countof(selected_dir)));
+    REQUIRE_GUI(selected_metrics_path(selected_csv,_countof(selected_csv)));
+    g_test_command[0]=0;test_click(hwnd,IDC_START);
+    REQUIRE_GUI(test_option(L"--checkpoint-dir",selected_dir) && test_option(L"--metrics",selected_csv));
+    minima_settings_save(&g_settings_context);
+    SetWindowTextW(g_checkpoint_directory,L"");
+    minima_settings_load(&g_settings_context);
+    REQUIRE_GUI(test_field_equals(g_checkpoint_directory,L"runs\\gui test\\checkpoints"));
+    SetWindowTextW(g_checkpoint_directory,L"");
+    SetWindowTextW(g_metrics_file,L"");
     g_test_command[0]=0; test_click(hwnd,IDC_PREFLIGHT);
     REQUIRE_GUI(test_option(L"--preflight-only",NULL) && !test_option(L"--metrics",NULL));
     g_test_command[0]=0; test_click(hwnd,IDC_DIAGNOSTICS);
@@ -2751,6 +2832,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     if(!plen||plen>=_countof(g_metrics_path))return 1;
     wchar_t* pslash=wcsrchr(g_metrics_path,L'\\');
     if(pslash)wcscpy_s(pslash+1,_countof(g_metrics_path)-(size_t)(pslash+1-g_metrics_path),L"minima_metrics.csv");
+    wcscpy_s(g_default_metrics_path,_countof(g_default_metrics_path),g_metrics_path);
     minima_graph_set_metrics_path(g_metrics_path);
     minima_graph_set_dpi(g_dpi);
 

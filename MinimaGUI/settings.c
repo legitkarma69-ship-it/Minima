@@ -128,6 +128,8 @@ void minima_settings_load(const MinimaSettingsContext* context) {
         GetPrivateProfileStringW(L"Training", L"prebuilt_sampling", L"",
             context->prebuilt_sampling, 64, context->path);
 
+    if (context->checkpoint_path_control) load_edit_setting(context->path,L"checkpoint_directory",context->checkpoint_path_control,L"");
+    if (context->metrics_path_control) load_edit_setting(context->path,L"metrics_file",context->metrics_path_control,L"");
     SendMessageW(context->corpus_control, LB_RESETCONTENT, 0, 0);
     int count = GetPrivateProfileIntW(L"Corpus", L"count", 0, context->path);
     if (count < 0) count = 0;
@@ -210,6 +212,8 @@ void minima_settings_save(const MinimaSettingsContext* context) {
         context->use_saved_tokenizer && *context->use_saved_tokenizer ? L"1" : L"0",
         context->path);
 
+    if (context->checkpoint_path_control) save_edit_setting(context->path,L"checkpoint_directory",context->checkpoint_path_control);
+    if (context->metrics_path_control) save_edit_setting(context->path,L"metrics_file",context->metrics_path_control);
     int count = (int)SendMessageW(context->corpus_control, LB_GETCOUNT, 0, 0);
     if (count > 32) count = 32;
     wchar_t number[16];

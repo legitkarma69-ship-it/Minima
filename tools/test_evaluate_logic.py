@@ -1,5 +1,7 @@
 import importlib.util
 import unittest
+import struct
+import tempfile
 from unittest.mock import patch
 from pathlib import Path
 
@@ -9,6 +11,24 @@ evaluate_logic = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(evaluate_logic)
 
 class EvaluationHarnessTests(unittest.TestCase):
+    def test_matching_tokenizer_snapshot_not_active_candidate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            tokens = [b"<bos>", b"<eos>", b"<pad>", b"<unk>"] + [bytes([x]) for x in range(256)]
+            data = struct.pack("<III", 0x42504531, 260, 0) + b"".join(
+                struct.pack("<H", len(t)) + t for t in tokens)
+            active = directory / "minima.bpe"
+            active.write_bytes(data)
+            fingerprint = evaluate_logic.bpe_fingerprint(active)
+            snapshot = directory / f"minima.bpe.snapshot.{fingerprint:016x}"
+            snapshot.write_bytes(data)
+            active.write_bytes(data[:-1] + b"x")
+            model = directory / "minima.model"
+            model.write_bytes(b"MINIMA07" + struct.pack("<I", 7) + bytes(48)
+                              + struct.pack("<Q", fingerprint))
+            self.assertEqual(evaluate_logic.resolve_checkpoint_pair(directory, directory),
+                             (model, snapshot))
+
     def test_dataset_has_unique_ids_and_expected_count(self):
         dataset = MODULE_PATH.parents[1] / "data" / "evaluation" / "logic.jsonl"
         cases = evaluate_logic.load_cases(dataset)
