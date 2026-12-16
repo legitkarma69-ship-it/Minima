@@ -121,8 +121,9 @@ static size_t source_plan_select(const SourcePlan* plan, double point) {
 static float evaluate_loss(Model* model, Arena* temp,
     const uint16_t* all_ids, const TrainSourceSpan* sources,
     size_t source_count, CorpusMixMode mix, bool validation_set,
-    int validation_batches, int batch_size, int seq_len) {
+    int validation_batches, int batch_size, int seq_len, double* accuracy) {
 
+    if (accuracy) *accuracy = NAN;
     if (!model || !temp || !all_ids ||
         !sources || source_count == 0 || validation_batches < 1 || batch_size < 1)
         return NAN;
@@ -156,6 +157,7 @@ static float evaluate_loss(Model* model, Arena* temp,
     }
 
     double loss_sum = 0.0;
+    uint64_t correct = 0;
 
     // Evaluate fixed windows spread across held-out pieces, with the same
     // configured source mixture used for training.
@@ -184,6 +186,16 @@ static float evaluate_loss(Model* model, Arena* temp,
         float* logits = model_forward(model, &act,
             batch_tokens, batch_size, seq_len);
         if (!logits) return NAN;
+        if (accuracy) {
+            const size_t rows = (size_t)batch_size * (size_t)seq_len;
+            for (size_t row = 0; row < rows; ++row) {
+                const float* scores = logits + row * (size_t)model->vocab_size;
+                int best = 0;
+                for (int id = 1; id < model->vocab_size; ++id)
+                    if (scores[id] > scores[best]) best = id;
+                if (best == (int)batch_targets[row]) ++correct;
+            }
+        }
 
         /* Cross-entropy reads a complete row before overwriting it with its
            gradient, so the forward logits buffer is safe to reuse in place. */
@@ -193,6 +205,7 @@ static float evaluate_loss(Model* model, Arena* temp,
         loss_sum += loss;
     }
 
+    if (accuracy) *accuracy = (double)correct / ((double)sample_count * seq_len);
     return (float)(loss_sum / validation_batches);
 }
 
@@ -252,6 +265,24 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         die("could not write metrics CSV header");
     /* Use the same high-resolution monotonic clock as the stage profiler.
        GetTickCount64 can report zero elapsed time for short CPU benchmarks. */
+    if (options.learning_baseline) {
+        double train_accuracy, validation_accuracy;
+        const float train_loss = evaluate_loss(model, temp, all_ids,
+            options.corpus_sources, options.corpus_source_count, options.corpus_mix,
+            false, options.validation_batches, options.batch_size,
+            options.sequence_length, &train_accuracy);
+        const float validation_loss = evaluate_loss(model, temp, all_ids,
+            options.corpus_sources, options.corpus_source_count, options.corpus_mix,
+            true, options.validation_batches, options.batch_size,
+            options.sequence_length, &validation_accuracy);
+        if (!isfinite(train_loss) || !isfinite(validation_loss) ||
+            !isfinite(train_accuracy) || !isfinite(validation_accuracy))
+            die("initial learning baseline evaluation failed");
+        printf("LEARNING_BASELINE_JSON {\"schema_version\":1,\"step\":%lld,\"targets_per_split\":%llu,\"train_loss\":%.9g,\"validation_loss\":%.9g,\"train_accuracy\":%.9g,\"validation_accuracy\":%.9g}\n",
+            (long long)initial_step,
+            (unsigned long long)options.validation_batches * options.batch_size * options.sequence_length,
+            (double)train_loss, (double)validation_loss, train_accuracy, validation_accuracy);
+    }
     const double training_started = now_seconds();
     double paused_total_seconds = 0.0;
     printf("Metrics CSV: %s\n",options.metrics_path);
@@ -421,7 +452,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
                 last_validation_loss=evaluate_loss(model,temp,all_ids,
                     options.corpus_sources,options.corpus_source_count,
                     options.corpus_mix,true,options.validation_batches,
-                    options.batch_size,options.sequence_length);
+                    options.batch_size,options.sequence_length,NULL);
                 profile_validation_seconds += now_seconds() - stage_started;
                 if (!isfinite(last_validation_loss)) {
                     save_recovery_checkpoint(checkpoint_path,
@@ -500,14 +531,15 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         (long long)initial_step, (long long)final_step);
 
     stage_started = now_seconds();
+    double final_train_accuracy = NAN, final_validation_accuracy = NAN;
     const float final_train_loss = evaluate_loss(model, temp, all_ids,
         options.corpus_sources, options.corpus_source_count, options.corpus_mix,
         false, options.validation_batches, options.batch_size,
-        options.sequence_length);
+        options.sequence_length, options.learning_baseline ? &final_train_accuracy : NULL);
     const float final_validation_loss = evaluate_loss(model, temp, all_ids,
         options.corpus_sources, options.corpus_source_count, options.corpus_mix,
         true, options.validation_batches, options.batch_size,
-        options.sequence_length);
+        options.sequence_length, options.learning_baseline ? &final_validation_accuracy : NULL);
     profile_validation_seconds += now_seconds() - stage_started;
     if (!isfinite(final_train_loss) || !isfinite(final_validation_loss))
         die("final loss diagnostics are unavailable");
@@ -523,6 +555,15 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         }
     }
 
+    if (options.learning_baseline) {
+        if (!isfinite(final_train_accuracy) || !isfinite(final_validation_accuracy))
+            die("final learning accuracy is unavailable");
+        printf("LEARNING_FINAL_JSON {\"schema_version\":1,\"step\":%lld,\"targets_per_split\":%llu,\"train_loss\":%.9g,\"validation_loss\":%.9g,\"train_accuracy\":%.9g,\"validation_accuracy\":%.9g}\n",
+            (long long)final_step,
+            (unsigned long long)options.validation_batches * options.batch_size * options.sequence_length,
+            (double)final_train_loss, (double)final_validation_loss,
+            final_train_accuracy, final_validation_accuracy);
+    }
     printf("\nFinal evaluation loss and perplexity (fixed, evenly spaced windows)\n");
     printf("  train loss      : %.4f\n", final_train_loss);
     printf("  train perplexity: %.2f\n", expf(final_train_loss));

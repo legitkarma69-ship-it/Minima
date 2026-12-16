@@ -120,3 +120,7 @@ Use existing regression infrastructure and keep each change small. New implement
 ### Readiness after remediation
 
 R1 has a green Release x64 regression baseline, not exhaustive certification. R2–R6 have materially stronger evidence but still require the remaining acceptance work listed above. R7 needs independently scored held-out behavior, R8 needs interactive desktop regression and R9 needs objective/SFT interfaces and fixtures. No readiness gate is declared complete solely from the remediation ledger. Next: a small fixed-data learning/overfit fixture and a recorded behavioral baseline, then sustained target-machine measurements; select optimizations only after measurement. The full model-development track remains gated.
+
+### G4 controlled learning follow-up
+
+A fixed synthetic byte-pattern learning gate now exercises AdamW and Lion, compares fixed-window losses and top-1 accuracy before/after training, and changes only the held-out tail in a paired AdamW isolation experiment. The V7 serialized state comparison excludes only the training identity and checksum. Unified reports link metrics, diagnostics and performance evidence; CI verification pending. This is a correctness regression, not evidence of independent reasoning or production model readiness.

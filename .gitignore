@@ -382,3 +382,6 @@ runs/harness_lab/
 
 # Local CPU benchmark experiments
 runs/benchmark*/
+
+# Isolated controlled learning lab
+runs/learning_lab/

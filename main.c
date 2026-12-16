@@ -83,6 +83,7 @@ typedef struct {
     bool tokenizer_spread;
     bool tokenizer_only;
     bool preflight_only;
+    bool learning_baseline;
     bool allow_training_change;
     bool use_existing_tokenizer;
 } TrainOptions;
@@ -136,6 +137,7 @@ static void print_usage(const char* exe) {
     printf("  --use-existing-tokenizer (fresh model using a previously rebuilt minima.bpe)\n");
     printf("  --allow-training-change (explicitly allow changed data or batch/mix/clipping on resume)\n");
     printf("  --preflight-only (read-only resource estimate; no training or artifact writes)\n");
+    printf("  --learning-baseline (measure fixed-window loss and top-1 accuracy before/after training)\n");
     printf("  --diagnostics-only --help\n");
 }
 
@@ -352,7 +354,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     o->optimizer=OPTIMIZER_ADAMW; o->optimizer_explicit=false;
     o->learning_rate_explicit=false;
     o->total_steps=DEFAULT_TOTAL_STEPS; o->total_steps_explicit=false;
-    o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false; o->allow_training_change=false;
+    o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false; o->allow_training_change=false; o->learning_baseline=false;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
@@ -373,6 +375,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
         }
         else if (strcmp(argv[i], "--allow-training-change") == 0) o->allow_training_change=true;
         else if (strcmp(argv[i], "--preflight-only") == 0) o->preflight_only=true;
+        else if (strcmp(argv[i], "--learning-baseline") == 0) o->learning_baseline=true;
         else if (strcmp(argv[i], "--chat") == 0) o->chat_mode=true;
         else if (strcmp(argv[i], "--steps") == 0 ||
             strcmp(argv[i], "--warmup") == 0 ||
@@ -545,6 +548,8 @@ static int parse_arguments(int argc, char** argv, bool* resume,
             corpus_paths[path_count++] = argv[i];
         }
     }
+    if (o->learning_baseline && (o->chat_mode || o->tokenizer_only || o->preflight_only))
+        die("--learning-baseline requires training or diagnostics-only mode");
     if (o->allow_training_change && (!*resume || o->chat_mode || *diagnostics_only))
         die("--allow-training-change requires a training resume");
     if (o->chat_mode && !*resume) die("--chat requires --resume");
@@ -1461,6 +1466,7 @@ int main(int argc, char** argv) {
         .tokenizer_sample_bytes = options.tokenizer_sample_bytes,
         .tokenizer_spread = options.tokenizer_spread,
         .diagnostics_only = diagnostics_only,
+        .learning_baseline = options.learning_baseline,
         .corpus_mix = options.corpus_mix,
         .corpus_sources = train_sources,
         .corpus_source_count = train_source_count,

@@ -546,6 +546,27 @@ jobs:
             throw "One-thread uninterrupted and segmented checkpoints differ."
           }
 
+      - name: Test controlled learning lab report validation
+        run: python tools/test_learning_lab.py
+
+      - name: G4 fixed-data learning and validation isolation gate
+        run: python tools/learning_lab.py --exe x64/Release/Minima.exe --output runs/learning_lab/ci
+
+      - name: Publish controlled learning evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Minima-G4-Learning-Lab
+          path: |
+            runs/learning_lab/ci/summary.json
+            runs/learning_lab/ci/**/report.json
+            runs/learning_lab/ci/**/engine.log
+            runs/learning_lab/ci/**/command.json
+            runs/learning_lab/ci/**/fixture.txt
+            runs/learning_lab/ci/**/*.csv
+            runs/learning_lab/ci/**/metrics.csv.meta.json
+          if-no-files-found: ignore
+
       - name: Test benchmark measurement parsing
         run: python tools/test_benchmark_training.py
 
