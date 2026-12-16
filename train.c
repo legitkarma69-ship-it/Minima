@@ -493,6 +493,9 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             die("final checkpoint save failed");
         profile_checkpoint_seconds += now_seconds() - stage_started;
     }
+    const double segment_wall_seconds =
+        (double)(GetTickCount64() - training_started_ms) / 1000.0;
+    const double segment_pause_seconds = (double)paused_total_ms / 1000.0;
     const double training_seconds=(double)(clock()-training_started)/CLOCKS_PER_SEC;
     fclose(metrics);
     printf("\nTraining segment complete: %lld -> %lld\n",
@@ -543,6 +546,17 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             printf("  profiled stage time per optimizer step: %.3f ms (measured stages only)\n",
                 profiled_seconds * 1000.0 / steps);
     }
+    /* Stable, full-precision machine-readable record. The segment wall clock
+       ends before the final fixed-window evaluation; stage totals include it. */
+    printf("PERF_TRAIN_JSON {\"schema_version\":1,\"initial_step\":%lld,\"final_step\":%lld,\"target_tokens\":%llu,\"segment_wall_seconds\":%.9g,\"paused_seconds\":%.9g,\"sampling_seconds\":%.9g,\"forward_seconds\":%.9g,\"loss_seconds\":%.9g,\"backward_seconds\":%.9g,\"optimizer_seconds\":%.9g,\"validation_seconds\":%.9g,\"checkpoint_seconds\":%.9g,\"final_train_loss\":%.9g,\"final_validation_loss\":%.9g}\n",
+        (long long)initial_step, (long long)final_step,
+        (unsigned long long)(final_step - initial_step) *
+            (unsigned long long)options.batch_size * (unsigned long long)options.sequence_length,
+        segment_wall_seconds, segment_pause_seconds,
+        profile_sampling_seconds, profile_forward_seconds, profile_loss_seconds,
+        profile_backward_seconds, profile_optimizer_seconds,
+        profile_validation_seconds, profile_checkpoint_seconds,
+        (double)final_train_loss, (double)final_validation_loss);
     printf("  total optimizer steps: %lld\n",(long long)opt->step);
     printf("  checkpoint status: %s (minima.model)\n",
         options.diagnostics_only ? "unchanged" : "saved");

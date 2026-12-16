@@ -1633,6 +1633,10 @@ int main(int argc, char** argv) {
     printf("\nSmoke test finished.\n");
     printf("Training, validation, persistence, and generation checks completed.\n");
 
+    printf("PERF_ENGINE_JSON {\"schema_version\":1,\"tokenizer_sample_seconds\":%.9g,\"corpus_load_seconds\":%.9g,\"tokenizer_train_seconds\":%.9g,\"corpus_encode_seconds\":%.9g,\"managed_peak_bytes\":%zu,\"token_map_bytes\":%zu,\"rejected_allocations\":%zu}\n",
+        profile_tokenizer_sample_seconds, profile_corpus_load_seconds,
+        profile_tokenizer_train_seconds, profile_corpus_encode_seconds,
+        memory_budget.peak, token_ids_mapping.size, memory_budget.failed);
     printf("Engine budget high-water mark: %.2f GiB (arena + tracked heap); rejected allocations: %zu\n",
         (double)memory_budget.peak / (1024.0*1024.0*1024.0), memory_budget.failed);
     mapped_buffer_destroy(&token_ids_mapping);

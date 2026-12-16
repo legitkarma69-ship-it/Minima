@@ -539,6 +539,26 @@ jobs:
             throw "One-thread uninterrupted and segmented checkpoints differ."
           }
 
+      - name: Smoke-test isolated CPU scaling benchmark
+        shell: pwsh
+        run: |
+          python tools/benchmark_training.py --exe .\x64\Release\Minima.exe --corpus .\minima_ci_corpus.txt --output .\minima_ci_benchmark --threads 1 2 --repeats 1 --steps 3 --vocab 300 --dim 32 --layers 1 --heads 4 --ffn 64 --batch 4 --sequence 8 --sample-bytes 8192 --memory-budget-gb 1 --revision $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $summary = Get-Content .\minima_ci_benchmark\summary.json -Raw | ConvertFrom-Json
+          if ($summary.results.Count -ne 2 -or $summary.baseline_threads -ne 1) { throw "Benchmark report is incomplete." }
+          $rows = @(Import-Csv .\minima_ci_benchmark\runs.csv)
+          if ($rows.Count -ne 2 -or @($rows | Where-Object { [int]$_.target_tokens -ne 96 }).Count -ne 0) { throw "Benchmark workload mismatch." }
+
+      - name: Publish CPU benchmark smoke reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: Minima-CPU-Benchmark-Smoke
+          path: |
+            minima_ci_benchmark/manifest.json
+            minima_ci_benchmark/runs.csv
+            minima_ci_benchmark/summary.json
+          if-no-files-found: error
+
       - name: Publish Windows executables
         uses: actions/upload-artifact@v4
         with:

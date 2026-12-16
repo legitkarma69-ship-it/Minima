@@ -137,7 +137,7 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 | ID | Task | Status / acceptance |
 |---|---|---|
 | A8 | Non-finite loss/gradient/update recovery and transactional optimizer state. | [~] AdamW/Lion prevalidate all tensors before commit; late-tensor rejection tests pass. Training samples with a tentative RNG and commits RNG only after the optimizer update succeeds; rejected updates restore the prior LR and save the previous step (Q5). Full fault injection remains. |
-| A9 | Resume equivalence and artifact durability. | [~] V7 extends checksummed V6 state with a training identity; V4–V6 remain readable. Changed data/mix/batch/sequence/clipping requires explicit `--allow-training-change`; legacy inputs are warned as unverified. One-thread segmented equivalence CI test added (Q5; pending); failed writes and disk exhaustion coverage remain. |
+| A9 | Resume equivalence and artifact durability. | [~] V7 extends checksummed V6 state with a training identity; V4–V6 remain readable. Changed data/mix/batch/sequence/clipping requires explicit `--allow-training-change`; legacy inputs are warned as unverified. One-thread segmented equivalence CI test passed (Q5, `54ff9a7`); failed writes and disk exhaustion coverage remain. |
 | A10 | Broaden numerical and concurrency regression coverage. | [~] Existing C/Python tests cover gradients, optimizer rejection, tokenization, sampling and boundaries. Expand optimized/threaded paths, randomized shapes and failure injection. |
 | A11 | Verify Release x64 compiler/linker settings, dependencies and binary footprint. | [~] Engine project explicitly selects MaxSpeed and OpenMP. Measure actual compiler flags, executable size, runtime dependencies and numerical behavior. |
 | A12 | Investigate a narrow platform abstraction and Linux CLI sanitizer build; strengthen Windows CI. | [?] Windows workflow already has read permissions and timeout. POSIX engine, ASan/UBSan, optimized test matrix and reproducible dependency review remain conditional. |
@@ -150,7 +150,7 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 | B1 | Reuse the logits buffer in-place for cross-entropy/backpropagation after the max, sum, and loss calculations. | [x] Implemented in the backward contract and training path, with equivalence tests. The original estimate was about 58 MiB saved at batch 4 / sequence 128 / vocabulary 30k; re-measure for other configurations. |
 | B2 | Determine authoritative document-aware train/validation partitions before tokenizer fitting and persist the split manifest. | [~] Shared pre-tokenization source byte partitions implemented (Q1); chat uses complete exchange boundaries, plain text uses a UTF-8-aligned byte tail. Loaded-snapshot sampling and separate encoding prevent post-fit boundary shifts. Windows x64 CI passed for commit `03e9d58`; persisted document manifests remain. |
 | B3 | Add selective activation recomputation if memory remains a limiting factor after existing buffer reuse. | [>] Later; more invasive and should be justified by measurements. |
-| B4 | Add structured stage profiling for attention, matrix multiplication, output projection, backward pass, optimizer, tokenizer, and validation. | [~] Wall-time profiles now separate corpus loading, tokenizer sampling/training, corpus encoding, batch sampling, forward, loss, backward, optimizer, validation, and checkpoint I/O. Per-kernel attention/matmul/output-projection timings remain. |
+| B4 | Add structured stage profiling for attention, matrix multiplication, output projection, backward pass, optimizer, tokenizer, and validation. | [~] Wall-time profiles now separate corpus loading, tokenizer sampling/training, corpus encoding, batch sampling, forward, loss, backward, optimizer, validation, and checkpoint I/O. Machine-readable training/preprocessing timing and exact tracked allocation records feed the CPU scaling benchmark (Q6; CI pending). Per-kernel attention/matmul/output-projection timings remain. |
 | B5 | Evaluate blocked and/or SIMD matrix multiplication while retaining the scalar implementation as the correctness reference. | [ ] Only after B4 identifies a meaningful bottleneck. |
 | B6 | Measure optimizer cost and memory. Evaluate AdamW moment-loop costs and the existing Lion implementation; expose optimizer choice in the GUI when ready. | [~] AdamW/Lion selection is already exposed in the CLI and GUI (E2.1); comparative optimizer cost and memory measurements remain. |
 
@@ -160,7 +160,7 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 
 | ID | Task | Status / acceptance |
 |---|---|---|
-| B7 | Establish reproducible Release CPU microbenchmarks and per-kernel profiles. | [ ] Record shape, compiler flags, backend, threads, timings, memory and numerical parity. |
+| B7 | Establish reproducible Release CPU microbenchmarks and per-kernel profiles. | [~] Isolated fixed-input CPU thread sweep with repeated trials, binary/corpus hashes and stage timings implemented; per-kernel microbenchmarks and target-machine measurements remain (Q6). |
 | B8 | Develop tiled AVX2/FMA matrix kernels with scalar fallback and safe CPU/OS feature detection. | [ ] Compare forward/backward and output projection on representative shapes; require tolerance-based parity and end-to-end measured benefit. |
 | B9 | Optimize serial hotspots when B7 justifies them. | [?] Portions of LM-head backward are already OpenMP-parallel. Profile before changing attention, RoPE, cross-entropy, RMSNorm or optimizer loops; avoid shared KV-gradient races. |
 | B10 | Gradient accumulation and effective batch-size controls. | [ ] Separate microbatch, accumulation steps and optimizer steps; normalize gradients correctly, clip once per update, advance schedules once per update, and test equivalent batches, partial accumulation and resume behavior. |
@@ -731,3 +731,13 @@ Historical review recommendations are not current bug findings unless verified a
 - Prefer measurements over assumptions for tokenizer, architecture, quantization, corpus composition, and performance decisions.
 - Keep active software, future model development, conditional research and excluded scope visibly separate. Record new roadmap items with a status, dependency and acceptance evidence. Preserve previously verified milestones; a historical proposal alone does not prove an implementation is absent or complete.
 - Update the software readiness review as evidence accumulates. Revisit priorities rather than expanding scope automatically.
+
+
+### Reproducible CPU scaling benchmark (Q6)
+
+Run the Release x64 engine with Python 3.11+ (standard library only):
+
+```powershell
+python tools/benchmark_training.py --exe x64/Release/Minima.exe --corpus data/books.txt --output runs/benchmark_cpu_01 --threads 1 2 4 8 16 --repeats 3 --steps 100 --revision $(git rev-parse HEAD) --machine-notes "plugged in, performance mode"
+```
+The runner fits a single tokenizer in an isolated directory, copies it to each fresh trial, fixes the seed, architecture and update workload, rotates thread order, and rejects incomparable run identities. It refuses an existing output directory. Raw logs, command lines, sidecars, checkpoints, diagnostics and CSV metrics remain in each trial directory; manifest.json records executable/corpus SHA-256, claimed source revision and machine notes. runs.csv contains per-trial results; summary.json contains medians, ranges and speedup relative to the lowest thread count. Core throughput excludes validation/checkpoint I/O; segment throughput includes periodic validation/checkpoint I/O but excludes final fixed-window diagnostics. Process wall time includes all engine preparation and diagnostics. Managed peak bytes are arena plus tracked heap, not OS working set. No cross-thread checkpoint equality is assumed. Keep the power mode fixed and use longer runs for sustained Ryzen measurements; no performance thresholds are imposed on shared CI runners. Benchmark artifacts under runs/benchmark* are local and ignored.

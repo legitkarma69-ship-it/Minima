@@ -379,3 +379,6 @@ FodyWeavers.xsd
 logic_results*.jsonl
 # Local Harness Lab experiments, raw outputs, and manual score sheets
 runs/harness_lab/
+
+# Local CPU benchmark experiments
+runs/benchmark*/
