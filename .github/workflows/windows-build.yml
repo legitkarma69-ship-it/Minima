@@ -28,6 +28,13 @@ jobs:
       - name: Build Minima and Win32 GUI
         run: msbuild Minima.sln /m /p:Configuration=Release /p:Platform=x64 /p:RestoreIgnoreFailedSources=true
 
+      - name: Exercise actual GUI presets, tabs and command construction
+        shell: pwsh
+        run: |
+          $process = Start-Process -FilePath ".\x64\Release\MinimaGUI.exe" -ArgumentList "--self-test" -PassThru
+          if (!$process.WaitForExit(30000)) { $process.Kill(); throw "GUI self-test timed out." }
+          if ($process.ExitCode -ne 0) { throw "GUI self-test failed at source line $($process.ExitCode)." }
+
       - name: Verify embedded GUI manifest
         shell: pwsh
         run: |

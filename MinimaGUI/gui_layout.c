@@ -126,7 +126,7 @@ void gui_layout_layout_controls(HWND hwnd) {
     MoveWindow(GetDlgItem(hwnd,IDC_GEN_SEED_LABEL),pad+scale_px(8),gy3+scale_px(3),scale_px(90),scale_px(18),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_GEN_SEED),pad+scale_px(100),gy3,scale_px(100),scale_px(23),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_GEN_STOP_LABEL),pad+scale_px(220),gy3+scale_px(3),scale_px(90),scale_px(18),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_STOP),pad+scale_px(312),gy3,inner-scale_px(440),scale_px(23),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_GEN_STOP),pad+scale_px(312),gy3,inner-scale_px(438),scale_px(23),TRUE);
 
     if(g_graph)MoveWindow(g_graph,right_x+scale_px(8),work_top+scale_px(22),right_w-scale_px(16),scale_px(220),TRUE);
     if(g_resource_status)MoveWindow(g_resource_status,right_x+scale_px(8),work_top+scale_px(244),right_w-scale_px(16),scale_px(20),TRUE);
