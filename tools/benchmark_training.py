@@ -142,6 +142,14 @@ def main() -> int:
     p.add_argument("--sample-bytes", type=int, default=4194304)
     p.add_argument("--lr", type=float, default=None)
     p.add_argument("--grad-clip", type=float, default=None)
+    p.add_argument("--weight-decay", type=float, default=None)
+    p.add_argument("--beta1", type=float, default=None)
+    p.add_argument("--beta2", type=float, default=None)
+    p.add_argument("--epsilon", type=float, default=None)
+    p.add_argument("--tokenizer-sampling", choices=("spread","prefix"), default="spread")
+    p.add_argument("--source-weights", default=None)
+    p.add_argument("--cpu-cap-percent", type=int, default=None, help="Recorded external job cap, not applied by script")
+    p.add_argument("--process-commit-cap-gb", type=int, default=None, help="Recorded external job cap, not applied by script")
     p.add_argument("--corpus-mix", choices=("sqrt","proportional","equal"), default="sqrt")
     p.add_argument("--memory-budget-gb", type=int, default=8)
     p.add_argument("--optimizer", choices=("adamw", "lion"), default="adamw")
@@ -178,7 +186,11 @@ def main() -> int:
             "--tokenizer-sample-bytes", str(a.sample_bytes),
             "--memory-budget-gb", str(a.memory_budget_gb),
             "--optimizer", a.optimizer, "--seed", str(a.seed), "--corpus-mix", a.corpus_mix]
-    for flag, value in (("--lr", a.lr), ("--grad-clip", a.grad_clip)):
+    base.extend(("--tokenizer-sampling", a.tokenizer_sampling))
+    for flag, value in (("--lr", a.lr), ("--grad-clip", a.grad_clip),
+                        ("--weight-decay", a.weight_decay), ("--beta1", a.beta1),
+                        ("--beta2", a.beta2), ("--epsilon", a.epsilon),
+                        ("--source-weights", a.source_weights)):
         if value is not None:
             base.extend((flag, str(value)))
     cpu_name = platform.processor()
@@ -198,114 +210,122 @@ def main() -> int:
                 "source_revision_claimed": a.revision, "platform": platform.platform(),
                 "processor": os.environ.get("PROCESSOR_IDENTIFIER", platform.processor()),
                 "logical_cpus": os.cpu_count(), "machine_notes": a.machine_notes,
+                "external_limits_claimed": {"cpu_cap_percent": a.cpu_cap_percent, "process_commit_cap_gb": a.process_commit_cap_gb},
                 "thread_counts": a.threads, "repeats": a.repeats,
                 "steps": a.steps, "base_command": base}
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    tokenizer_dir = output / "tokenizer"
-    _, fit_wall = invoke(base + ["--threads", "1", "--retrain-tokenizer-only",
-                                 *map(str, corpora)], tokenizer_dir, a.timeout)
-    tokenizer = tokenizer_dir / "checkpoints" / "minima.bpe"
-    manifest["tokenizer_file_sha256"] = sha256(tokenizer)
-    manifest["tokenizer_build_process_seconds"] = fit_wall
-    (output / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    rows = []
-    reference = None
-    # Rotate the order across repeats to reduce systematic thermal/order bias.
-    for repeat in range(a.repeats):
-        offset = repeat % len(a.threads)
-        for threads in a.threads[offset:] + a.threads[:offset]:
-            directory = output / f"repeat-{repeat + 1:02d}-threads-{threads:03d}"
-            # The child runs from a private working directory, so its fixed-name
-            # diagnostics, checkpoints and temporary regression files cannot collide.
-            directory.mkdir()
-            (directory / "checkpoints").mkdir()
-            shutil.copyfile(tokenizer, directory / "checkpoints" / "minima.bpe")
-            command = base + ["--use-existing-tokenizer", "--threads", str(threads),
-                              "--steps", str(a.steps), "--total-steps", str(a.steps),
-                              "--warmup", "1", "--validation-batches", "1",
-                              "--log-interval", str(a.steps),
-                              "--validation-interval", str(a.steps),
-                              "--checkpoint-interval", str(a.steps),
-                              "--checkpoint-retention", "0", "--metrics", "metrics.csv",
-                              *map(str, corpora)]
-            log, elapsed = invoke(command, directory, a.timeout)
-            meta = json.loads((directory / "metrics.csv.meta.json").read_text(encoding="utf-8"))
-            key = identity(meta)
-            if reference is None:
-                reference = key
-            elif reference != key:
-                raise ValueError("benchmark inputs or recorded settings differ; results not comparable")
-            row = summarize(log, meta, threads, a.steps, a.batch, a.sequence, elapsed)
-            row.update(repeat=repeat + 1, directory=directory.name,
-                       checkpoint_sha256=sha256(directory / "checkpoints" / "minima.model"))
-            rows.append(row)
-            # Persist completed trials immediately, even if a later trial fails.
-            with (output / "runs.csv").open("w", newline="", encoding="utf-8") as f:
-                writer = csv.DictWriter(f, fieldnames=list(rows[0]))
-                writer.writeheader()
-                writer.writerows(rows)
-            print(f"threads={threads} repeat={repeat + 1}: "
-                  f"{row['core_tokens_per_second']:.2f} core tokens/s, "
-                  f"{row['segment_tokens_per_second']:.2f} segment tokens/s", flush=True)
-    if sha256(exe) != binary_hash or any(sha256(c) != s["sha256"] for c, s in zip(corpora, sources)):
-        raise ValueError("executable or corpus changed during benchmark")
-    with (output / "runs.csv").open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
-        writer.writeheader()
-        writer.writerows(rows)
-    summary = []
-    for threads in sorted(a.threads):
-        group = [r for r in rows if r["threads"] == threads]
-        rates = [r["core_tokens_per_second"] for r in group]
-        summary.append({"threads": threads, "runs": len(group),
-                        "median_core_tokens_per_second": statistics.median(rates),
-                        "min_core_tokens_per_second": min(rates),
-                        "max_core_tokens_per_second": max(rates),
-                        "median_segment_tokens_per_second": statistics.median(
-                            r["segment_tokens_per_second"] for r in group),
-                        "median_managed_peak_bytes": statistics.median(
-                            r["managed_peak_bytes"] for r in group),
-                        "median_peak_working_set_bytes": statistics.median(r["peak_working_set_bytes"] for r in group),
-                        "max_peak_working_set_bytes": max(r["peak_working_set_bytes"] for r in group),
-                        "median_peak_commit_bytes": statistics.median(r["peak_commit_bytes"] for r in group),
-                        "median_mean_logical_cpus_used": statistics.median(r["mean_logical_cpus_used"] for r in group),
-                        "median_end_to_end_tokens_per_second": statistics.median(r["end_to_end_tokens_per_second"] for r in group),
-                        "median_final_validation_loss": statistics.median(r["final_validation_loss"] for r in group),
-                        "median_core_stage_seconds": {k: statistics.median(r[k] for r in group) for k in CORE}})
-    baseline = summary[0]["median_core_tokens_per_second"]
-    for row in summary:
-        row["core_speedup_vs_lowest_threads"] = row["median_core_tokens_per_second"] / baseline
-        row["relative_scaling_efficiency"] = row["core_speedup_vs_lowest_threads"] * summary[0]["threads"] / row["threads"]
-        row["dominant_core_stage"] = max(row["median_core_stage_seconds"], key=row["median_core_stage_seconds"].get)
-    hardware_keys = ("physical_memory_bytes","active_logical_cpus","affinity_group_logical_cpus",
-                     "openmp_version","msvc_full_version","pointer_bits")
-    hardware = {k: rows[0][k] for k in hardware_keys}
-    if any(r[k] != hardware[k] for r in rows for k in hardware_keys):
-        raise ValueError("hardware/build counters changed between trials")
-    manifest["hardware"] = hardware
-    manifest["status"] = "completed"
-    (output / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    report = {"schema_version": 2, "status": "completed", "baseline_threads": summary[0]["threads"],
-              "results": summary, "hardware": hardware,
-              "fastest_core_threads": max(summary, key=lambda r: r["median_core_tokens_per_second"])["threads"]}
-    (output / "summary.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    lines = ["# Minima CPU scaling benchmark", "",
-             f"CPU: {cpu_name}; logical CPUs: {hardware['active_logical_cpus']}; RAM: {hardware['physical_memory_bytes']/2**30:.2f} GiB",
-             f"Binary SHA-256: {binary_hash}", f"Steps per trial: {a.steps}; repeats: {a.repeats}", "",
-             "| Threads | Core tok/s | Segment tok/s | End-to-end tok/s | Peak WS MiB (median) | Peak commit MiB (median) | Avg logical CPUs | Scaling efficiency | Dominant stage |",
-             "|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
-    for r in summary:
-        lines.append(f"| {r['threads']} | {r['median_core_tokens_per_second']:.2f} | "
-                     f"{r['median_segment_tokens_per_second']:.2f} | {r['median_end_to_end_tokens_per_second']:.2f} | "
-                     f"{r['median_peak_working_set_bytes']/2**20:.2f} | {r['median_peak_commit_bytes']/2**20:.2f} | "
-                     f"{r['median_mean_logical_cpus_used']:.2f} | {r['relative_scaling_efficiency']:.1%} | {r['dominant_core_stage']} |")
-    lines += ["", f"Fastest measured core throughput: {report['fastest_core_threads']} threads.",
-              "", "Whole-process OS peaks include preprocessing, training, checkpoint checks and diagnostics. "
-              "Average CPU use is process CPU seconds divided by external elapsed time, not system CPU load. "
-              "A short CI run is a correctness smoke test, not sustained target-hardware evidence. "
-              "Losses are sampled nats per token, not independently measured language quality."]
-    (output / "report.md").write_text("\n".join(lines)+"\n", encoding="utf-8")
-    print(f"Benchmark results: {output}")
+    try:
+        tokenizer_dir = output / "tokenizer"
+        _, fit_wall = invoke(base + ["--threads", "1", "--retrain-tokenizer-only",
+                                     *map(str, corpora)], tokenizer_dir, a.timeout)
+        tokenizer = tokenizer_dir / "checkpoints" / "minima.bpe"
+        manifest["tokenizer_file_sha256"] = sha256(tokenizer)
+        manifest["tokenizer_build_process_seconds"] = fit_wall
+        (output / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        rows = []
+        reference = None
+        # Rotate the order across repeats to reduce systematic thermal/order bias.
+        for repeat in range(a.repeats):
+            offset = repeat % len(a.threads)
+            for threads in a.threads[offset:] + a.threads[:offset]:
+                directory = output / f"repeat-{repeat + 1:02d}-threads-{threads:03d}"
+                # The child runs from a private working directory, so its fixed-name
+                # diagnostics, checkpoints and temporary regression files cannot collide.
+                directory.mkdir()
+                (directory / "checkpoints").mkdir()
+                shutil.copyfile(tokenizer, directory / "checkpoints" / "minima.bpe")
+                command = base + ["--use-existing-tokenizer", "--threads", str(threads),
+                                  "--steps", str(a.steps), "--total-steps", str(a.steps),
+                                  "--warmup", "1", "--validation-batches", "1",
+                                  "--log-interval", str(a.steps),
+                                  "--validation-interval", str(a.steps),
+                                  "--checkpoint-interval", str(a.steps),
+                                  "--checkpoint-retention", "0", "--metrics", "metrics.csv",
+                                  *map(str, corpora)]
+                log, elapsed = invoke(command, directory, a.timeout)
+                meta = json.loads((directory / "metrics.csv.meta.json").read_text(encoding="utf-8"))
+                key = identity(meta)
+                if reference is None:
+                    reference = key
+                elif reference != key:
+                    raise ValueError("benchmark inputs or recorded settings differ; results not comparable")
+                row = summarize(log, meta, threads, a.steps, a.batch, a.sequence, elapsed)
+                row.update(repeat=repeat + 1, directory=directory.name,
+                           checkpoint_sha256=sha256(directory / "checkpoints" / "minima.model"))
+                rows.append(row)
+                # Persist completed trials immediately, even if a later trial fails.
+                with (output / "runs.csv").open("w", newline="", encoding="utf-8") as f:
+                    writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+                    writer.writeheader()
+                    writer.writerows(rows)
+                print(f"threads={threads} repeat={repeat + 1}: "
+                      f"{row['core_tokens_per_second']:.2f} core tokens/s, "
+                      f"{row['segment_tokens_per_second']:.2f} segment tokens/s", flush=True)
+        if sha256(exe) != binary_hash or any(sha256(c) != s["sha256"] for c, s in zip(corpora, sources)):
+            raise ValueError("executable or corpus changed during benchmark")
+        with (output / "runs.csv").open("w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
+        summary = []
+        for threads in sorted(a.threads):
+            group = [r for r in rows if r["threads"] == threads]
+            rates = [r["core_tokens_per_second"] for r in group]
+            summary.append({"threads": threads, "runs": len(group),
+                            "median_core_tokens_per_second": statistics.median(rates),
+                            "min_core_tokens_per_second": min(rates),
+                            "max_core_tokens_per_second": max(rates),
+                            "median_segment_tokens_per_second": statistics.median(
+                                r["segment_tokens_per_second"] for r in group),
+                            "median_managed_peak_bytes": statistics.median(
+                                r["managed_peak_bytes"] for r in group),
+                            "median_peak_working_set_bytes": statistics.median(r["peak_working_set_bytes"] for r in group),
+                            "max_peak_working_set_bytes": max(r["peak_working_set_bytes"] for r in group),
+                            "median_peak_commit_bytes": statistics.median(r["peak_commit_bytes"] for r in group),
+                            "median_mean_logical_cpus_used": statistics.median(r["mean_logical_cpus_used"] for r in group),
+                            "median_end_to_end_tokens_per_second": statistics.median(r["end_to_end_tokens_per_second"] for r in group),
+                            "median_final_validation_loss": statistics.median(r["final_validation_loss"] for r in group),
+                            "median_core_stage_seconds": {k: statistics.median(r[k] for r in group) for k in CORE}})
+        baseline = summary[0]["median_core_tokens_per_second"]
+        for row in summary:
+            row["core_speedup_vs_lowest_threads"] = row["median_core_tokens_per_second"] / baseline
+            row["relative_scaling_efficiency"] = row["core_speedup_vs_lowest_threads"] * summary[0]["threads"] / row["threads"]
+            row["dominant_core_stage"] = max(row["median_core_stage_seconds"], key=row["median_core_stage_seconds"].get)
+        hardware_keys = ("physical_memory_bytes","active_logical_cpus","affinity_group_logical_cpus",
+                         "openmp_version","msvc_full_version","pointer_bits")
+        hardware = {k: rows[0][k] for k in hardware_keys}
+        if any(r[k] != hardware[k] for r in rows for k in hardware_keys):
+            raise ValueError("hardware/build counters changed between trials")
+        manifest["hardware"] = hardware
+        manifest["status"] = "completed"
+        (output / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        report = {"schema_version": 2, "status": "completed", "baseline_threads": summary[0]["threads"],
+                  "results": summary, "hardware": hardware,
+                  "fastest_core_threads": max(summary, key=lambda r: r["median_core_tokens_per_second"])["threads"]}
+        (output / "summary.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        lines = ["# Minima CPU scaling benchmark", "",
+                 f"CPU: {cpu_name}; logical CPUs: {hardware['active_logical_cpus']}; RAM: {hardware['physical_memory_bytes']/2**30:.2f} GiB",
+                 f"Binary SHA-256: {binary_hash}", f"Steps per trial: {a.steps}; repeats: {a.repeats}", "",
+                 "| Threads | Core tok/s | Segment tok/s | End-to-end tok/s | Peak WS MiB (median) | Peak commit MiB (median) | Avg logical CPUs | Scaling efficiency | Dominant stage |",
+                 "|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
+        for r in summary:
+            lines.append(f"| {r['threads']} | {r['median_core_tokens_per_second']:.2f} | "
+                         f"{r['median_segment_tokens_per_second']:.2f} | {r['median_end_to_end_tokens_per_second']:.2f} | "
+                         f"{r['median_peak_working_set_bytes']/2**20:.2f} | {r['median_peak_commit_bytes']/2**20:.2f} | "
+                         f"{r['median_mean_logical_cpus_used']:.2f} | {r['relative_scaling_efficiency']:.1%} | {r['dominant_core_stage']} |")
+        lines += ["", f"Fastest measured core throughput: {report['fastest_core_threads']} threads.",
+                  f"Recorded external limits: CPU cap {a.cpu_cap_percent}; process commit cap {a.process_commit_cap_gb} GiB (None = unspecified).",
+                  "", "Whole-process OS peaks include preprocessing, training, checkpoint checks and diagnostics. "
+                  "Average CPU use is process CPU seconds divided by external elapsed time, not system CPU load. "
+                  "A short CI run is a correctness smoke test, not sustained target-hardware evidence. "
+                  "Losses are sampled nats per token, not independently measured language quality."]
+        (output / "report.md").write_text("\n".join(lines)+"\n", encoding="utf-8")
+        print(f"Benchmark results: {output}")
+    except Exception as exc:
+        manifest["status"] = "failed"
+        manifest["error"] = str(exc)
+        (output / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        raise
     return 0
 
 

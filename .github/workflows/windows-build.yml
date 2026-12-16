@@ -623,6 +623,24 @@ jobs:
           if (@($rows | Where-Object { [long]$_.peak_working_set_bytes -le 0 -or [long]$_.peak_commit_bytes -le 0 -or [int]$_.openmp_max_threads -ne [int]$_.threads }).Count -ne 0) { throw "OS process measurement missing." }
           if (!(Test-Path .\minima_ci_benchmark\report.md)) { throw "Readable benchmark report missing." }
 
+      - name: Test consolidated experiment report
+        run: python tools/test_experiment_report.py
+
+      - name: Consolidate independent G4 G5 G6 evidence
+        shell: pwsh
+        run: |
+          python tools/experiment_report.py --runs-root runs --include minima_ci_benchmark --output runs/evidence/ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $report = Get-Content runs/evidence/ci/evidence.json -Raw | ConvertFrom-Json
+          if (@($report.entries | Where-Object { $_.kind -in @("G4 learning","G5 behavior","G6 benchmark") -and $_.measurements }).Count -ne 3) { throw "Missing completed independent evidence." }
+
+      - name: Publish G6 consolidated evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: Minima-G6-Evidence
+          path: runs/evidence/ci/
+          if-no-files-found: error
+
       - name: Preserve CPU benchmark logs on failure
         if: failure()
         uses: actions/upload-artifact@v4

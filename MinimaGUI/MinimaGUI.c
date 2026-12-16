@@ -38,7 +38,7 @@ static HWND g_steps, g_resume, g_status;
 HWND g_main_tabs;
 static MinimaSettingsContext g_settings_context;
 int g_active_page;
-static HWND g_tab_controls[96];
+static HWND g_tab_controls[128];
 static int g_tab_control_count;
 static HWND g_lr, g_warmup, g_total_steps, g_log_interval, g_validation_batches;
 static HWND g_grad_clip;
@@ -76,7 +76,7 @@ static BOOL g_chat_send_when_ready;
 static volatile LONG g_running;
 static BOOL g_close_when_done;
 static BOOL g_tokenizer_rebuild_mode;
-static BOOL g_preflight_mode, g_diagnostics_mode, g_learning_lab_mode;
+static BOOL g_preflight_mode, g_diagnostics_mode, g_learning_lab_mode, g_g6_mode;
 static BOOL g_gui_self_test;
 static wchar_t g_test_command[32768];
 static HWND g_lab_prompt;
@@ -92,7 +92,7 @@ UINT g_dpi = 96;
 static HFONT g_ui_font;
 HWND g_advanced_controls[64];
 int g_advanced_control_count;
-GuiInitialRect g_initial_rects[160];
+GuiInitialRect g_initial_rects[192];
 int g_initial_rect_count;
 static BOOL CALLBACK capture_initial_rect(HWND child, LPARAM unused) {
     (void)unused;
@@ -688,9 +688,11 @@ static void set_running(BOOL running) {
     EnableWindow(GetDlgItem(g_window,IDC_VOCAB4096_DEFAULTS),!running);
     EnableWindow(GetDlgItem(g_window,IDC_PREFLIGHT),!running);
     EnableWindow(GetDlgItem(g_window,IDC_DIAGNOSTICS),!running);
-    EnableWindow(GetDlgItem(g_window,IDC_TOOLS_CANCEL),running && (g_tokenizer_rebuild_mode || g_preflight_mode || g_diagnostics_mode || g_learning_lab_mode));
+    EnableWindow(GetDlgItem(g_window,IDC_TOOLS_CANCEL),running && (g_tokenizer_rebuild_mode || g_preflight_mode || g_diagnostics_mode || g_learning_lab_mode || g_g6_mode || g_evaluation_mode));
     EnableWindow(GetDlgItem(g_window,IDC_LEARNING_LAB),!running);
     EnableWindow(GetDlgItem(g_window,IDC_LEARNING_BASELINE),!running);
+    for(int id=IDC_BENCHMARK_THREADS;id<=IDC_EVIDENCE_REPORT;++id)
+        if(id!=IDC_BENCHMARK_REPORTS) EnableWindow(GetDlgItem(g_window,id),!running);
     HWND fields[]={g_lr,g_warmup,g_total_steps,g_log_interval,g_validation_batches,g_checkpoint_interval,
         g_seed,g_tokenizer_bytes,g_validation_interval,g_vocab,g_dim,g_layers,g_heads,g_ffn,g_max_seq,
         g_batch_size,g_sequence_length,g_lr_schedule,g_tokenizer_sampling,g_corpus_mix,g_grad_clip,
@@ -1728,7 +1730,8 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
 }
 
 static void start_python_experiment(wchar_t* command, size_t capacity,
-    const wchar_t* root, BOOL learning_lab) {
+    const wchar_t* root, int kind) {
+    const BOOL learning_lab=kind==1, benchmark=kind==2, evidence=kind==3;
     if (InterlockedCompareExchange(&g_running,0,0)) return;
     DWORD cpu_limit_percent = 0, ram_limit_gb = 0, arena_budget_gb = 0;
     DWORD cpu_warning_percent = 0, ram_warning_gb = 0;
@@ -1741,10 +1744,15 @@ static void start_python_experiment(wchar_t* command, size_t capacity,
     }
     g_cpu_warning_limit = cpu_warning_percent;
     g_ram_warning_limit_gb = ram_warning_gb;
-    if (!learning_lab &&
+    if ((kind==0 || benchmark) &&
         !append_option(command, capacity, L"--memory-budget-gb", g_arena_budget)) {
         MessageBoxW(g_window, L"Could not add the arena memory budget to the process command.", L"Resource limits", MB_ICONERROR);
         return;
+    }
+    if (benchmark) {
+        wchar_t limits[128];
+        _snwprintf_s(limits,_countof(limits),_TRUNCATE,L" --cpu-cap-percent %lu --process-commit-cap-gb %lu",(unsigned long)cpu_limit_percent,(unsigned long)ram_limit_gb);
+        if (wcscat_s(command,capacity,limits)!=0) return;
     }
     SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE };
     HANDLE rd = NULL, wr = NULL;
@@ -1778,19 +1786,19 @@ static void start_python_experiment(wchar_t* command, size_t capacity,
     g_last_cpu_pid = 0; g_last_cpu_tick = g_last_cpu_100ns = 0;
     reset_resource_peaks();
     update_resource_monitor();
-    g_chat_mode = FALSE; g_evaluation_mode = TRUE; g_learning_lab_mode=learning_lab;
-    gui_layout_select_main_page(g_window, learning_lab?4:3); set_running(TRUE);
+    g_chat_mode = FALSE; g_evaluation_mode = TRUE; g_learning_lab_mode=learning_lab; g_g6_mode=benchmark||evidence;
+    gui_layout_select_main_page(g_window, (learning_lab||g_g6_mode)?4:3); set_running(TRUE);
     EnableWindow(GetDlgItem(g_window, IDC_STOP), FALSE);
     EnableWindow(GetDlgItem(g_window, IDC_CHAT_STOP), TRUE);
     SetWindowTextW(GetDlgItem(g_window, IDC_CHAT_STOP), L"Stop evaluation");
-    SetWindowTextW(g_status, learning_lab?L"Learning Lab running":L"Evaluation running");
-    append_log(learning_lab?L"\r\n--- Starting fixed-data Learning Lab (isolated synthetic fixtures) ---\r\n":L"\r\n--- Starting G5 Behavior Lab (greedy decoding) ---\r\n");
+    SetWindowTextW(g_status, g_g6_mode?L"G6 utility running":learning_lab?L"Learning Lab running":L"Evaluation running");
+    append_log(benchmark?L"\r\n--- Starting isolated CPU scaling benchmark ---\r\n":evidence?L"\r\n--- Consolidating G4/G5/G6 evidence ---\r\n":learning_lab?L"\r\n--- Starting fixed-data Learning Lab (isolated synthetic fixtures) ---\r\n":L"\r\n--- Starting G5 Behavior Lab (greedy decoding) ---\r\n");
     g_thread = minima_engine_start_reader(rd, g_window, g_process, WM_APPEND_LOG, WM_ENGINE_EXIT, WM_CHAT_READY);
     if (!g_thread) {
         if (g_eval_job) { CloseHandle(g_eval_job); g_eval_job = NULL; }
         else TerminateProcess(g_process, 1);
         CloseHandle(g_process); g_process = NULL; CloseHandle(rd);
-        g_evaluation_mode = FALSE; g_learning_lab_mode=FALSE; set_running(FALSE);
+        g_evaluation_mode = FALSE; g_learning_lab_mode=FALSE; g_g6_mode=FALSE; set_running(FALSE);
         MessageBoxW(g_window, L"Could not create evaluation output-reader thread.", L"ProjectMinima", MB_ICONERROR);
     }
 }
@@ -1871,6 +1879,82 @@ static void open_learning_reports(void) {
     }
     if ((INT_PTR)ShellExecuteW(g_window,L"open",path,NULL,NULL,SW_SHOWNORMAL)<=32)
         MessageBoxW(g_window,L"Could not open Learning Lab report folder.",L"Learning Lab",MB_ICONWARNING);
+}
+
+static void start_g6_utility(BOOL evidence) {
+    if (InterlockedCompareExchange(&g_running,0,0)) return;
+    wchar_t root[MAX_PATH], script[MAX_PATH], output[MAX_PATH], command[32768]=L"py -3";
+    if (!repository_root_path(root,_countof(root)) ||
+        _snwprintf_s(script,_countof(script),_TRUNCATE,L"%s\\tools\\%s",root,evidence?L"experiment_report.py":L"benchmark_training.py")<0 ||
+        _snwprintf_s(output,_countof(output),_TRUNCATE,L"%s\\runs\\%s\\gui-%lu-%llu",root,evidence?L"evidence":L"benchmark", (unsigned long)GetCurrentProcessId(),(unsigned long long)GetTickCount64())<0) return;
+    if (!g_gui_self_test && GetFileAttributesW(script)==INVALID_FILE_ATTRIBUTES) {
+        MessageBoxW(g_window,L"G6 script missing. Keep the repository tools folder beside the build.",L"G6 benchmark",MB_ICONERROR); return;
+    }
+    if (!append_argument(command,_countof(command),script) ||
+        !append_argument(command,_countof(command),L"--output") ||
+        !append_argument(command,_countof(command),output)) goto invalid;
+    if (evidence) {
+        wchar_t runs[MAX_PATH];
+        if (_snwprintf_s(runs,_countof(runs),_TRUNCATE,L"%s\\runs",root)<0 ||
+            !append_argument(command,_countof(command),L"--runs-root") ||
+            !append_argument(command,_countof(command),runs)) goto invalid;
+    } else {
+        const int count=(int)SendMessageW(g_corpus,LB_GETCOUNT,0,0);
+        if(count<1 || count>32) {
+            if(!g_gui_self_test) MessageBoxW(g_window,L"Select 1-32 explicit training corpus files before benchmarking.",L"G6 benchmark",MB_ICONWARNING);
+            return;
+        }
+        if(!append_argument(command,_countof(command),L"--exe") ||
+           !append_argument(command,_countof(command),g_engine_path) ||
+           !append_option(command,_countof(command),L"--thread-sweep",GetDlgItem(g_window,IDC_BENCHMARK_THREADS)) ||
+           !append_option(command,_countof(command),L"--steps",GetDlgItem(g_window,IDC_BENCHMARK_STEPS)) ||
+           !append_option(command,_countof(command),L"--repeats",GetDlgItem(g_window,IDC_BENCHMARK_REPEATS)) ||
+           !append_option(command,_countof(command),L"--vocab",g_vocab) ||
+           !append_option(command,_countof(command),L"--dim",g_dim) ||
+           !append_option(command,_countof(command),L"--layers",g_layers) ||
+           !append_option(command,_countof(command),L"--heads",g_heads) ||
+           !append_option(command,_countof(command),L"--ffn",g_ffn) ||
+           !append_option(command,_countof(command),L"--context",g_max_seq) ||
+           !append_option(command,_countof(command),L"--batch",g_batch_size) ||
+           !append_option(command,_countof(command),L"--sequence",g_sequence_length) ||
+           !append_option(command,_countof(command),L"--sample-bytes",g_tokenizer_bytes) ||
+           !append_option(command,_countof(command),L"--seed",g_seed) ||
+           !append_option(command,_countof(command),L"--lr",g_lr) ||
+           !append_option(command,_countof(command),L"--weight-decay",g_weight_decay) ||
+           !append_option(command,_countof(command),L"--grad-clip",g_grad_clip) ||
+           !append_option(command,_countof(command),L"--beta1",g_beta1) ||
+           !append_option(command,_countof(command),L"--beta2",g_beta2) ||
+           !append_option(command,_countof(command),L"--epsilon",g_epsilon) ||
+           !append_combo_option(command,_countof(command),L"--optimizer",g_optimizer) ||
+           !append_combo_option(command,_countof(command),L"--corpus-mix",g_corpus_mix) ||
+           !append_combo_option(command,_countof(command),L"--tokenizer-sampling",g_tokenizer_sampling)) goto invalid;
+        if(GetWindowTextLengthW(g_source_weights)>0 &&
+           !append_option(command,_countof(command),L"--source-weights",g_source_weights)) goto invalid;
+        if(!append_argument(command,_countof(command),L"--corpus")) goto invalid;
+        for(int i=0;i<count;++i) {
+            wchar_t path[MAX_PATH*2];
+            LRESULT len=SendMessageW(g_corpus,LB_GETTEXTLEN,i,0);
+            if(len<1 || len>=_countof(path) || SendMessageW(g_corpus,LB_GETTEXT,i,(LPARAM)path)==LB_ERR ||
+                !append_argument(command,_countof(command),path)) goto invalid;
+        }
+    }
+    if(g_gui_self_test) { wcscpy_s(g_test_command,_countof(g_test_command),command); return; }
+    append_log(L"G6 report folder: "); append_log(output); append_log(L"\r\n");
+    start_python_experiment(command,_countof(command),root,evidence?3:2);
+    return;
+invalid:
+    if(!g_gui_self_test) MessageBoxW(g_window,L"Invalid benchmark fields or command length.",L"G6 benchmark",MB_ICONWARNING);
+}
+
+static void open_g6_reports(void) {
+    wchar_t root[MAX_PATH], path[MAX_PATH];
+    if (!repository_root_path(root,_countof(root)) ||
+        _snwprintf_s(path,_countof(path),_TRUNCATE,L"%s\\runs",root)<0) return;
+    if(GetFileAttributesW(path)==INVALID_FILE_ATTRIBUTES) {
+        MessageBoxW(g_window,L"No experiment reports exist yet.",L"G6 reports",MB_ICONINFORMATION); return;
+    }
+    if((INT_PTR)ShellExecuteW(g_window,L"open",path,NULL,NULL,SW_SHOWNORMAL)<=32)
+        MessageBoxW(g_window,L"Could not open experiment reports.",L"G6 reports",MB_ICONWARNING);
 }
 
 static BOOL get_positive_control_value(HWND control, long* value) {
@@ -2258,6 +2342,15 @@ static void create_controls(HWND hwnd) {
     CreateWindowW(L"BUTTON",L"Run G4 Learning Lab",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LEARNING_LAB,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Open learning reports",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LEARNING_REPORTS,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Open behavior reports",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_BEHAVIOR_REPORTS,NULL,NULL);
+    CreateWindowW(L"STATIC",L"Thread sweep",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_BENCHMARK_THREADS_LABEL,NULL,NULL);
+    CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"1,2,4,8,16",WS_CHILD|WS_TABSTOP|ES_AUTOHSCROLL,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_BENCHMARK_THREADS,NULL,NULL);
+    CreateWindowW(L"STATIC",L"Trial steps",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_BENCHMARK_STEPS_LABEL,NULL,NULL);
+    CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"100",WS_CHILD|WS_TABSTOP|ES_NUMBER|ES_AUTOHSCROLL,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_BENCHMARK_STEPS,NULL,NULL);
+    CreateWindowW(L"STATIC",L"Repeats",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_BENCHMARK_REPEATS_LABEL,NULL,NULL);
+    CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"3",WS_CHILD|WS_TABSTOP|ES_NUMBER|ES_AUTOHSCROLL,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_BENCHMARK_REPEATS,NULL,NULL);
+    CreateWindowW(L"BUTTON",L"Run G6 benchmark",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_BENCHMARK_RUN,NULL,NULL);
+    CreateWindowW(L"BUTTON",L"Open experiment reports",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_BENCHMARK_REPORTS,NULL,NULL);
+    CreateWindowW(L"BUTTON",L"Build evidence report",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_EVIDENCE_REPORT,NULL,NULL);
     /* gui_pages_create_content assigns these handles directly through page_controls.
        Do not re-resolve them with GetDlgItem: control IDs can collide with other
        child controls, which can silently return a BUTTON instead of the EDIT. */
@@ -2411,7 +2504,8 @@ static void create_controls(HWND hwnd) {
         g_group_advanced,g_chat_input,GetDlgItem(hwnd,IDC_CHAT_SEND),GetDlgItem(hwnd,IDC_CHAT_STOP),g_eval_button,
         g_main_tabs,g_clear_chat,g_clear_logs,g_compare_runs_button,g_lab_prompt,
         GetDlgItem(hwnd,IDC_PREFLIGHT),GetDlgItem(hwnd,IDC_DIAGNOSTICS),GetDlgItem(hwnd,IDC_TOOLS_CANCEL),GetDlgItem(hwnd,IDC_ALLOW_CHANGE),GetDlgItem(hwnd,IDC_REUSE_TOKENIZER),g_checkpoint_directory,g_metrics_file,
-        GetDlgItem(hwnd,IDC_LEARNING_BASELINE),GetDlgItem(hwnd,IDC_LEARNING_LAB),GetDlgItem(hwnd,IDC_LEARNING_REPORTS),GetDlgItem(hwnd,IDC_BEHAVIOR_REPORTS)
+        GetDlgItem(hwnd,IDC_LEARNING_BASELINE),GetDlgItem(hwnd,IDC_LEARNING_LAB),GetDlgItem(hwnd,IDC_LEARNING_REPORTS),GetDlgItem(hwnd,IDC_BEHAVIOR_REPORTS),
+        GetDlgItem(hwnd,IDC_BENCHMARK_THREADS),GetDlgItem(hwnd,IDC_BENCHMARK_STEPS),GetDlgItem(hwnd,IDC_BENCHMARK_REPEATS),GetDlgItem(hwnd,IDC_BENCHMARK_RUN),GetDlgItem(hwnd,IDC_BENCHMARK_REPORTS),GetDlgItem(hwnd,IDC_EVIDENCE_REPORT)
     };
     g_tab_control_count=(int)_countof(tab_controls);
     for(int i=0;i<g_tab_control_count;i++) {
@@ -2593,8 +2687,11 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             case IDC_LEARNING_LAB: start_learning_lab(); return 0;
             case IDC_LEARNING_REPORTS: open_learning_reports(); return 0;
             case IDC_BEHAVIOR_REPORTS: open_behavior_reports(); return 0;
+            case IDC_BENCHMARK_RUN: start_g6_utility(FALSE); return 0;
+            case IDC_BENCHMARK_REPORTS: open_g6_reports(); return 0;
+            case IDC_EVIDENCE_REPORT: start_g6_utility(TRUE); return 0;
             case IDC_TOOLS_CANCEL:
-                if (g_process && g_learning_lab_mode) {
+                if (g_process && g_evaluation_mode) {
                     if (g_eval_job) { CloseHandle(g_eval_job); g_eval_job=NULL; }
                     else TerminateProcess(g_process,3);
                 } else if (g_process && (g_tokenizer_rebuild_mode || g_preflight_mode || g_diagnostics_mode))
@@ -2681,7 +2778,8 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_ENGINE_EXIT: {
         const BOOL was_evaluation = g_evaluation_mode;
         const BOOL was_learning_lab = g_learning_lab_mode;
-        g_evaluation_mode = FALSE; g_learning_lab_mode=FALSE;
+        const BOOL was_g6 = g_g6_mode;
+        g_evaluation_mode = FALSE; g_learning_lab_mode=FALSE; g_g6_mode=FALSE;
         SetWindowTextW(GetDlgItem(hwnd, IDC_CHAT_STOP), L"Stop generation");
         update_resource_monitor();
         if(wp==0 && g_tokenizer_rebuild_mode) {
@@ -2707,7 +2805,9 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         g_chat_send_when_ready=FALSE;
         g_chat_mode=FALSE;
         set_running(FALSE);
-        append_log(was_learning_lab
+        append_log(was_g6
+            ? (wp == 0 ? L"\r\n--- G6 utility completed ---\r\n" : L"\r\n--- G6 utility stopped or failed; inspect report folder ---\r\n")
+            : was_learning_lab
             ? (wp == 0 ? L"\r\n--- Learning Lab passed ---\r\n" : L"\r\n--- Learning Lab stopped or failed; inspect report folder ---\r\n")
             : was_evaluation
             ? (wp == 0 ? L"\r\n--- Evaluation completed ---\r\n" : L"\r\n--- Evaluation stopped or failed ---\r\n")
@@ -2835,6 +2935,12 @@ static int gui_self_test(HWND hwnd) {
     REQUIRE_GUI(!test_option(L"--stop-file",NULL) && test_option(L"--learning-baseline",NULL));
     g_test_command[0]=0;test_click(hwnd,IDC_RUN_EVAL);
     REQUIRE_GUI(test_option(L"--checkpoint-dir",NULL) && test_option(L"--output",NULL) && test_option(L"--exe",g_engine_path));
+    g_test_command[0]=0;test_click(hwnd,IDC_BENCHMARK_RUN);
+    REQUIRE_GUI(test_option(L"--thread-sweep",L"1,2,4,8,16") && test_option(L"--steps",L"100") &&
+        test_option(L"--repeats",L"3") && test_option(L"--corpus",L"C:\\test data\\sample.txt") &&
+        !test_option(L"--checkpoint-dir",NULL));
+    g_test_command[0]=0;test_click(hwnd,IDC_EVIDENCE_REPORT);
+    REQUIRE_GUI(test_option(L"--runs-root",NULL) && test_option(L"--output",NULL));
     g_test_command[0]=0;test_click(hwnd,IDC_LEARNING_LAB);
     REQUIRE_GUI(test_option(L"--exe",g_engine_path) && test_option(L"--output",NULL) && !test_option(L"--checkpoint-dir",NULL));
     SendDlgItemMessageW(hwnd,IDC_LEARNING_BASELINE,BM_SETCHECK,BST_UNCHECKED,0);

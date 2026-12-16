@@ -388,3 +388,6 @@ runs/learning_lab/
 
 # Isolated G5 behavior reports
 runs/behavior_lab/
+
+# Consolidated local experiment evidence
+runs/evidence/
