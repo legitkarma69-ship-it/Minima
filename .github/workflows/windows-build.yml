@@ -571,6 +571,18 @@ jobs:
           $rows = @(Import-Csv .\minima_ci_benchmark\runs.csv)
           if ($rows.Count -ne 2 -or @($rows | Where-Object { [int]$_.target_tokens -ne 96 }).Count -ne 0) { throw "Benchmark workload mismatch." }
 
+      - name: Preserve CPU benchmark logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Minima-CPU-Benchmark-Failure-Logs
+          path: |
+            minima_ci_benchmark/manifest.json
+            minima_ci_benchmark/**/engine.log
+            minima_ci_benchmark/**/command.json
+            minima_ci_benchmark/**/metrics.csv.meta.json
+          if-no-files-found: ignore
+
       - name: Publish CPU benchmark smoke reports
         uses: actions/upload-artifact@v4
         with:

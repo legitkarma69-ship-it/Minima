@@ -6,7 +6,6 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-#include <time.h>
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -24,10 +23,10 @@ static bool consume_file_signal(const char* path) {
     remove(path);return true;
 }
 
-static ULONGLONG wait_while_paused(const char* pause_path, const char* stop_path) {
+static double wait_while_paused(const char* pause_path, const char* stop_path) {
     if (!pause_path || !pause_path[0] || !stop_file_exists(pause_path))
         return 0;
-    const ULONGLONG pause_started = GetTickCount64();
+    const double pause_started = now_seconds();
     bool announced = false;
     while (stop_file_exists(pause_path) && !stop_file_exists(stop_path)) {
         if (!announced) {
@@ -41,7 +40,7 @@ static ULONGLONG wait_while_paused(const char* pause_path, const char* stop_path
         printf("TRAIN_RESUMED\n");
         fflush(stdout);
     }
-    return announced ? GetTickCount64() - pause_started : 0;
+    return announced ? now_seconds() - pause_started : 0.0;
 }
  
 static void save_recovery_checkpoint(const char* path, const char* reason,
@@ -251,9 +250,10 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     if (fprintf(metrics,"step,train_loss,validation_loss,learning_rate,train_perplexity,validation_perplexity,elapsed_seconds\n") < 0 ||
         fflush(metrics) != 0)
         die("could not write metrics CSV header");
-    const clock_t training_started=clock();
-    const ULONGLONG training_started_ms = GetTickCount64();
-    ULONGLONG paused_total_ms = 0;
+    /* Use the same high-resolution monotonic clock as the stage profiler.
+       GetTickCount64 can report zero elapsed time for short CPU benchmarks. */
+    const double training_started = now_seconds();
+    double paused_total_seconds = 0.0;
     printf("Metrics CSV: %s\n",options.metrics_path);
     printf("Settings: lr=%.7g schedule=%s warmup=%lld total_steps=%lld log=%d validation_every=%d val_batches=%d checkpoint=%d seed=%llu tokenizer_sample=%zu sampling=%s corpus_mix=%s grad_clip=%.3g batch=%d seq=%d\n",
         opt->schedule_base_lr,opt->schedule_type==0?"cosine":"constant",(long long)opt->schedule_warmup_steps,(long long)opt->schedule_total_steps,options.log_interval,options.validation_interval,options.validation_batches,
@@ -305,7 +305,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
                 (long long)(opt->step + 1));
             break;
         }
-        paused_total_ms += wait_while_paused(options.pause_file, options.stop_file);
+        paused_total_seconds += wait_while_paused(options.pause_file, options.stop_file);
         if (stop_file_exists(options.stop_file)) {
             printf("Cooperative stop requested while paused; stopping after optimizer step %lld.\n",
                 (long long)opt->step);
@@ -448,12 +448,11 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             const double average_train_loss =
                 train_loss_sum / (double)train_loss_count;
 
-            const double elapsed=(double)(clock()-training_started)/CLOCKS_PER_SEC;
+            const double elapsed = now_seconds() - training_started;
             const double mean_gradient_norm = gradient_norm_count > 0
                 ? gradient_norm_sum / gradient_norm_count : 0.0;
-            const ULONGLONG wall_ms = GetTickCount64() - training_started_ms;
-            const double active_seconds = wall_ms > paused_total_ms
-                ? (double)(wall_ms - paused_total_ms) / 1000.0 : 0.0;
+            const double active_seconds = elapsed > paused_total_seconds
+                ? elapsed - paused_total_seconds : 0.0;
             const int64_t completed_steps = opt->step - initial_step;
             const double steps_per_second = active_seconds > 0.0
                 ? (double)completed_steps / active_seconds : 0.0;
@@ -493,10 +492,9 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             die("final checkpoint save failed");
         profile_checkpoint_seconds += now_seconds() - stage_started;
     }
-    const double segment_wall_seconds =
-        (double)(GetTickCount64() - training_started_ms) / 1000.0;
-    const double segment_pause_seconds = (double)paused_total_ms / 1000.0;
-    const double training_seconds=(double)(clock()-training_started)/CLOCKS_PER_SEC;
+    const double segment_wall_seconds = now_seconds() - training_started;
+    const double segment_pause_seconds = paused_total_seconds;
+    const double training_seconds = segment_wall_seconds;
     fclose(metrics);
     printf("\nTraining segment complete: %lld -> %lld\n",
         (long long)initial_step, (long long)final_step);

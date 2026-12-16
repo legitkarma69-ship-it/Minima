@@ -30,6 +30,19 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(r["segment_tokens_per_second"], 8)
         self.assertEqual(r["core_ms_per_step"], 625)
 
+    def test_submillisecond_segment(self):
+        for k in CORE:
+            self.train[k] = 0.00002
+        self.train["segment_wall_seconds"] = 0.0005
+        r = summarize(self.log(), self.meta, 1, 2, 1, 8, 0.1)
+        self.assertAlmostEqual(r["segment_tokens_per_second"], 32000)
+        self.assertAlmostEqual(r["core_tokens_per_second"], 160000)
+
+    def test_reject_zero_duration(self):
+        self.train["segment_wall_seconds"] = 0
+        with self.assertRaisesRegex(ValueError, "clock resolution"):
+            summarize(self.log(), self.meta, 1, 2, 1, 8, 0.1)
+
     def test_reject_wrong_workload(self):
         self.train["final_step"] = 1
         with self.assertRaises(ValueError):
