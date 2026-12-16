@@ -4,6 +4,7 @@
 #include "util.h"
 
 #include <math.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -107,6 +108,7 @@ static int frequency_bucket(uint16_t id, const uint64_t* train_counts,
 
 static bool tokenizer_report(const Tokenizer* tok, Arena* arena,
     const uint16_t* all_ids, int train_tokens, int validation_tokens,
+    const TrainSourceSpan* sources, size_t source_count,
     uint64_t** out_train_counts, int** out_rank_by_id, int* out_active) {
     if (!tok || !arena || !all_ids || train_tokens <= 0 ||
         validation_tokens <= 0 || tok->vocab_size < 260 ||
@@ -124,15 +126,18 @@ static bool tokenizer_report(const Tokenizer* tok, Arena* arena,
     if (!train_counts || !validation_counts || !rank_by_id || !ranked)
         return false;
 
-    for (int i = 0; i < train_tokens; ++i) {
-        const uint16_t id = all_ids[i];
-        if (id >= tok->vocab_size) return false;
-        train_counts[id]++;
-    }
-    for (int i = 0; i < validation_tokens; ++i) {
-        const uint16_t id = all_ids[train_tokens + i];
-        if (id >= tok->vocab_size) return false;
-        validation_counts[id]++;
+    for (size_t s = 0; s < source_count; ++s) {
+        const TrainSourceSpan* source = &sources[s];
+        for (int i = 0; i < source->train_tokens; ++i) {
+            const uint16_t id = all_ids[source->train_start + i];
+            if (id >= tok->vocab_size) return false;
+            train_counts[id]++;
+        }
+        for (int i = 0; i < source->validation_tokens; ++i) {
+            const uint16_t id = all_ids[source->validation_start + i];
+            if (id >= tok->vocab_size) return false;
+            validation_counts[id]++;
+        }
     }
 
     int active = 0;
@@ -264,7 +269,8 @@ static bool tokenizer_report(const Tokenizer* tok, Arena* arena,
 
 static bool frequency_loss_report(Model* model, Arena* temp,
     const uint16_t* all_ids, int train_tokens, int validation_tokens,
-    int seq_len, const uint64_t* train_counts, const int* rank_by_id,
+    int seq_len, const TrainSourceSpan* sources, size_t source_count,
+    const uint64_t* train_counts, const int* rank_by_id,
     int active_tokens) {
     if (!model || !temp || !all_ids || seq_len <= 0 || seq_len > model->max_seq ||
         train_tokens < seq_len + 1 || validation_tokens < seq_len + 1)
@@ -278,41 +284,48 @@ static bool frequency_loss_report(Model* model, Arena* temp,
     double loss_sum[2][DIAG_BUCKETS] = {{0}};
     uint64_t target_count[2][DIAG_BUCKETS] = {{0}};
     uint16_t input[512];
-    const int region_starts[2] = {0, train_tokens};
-    const int region_lengths[2] = {train_tokens, validation_tokens};
-
+    /* Bound cost to max(16, source_count) windows per split while covering
+       every source. These are source-balanced diagnostic samples, not the
+       configured training mixture's fixed-window validation metric. */
+    const int budget = source_count > DIAG_EVAL_WINDOWS ? (int)source_count : DIAG_EVAL_WINDOWS;
     for (int split = 0; split < 2; ++split) {
-        const int span = region_lengths[split] - seq_len - 1;
-        const int windows = span > 0 ? DIAG_EVAL_WINDOWS : 1;
-        for (int w = 0; w < windows; ++w) {
-            const int offset = windows > 1
-                ? (int)(((int64_t)span * w) / (windows - 1)) : 0;
-            const int start = region_starts[split] + offset;
-            for (int t = 0; t < seq_len; ++t)
-                input[t] = all_ids[start + t];
+        for (size_t s = 0; s < source_count; ++s) {
+            const TrainSourceSpan* source = &sources[s];
+            const int region_start = split ? source->validation_start : source->train_start;
+            const int region_length = split ? source->validation_tokens : source->train_tokens;
+            const int span = region_length - seq_len - 1;
+            int windows = budget / (int)source_count + ((int)s < budget % (int)source_count ? 1 : 0);
+            if (windows > span + 1) windows = span + 1;
+            for (int w = 0; w < windows; ++w) {
+                const int offset = windows > 1
+                    ? (int)(((int64_t)span * w) / (windows - 1)) : span / 2;
+                const int start = region_start + offset;
+                for (int t = 0; t < seq_len; ++t)
+                    input[t] = all_ids[start + t];
 
-            float* logits = model_forward(model, &act, input, 1, seq_len);
-            if (!logits) return false;
+                float* logits = model_forward(model, &act, input, 1, seq_len);
+                if (!logits) return false;
 
-            for (int t = 0; t < seq_len; ++t) {
-                const uint16_t target = all_ids[start + t + 1];
-                if (target >= model->vocab_size) return false;
-                const float* row = logits + (size_t)t * model->vocab_size;
-                float max_logit = row[0];
-                for (int v = 1; v < model->vocab_size; ++v)
-                    if (row[v] > max_logit) max_logit = row[v];
-                if (!isfinite(max_logit)) return false;
-                double sum_exp = 0.0;
-                for (int v = 0; v < model->vocab_size; ++v)
-                    sum_exp += exp((double)row[v] - (double)max_logit);
-                if (!(sum_exp > 0.0) || !isfinite(sum_exp)) return false;
-                const double loss = log(sum_exp) -
-                    ((double)row[target] - (double)max_logit);
-                if (!isfinite(loss)) return false;
-                const int bucket = frequency_bucket(target, train_counts,
-                    rank_by_id, active_tokens);
-                loss_sum[split][bucket] += loss;
-                target_count[split][bucket]++;
+                for (int t = 0; t < seq_len; ++t) {
+                    const uint16_t target = all_ids[start + t + 1];
+                    if (target >= model->vocab_size) return false;
+                    const float* row = logits + (size_t)t * model->vocab_size;
+                    float max_logit = row[0];
+                    for (int v = 1; v < model->vocab_size; ++v)
+                        if (row[v] > max_logit) max_logit = row[v];
+                    if (!isfinite(max_logit)) return false;
+                    double sum_exp = 0.0;
+                    for (int v = 0; v < model->vocab_size; ++v)
+                        sum_exp += exp((double)row[v] - (double)max_logit);
+                    if (!(sum_exp > 0.0) || !isfinite(sum_exp)) return false;
+                    const double loss = log(sum_exp) -
+                        ((double)row[target] - (double)max_logit);
+                    if (!isfinite(loss)) return false;
+                    const int bucket = frequency_bucket(target, train_counts,
+                        rank_by_id, active_tokens);
+                    loss_sum[split][bucket] += loss;
+                    target_count[split][bucket]++;
+                }
             }
         }
     }
@@ -321,8 +334,8 @@ static bool frequency_loss_report(Model* model, Arena* temp,
     if (!csv) return false;
     fputs("split,frequency_bucket,target_count,mean_cross_entropy,perplexity\n", csv);
     printf("\nLoss by training-token-frequency bucket\n");
-    printf("  Evaluation uses %d deterministic, evenly spaced windows per split.\n",
-        DIAG_EVAL_WINDOWS);
+    printf("  Evaluation uses up to %d source-balanced windows per split across %zu sources.\n",
+        budget,source_count);
     for (int split = 0; split < 2; ++split) {
         const char* split_name = split == 0 ? "train_sample" : "validation";
         for (int bucket = 0; bucket < DIAG_BUCKETS; ++bucket) {
@@ -466,7 +479,11 @@ static bool write_generation_report(Model* model, const Tokenizer* tok,
                 prompt_ids, prompt_len, output_ids, 512, max_new,
                 modes[m].temperature, modes[m].top_k, modes[m].top_p,
                 modes[m].repetition_penalty, &rng);
-            if (total <= prompt_len) {
+            /* Immediate EOS is a legitimate model response (zero new
+               tokens). Only a result shorter than the input is an error. */
+            if (total < prompt_len || total > prompt_len + max_new) {
+                fprintf(stderr,"Generation diagnostics failed: prompt %zu, mode %s, returned %d for %d input tokens\n",
+                    p,modes[m].name,total,prompt_len);
                 fclose(csv);
                 return false;
             }
@@ -496,11 +513,11 @@ static bool write_generation_report(Model* model, const Tokenizer* tok,
                 return false;
             }
 
-            printf("    %-24s T=%.2f k=%d p=%.2f rep=%.2f | H=%.3f distinct=%.2f/%.2f/%.2f | %s\n",
+            printf("    %-24s T=%.2f k=%d p=%.2f rep=%.2f | H=%.3f distinct=%.2f/%.2f/%.2f | %s%s\n",
                 modes[m].name, modes[m].temperature, modes[m].top_k,
                 modes[m].top_p, modes[m].repetition_penalty,
                 stats.entropy_bits, stats.distinct[0], stats.distinct[1],
-                stats.distinct[2], decoded);
+                stats.distinct[2], decoded, generated==0?" [ended immediately]":"");
 
             write_csv_string(csv, prompts[p]);
             fputc(',', csv);
@@ -525,21 +542,40 @@ static bool write_generation_report(Model* model, const Tokenizer* tok,
 bool diagnostics_run(Model* model, const Tokenizer* tok,
     Arena* permanent_arena, Arena* temp_arena,
     const uint16_t* all_ids, int train_tokens, int validation_tokens,
-    int sequence_length) {
+    int sequence_length, const TrainSourceSpan* sources, size_t source_count) {
     if (!model || !tok || !permanent_arena || !temp_arena || !all_ids ||
         train_tokens <= 0 || validation_tokens <= 0 ||
-        sequence_length <= 0 || sequence_length > model->max_seq)
+        sequence_length <= 0 || sequence_length > model->max_seq ||
+        !sources || source_count == 0 || source_count > TRAIN_MAX_SOURCES)
+        return false;
+
+    /* Validate the actual packed layout: train/validation alternate by source.
+       Never interpret an aggregate token count as a partition offset. */
+    int64_t cursor=0, train_sum=0, validation_sum=0;
+    const int64_t total=(int64_t)train_tokens+validation_tokens;
+    for (size_t s=0;s<source_count;++s) {
+        const TrainSourceSpan* source=&sources[s];
+        if (source->train_start!=cursor || source->train_tokens<=sequence_length ||
+            source->validation_tokens<=sequence_length) return false;
+        cursor+=source->train_tokens;
+        if (source->validation_start!=cursor) return false;
+        cursor+=source->validation_tokens;
+        if (cursor>total || cursor>INT_MAX) return false;
+        train_sum+=source->train_tokens;
+        validation_sum+=source->validation_tokens;
+    }
+    if (cursor!=total || train_sum!=train_tokens || validation_sum!=validation_tokens)
         return false;
 
     uint64_t* train_counts = NULL;
     int* rank_by_id = NULL;
     int active_tokens = 0;
     if (!tokenizer_report(tok, permanent_arena, all_ids, train_tokens,
-        validation_tokens, &train_counts, &rank_by_id, &active_tokens))
+        validation_tokens, sources, source_count, &train_counts, &rank_by_id, &active_tokens))
         return false;
 
     if (!frequency_loss_report(model, temp_arena, all_ids, train_tokens,
-        validation_tokens, sequence_length, train_counts, rank_by_id,
+        validation_tokens, sequence_length, sources, source_count, train_counts, rank_by_id,
         active_tokens))
         return false;
 

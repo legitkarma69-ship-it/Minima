@@ -117,6 +117,7 @@ def invoke(command: list[str], directory: Path, timeout: int = 3600) -> tuple[st
     elapsed = time.perf_counter() - started
     output = (directory / "engine.log").read_text(encoding="utf-8", errors="replace")
     if proc.returncode:
+        print("Last engine output:\n" + "\n".join(output.splitlines()[-50:]), flush=True)
         raise RuntimeError(f"engine exit {proc.returncode}; see {directory / 'engine.log'}")
     return output, elapsed
 

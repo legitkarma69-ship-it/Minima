@@ -1,4 +1,5 @@
 #include "generate.h"
+#include "diagnostics.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -278,6 +279,63 @@ int main(void) {
     adjusted.stop_sequence_len = 1;
     CHECK(generate_with_options(&model, &tokenizer, &cache,
         repeated_prompt, 2, output, 32, &adjusted, &rng) == 0);
+
+    /* Exercise the production diagnostics, not just the generator. Every
+       ordinary prompt token now has the same direction; EOS ranks highest.
+       The greedy mode must report an empty continuation without failing.
+       The second source follows the first source's validation partition. */
+    configure_sampling_fixture(&model);
+    for (int id=TOK_SPECIAL_COUNT;id<model.vocab_size;++id)
+        model.tok_emb[(size_t)id*model.dim]=1.0f;
+    model.tok_emb[(size_t)TOK_EOS_ID*model.dim]=2.0f;
+    uint16_t diagnostic_ids[64];
+    for (int i=0;i<64;++i) diagnostic_ids[i]=(uint16_t)(TOK_SPECIAL_COUNT+'A'+i/16);
+    const TrainSourceSpan diagnostic_sources[]={
+        {"one",0,16,16,16,1.0},
+        {"two",32,16,48,16,1.0}
+    };
+    Arena diagnostic_temp;
+    CHECK(arena_init(&diagnostic_temp, 1024u*1024u));
+    CHECK(diagnostics_run(&model,&tokenizer,&model_arena,&diagnostic_temp,
+        diagnostic_ids,32,32,8,diagnostic_sources,2));
+    FILE* csv=fopen("minima_generation_diagnostics.csv","rb");
+    CHECK(csv!=NULL);
+    char row[4096];
+    int empty_greedy=0, diagnostic_rows=0;
+    CHECK(fgets(row,sizeof(row),csv)!=NULL);
+    while (fgets(row,sizeof(row),csv)) {
+        ++diagnostic_rows;
+        if (strstr(row,",\"greedy\",") && strstr(row,",1.0000,1,1.0000,1.0000,0,0,"))
+            ++empty_greedy;
+    }
+    CHECK(fclose(csv)==0);
+    CHECK(diagnostic_rows==40 && empty_greedy==8);
+    csv=fopen("minima_token_frequency.csv","rb");
+    CHECK(csv!=NULL);
+    int correct_frequency_rows=0;
+    while (fgets(row,sizeof(row),csv)) {
+        if (strstr(row,",\"A\",1,byte,16,50.00000000,0,0.00000000") ||
+            strstr(row,",\"C\",1,byte,16,50.00000000,0,0.00000000") ||
+            strstr(row,",\"B\",1,byte,0,0.0,16,50.00000000") ||
+            strstr(row,",\"D\",1,byte,0,0.0,16,50.00000000"))
+            ++correct_frequency_rows;
+    }
+    CHECK(fclose(csv)==0);
+    CHECK(correct_frequency_rows==4);
+    csv=fopen("minima_frequency_loss.csv","rb");
+    CHECK(csv!=NULL);
+    bool unseen_train=false, unseen_validation=false;
+    while(fgets(row,sizeof(row),csv)) {
+        if(strstr(row,"train_sample,unseen,0,")) unseen_train=true;
+        if(strstr(row,"validation,unseen,128,")) unseen_validation=true;
+    }
+    CHECK(fclose(csv)==0);
+    CHECK(unseen_train && unseen_validation);
+    remove("minima_generation_diagnostics.csv");
+    remove("minima_token_frequency.csv");
+    remove("minima_frequency_loss.csv");
+    arena_free(&diagnostic_temp);
+    puts("Immediate-EOS and source-local diagnostic regression: PASS");
 
     arena_free(&cache_arena);
     arena_free(&tokenizer_arena);

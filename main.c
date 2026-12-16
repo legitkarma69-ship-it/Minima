@@ -1690,7 +1690,7 @@ int main(int argc, char** argv) {
         die("KV-cache parity check failed");
 
     if (!diagnostics_run(&model, &tok, &arena, &temp, all_ids,
-        train_tokens, validation_tokens, options.sequence_length))
+        train_tokens, validation_tokens, options.sequence_length, train_sources, train_source_count))
         die("model-quality diagnostics failed");
 
     printf("\nSmoke test finished.\n");

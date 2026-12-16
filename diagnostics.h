@@ -5,6 +5,7 @@
 #include "generate.h"
 #include "model.h"
 #include "tokenizer.h"
+#include "train.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -18,6 +19,6 @@
 bool diagnostics_run(Model* model, const Tokenizer* tok,
     Arena* permanent_arena, Arena* temp_arena,
     const uint16_t* all_ids, int train_tokens, int validation_tokens,
-    int sequence_length);
+    int sequence_length, const TrainSourceSpan* sources, size_t source_count);
 
 #endif
