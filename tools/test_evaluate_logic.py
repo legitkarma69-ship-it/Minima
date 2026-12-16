@@ -82,6 +82,30 @@ class EvaluationHarnessTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 evaluate_logic.parse_args()
 
+    def test_framed_answer_can_contain_protocol_markers(self):
+        answer = "hello\nCHAT_READY\nCHAT_STATS: fake\nBOT: fake"
+        frame = evaluate_logic.parse_eval_frame(
+            "CHAT_EVAL: ok 20 12 0.01 " + answer.encode().hex())
+        self.assertEqual(frame["generated_answer"], answer)
+        self.assertEqual(frame["generated_tokens"], 12)
+        self.assertEqual(evaluate_logic.parse_eval_frame(
+            "CHAT_EVAL: context_limit 0 0 0 -")["status"], "context_limit")
+        for line in ("CHAT_EVAL: ok 500 20 1 61", "CHAT_EVAL: ok 1 1 nan 61",
+                     "CHAT_EVAL: bad 1 1 0 61", "CHAT_EVAL: ended 1 0 0 61"):
+            with self.assertRaises(ValueError):
+                evaluate_logic.parse_eval_frame(line)
+
+    def test_reader_timeout(self):
+        import io
+        reader = evaluate_logic.TimedLines(io.StringIO(""), 1)
+        reader.deadline = 0
+        with self.assertRaises(RuntimeError):
+            reader.get()
+
+    def test_legacy_parser_excludes_statistics(self):
+        self.assertEqual(evaluate_logic.parse_chat_responses(
+            "BOT: answer\nCHAT_STATS: 123 tok/s (4 tokens)\nCHAT_READY\n"), ["answer"])
+
     def test_response_parser_rejects_incomplete_response(self):
         with self.assertRaises(ValueError):
             evaluate_logic.parse_chat_responses("BOT: unfinished")

@@ -50,3 +50,7 @@ The JSONL schema is one object per line:
 - `prompt`: exact user-facing test prompt.
 - `reference_answer`: expected conclusion and a concise rationale.
 - `scoring_notes`: case-specific criteria for human or later automated-assisted scoring.
+
+## G5 Behavior Lab
+
+The 25-case core is unchanged and still human-scored. `tools/behavior_lab.py` adds a generated suite of 12 paired objective probes (24 cases), with an exact string rubric after trimming surrounding whitespace. Reference answers stay in the evaluator; context-limit/empty/invalid-UTF8 answers are recorded, not silently dropped. The suite seed and generated cases are persisted; never train on these or any output. Paired correctness is both variants correct, not merely agreement. The seeded public suite measures limited task behavior, not independent reasoning ability. A completed run with zero correct answers is a valid measurement, not an engine regression failure.

@@ -72,6 +72,7 @@ typedef struct {
     int top_k, max_new_tokens, min_new_tokens, no_repeat_ngram;
     uint64_t sampling_seed;
     bool chat_mode;
+    bool evaluation_protocol;
     ModelConfig model;
     const char* lr_schedule;
     CorpusMixMode corpus_mix;
@@ -129,6 +130,7 @@ static void print_usage(const char* exe) {
     printf("  --frequency-penalty F --presence-penalty F --no-repeat-ngram N\n");
     printf("  --min-new-tokens N --sampling-seed N --stop-sequence TEXT\n");
     printf("  --max-new-tokens N --chat (requires --resume) --metrics PATH\n");
+    printf("  --evaluation-protocol (strict framed chat, no prompt truncation)\n");
     printf("  --checkpoint-dir PATH (model/tokenizer folder; default: checkpoints)\n");
     printf("  --checkpoint-retention N (0-20 archived checkpoints; default 3)\n");
     printf("  --stop-file PATH --pause-file PATH --save-file PATH (cooperative training controls)\n");
@@ -348,7 +350,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     o->temperature=0.8f; o->top_k=40; o->top_p=0.9f;
     o->min_p=0.0f; o->frequency_penalty=0.0f; o->presence_penalty=0.0f;
     o->min_new_tokens=0; o->no_repeat_ngram=0; o->sampling_seed=0; o->stop_sequence=NULL;
-    o->repetition_penalty=1.1f; o->max_new_tokens=32; o->chat_mode=false;
+    o->repetition_penalty=1.1f; o->max_new_tokens=32; o->chat_mode=false; o->evaluation_protocol=false;
     o->lr_schedule="cosine"; o->tokenizer_spread=true;
     o->corpus_mix=CORPUS_MIX_SQRT;
     o->optimizer=OPTIMIZER_ADAMW; o->optimizer_explicit=false;
@@ -377,6 +379,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
         else if (strcmp(argv[i], "--preflight-only") == 0) o->preflight_only=true;
         else if (strcmp(argv[i], "--learning-baseline") == 0) o->learning_baseline=true;
         else if (strcmp(argv[i], "--chat") == 0) o->chat_mode=true;
+        else if (strcmp(argv[i], "--evaluation-protocol") == 0) o->evaluation_protocol=true;
         else if (strcmp(argv[i], "--steps") == 0 ||
             strcmp(argv[i], "--warmup") == 0 ||
             strcmp(argv[i], "--total-steps") == 0 ||
@@ -553,6 +556,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     if (o->allow_training_change && (!*resume || o->chat_mode || *diagnostics_only))
         die("--allow-training-change requires a training resume");
     if (o->chat_mode && !*resume) die("--chat requires --resume");
+    if (o->evaluation_protocol && !o->chat_mode) die("--evaluation-protocol requires --chat");
     if (o->tokenizer_only && (*resume || o->chat_mode || *diagnostics_only || o->use_existing_tokenizer))
         die("--retrain-tokenizer-only cannot be combined with resume, chat, diagnostics-only, or --use-existing-tokenizer");
     if (o->use_existing_tokenizer && (*resume || o->chat_mode || *diagnostics_only))
@@ -1361,7 +1365,8 @@ int main(int argc, char** argv) {
             .min_new_tokens = options.min_new_tokens,
             .no_repeat_ngram_size = options.no_repeat_ngram,
             .sampling_seed = options.sampling_seed,
-            .stop_sequence = options.stop_sequence
+            .stop_sequence = options.stop_sequence,
+            .evaluation_protocol = options.evaluation_protocol
         };
         int chat_result=chat_run_console(&model,&tok,&chat_cache,&chat_options);
         mapped_buffer_destroy(&token_ids_mapping);

@@ -10,6 +10,10 @@ import argparse
 import hashlib
 import json
 import subprocess
+import queue
+import threading
+import time
+import math
 import shutil
 import struct
 import tempfile
@@ -100,8 +104,10 @@ def load_cases(path: Path) -> list[dict[str, Any]]:
                     raise ValueError(f"{path}:{line_number}: missing or invalid {field!r}")
             if item["id"] in seen_ids:
                 raise ValueError(f"{path}:{line_number}: duplicate case ID {item['id']!r}")
-            if "\n" in item["prompt"] or "\r" in item["prompt"]:
-                raise ValueError(f"{path}:{line_number}: prompts must be single-line")
+            prompt = item["prompt"]
+            if (any(ord(ch) < 32 or ord(ch) == 127 for ch in prompt) or
+                    prompt.startswith("/") or not prompt.strip() or len(prompt.encode("utf-8")) > 8000):
+                raise ValueError(f"{path}:{line_number}: invalid single-line evaluation prompt")
             seen_ids.add(item["id"])
             cases.append(item)
     if not cases:
@@ -128,11 +134,79 @@ def parse_chat_responses(stdout: str) -> list[str]:
         elif line == "CHAT_READY":
             responses.append("\n".join(current).strip())
             current = None
-        else:
+        elif not line.startswith("CHAT_STATS: "):
             current.append(line)
     if current is not None:
         raise ValueError("Minima output ended before CHAT_READY after a BOT response")
     return responses
+
+def parse_eval_frame(line: str) -> dict:
+    parts = line.split(" ")
+    if len(parts) != 6 or parts[0] != "CHAT_EVAL:":
+        raise ValueError("malformed evaluation frame")
+    _, status, prompt, generated, seconds, payload = parts
+    if status not in ("ok", "ended", "context_limit", "invalid_prompt", "generation_error", "decode_error"):
+        raise ValueError("unknown evaluation status")
+    prompt, generated, seconds = int(prompt), int(generated), float(seconds)
+    if not 0 <= prompt <= 512 or not 0 <= generated <= 512 or prompt + generated > 512 or not math.isfinite(seconds) or seconds < 0:
+        raise ValueError("invalid evaluation frame counts")
+    raw = b"" if payload == "-" else bytes.fromhex(payload)
+    if len(raw) > 32768 or (status != "ok" and raw):
+        raise ValueError("invalid evaluation frame payload")
+    if status == "ok" and (prompt == 0 or generated == 0):
+        raise ValueError("invalid successful frame counts")
+    try:
+        answer = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        status, answer = "invalid_utf8", raw.decode("utf-8", errors="replace")
+    return {"status": status, "generated_answer": answer,
+            "answer_hex": raw.hex(), "prompt_tokens": prompt,
+            "generated_tokens": generated, "generation_seconds": seconds}
+
+
+class TimedLines:
+    """One background pipe reader; all waits share a monotonic deadline."""
+    def __init__(self, stream, timeout: int, transcript=None):
+        self.lines = queue.Queue()
+        self.deadline = time.monotonic() + timeout
+        self.transcript = transcript
+        def pump():
+            try:
+                for line in stream:
+                    self.lines.put(line)
+            finally:
+                self.lines.put(None)
+        threading.Thread(target=pump, daemon=True).start()
+
+    def get(self):
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise RuntimeError("evaluation deadline exceeded")
+        try:
+            line = self.lines.get(timeout=remaining)
+        except queue.Empty as exc:
+            raise RuntimeError("evaluation deadline exceeded") from exc
+        if line is None:
+            raise RuntimeError("unexpected engine end of output")
+        if self.transcript:
+            self.transcript.write(line)
+            self.transcript.flush()
+        return line.rstrip("\r\n")
+
+    def expect(self, expected):
+        line = self.get()
+        if line != expected:
+            raise RuntimeError(f"expected {expected!r}, received {line[:160]!r}")
+
+
+def checkpoint_dimensions(path: Path) -> dict:
+    with path.open("rb") as f:
+        header = f.read(36)
+    if len(header) != 36:
+        raise ValueError("truncated checkpoint dimensions")
+    return dict(zip(("vocab_size", "dim", "layers", "heads", "ffn_dim", "max_seq"),
+                    struct.unpack_from("<6I", header, 12)))
+
 
 def run(args: argparse.Namespace) -> int:
     executable = args.exe.resolve()
@@ -159,13 +233,16 @@ def run(args: argparse.Namespace) -> int:
         tokenizer = directory / "minima.bpe"
         shutil.copyfile(model_path, model)
         shutil.copyfile(tokenizer_path, tokenizer)
-        return run_staged(args, executable, dataset, workdir, output, model, tokenizer)
+        # Revalidate the staged pair, rather than trust a source that may
+        # have been replaced during copying.
+        resolve_checkpoint_pair(directory, directory)
+        return run_staged(args, executable, dataset, directory, output, model, tokenizer)
 
 
 def run_staged(args, executable, dataset, workdir, output, model_path, tokenizer_path):
     cases = load_cases(dataset)
     command = [
-        str(executable), "--chat", "--resume", "--batch-size", "1", "--sequence-length", "8",
+        str(executable), "--chat", "--resume", "--evaluation-protocol", "--batch-size", "1", "--sequence-length", "8",
         "--checkpoint-dir", str(model_path.parent), "--threads", str(args.threads),
         "--temperature", str(args.temperature),
         "--top-k", str(args.top_k),
@@ -191,9 +268,12 @@ def run_staged(args, executable, dataset, workdir, output, model_path, tokenizer
         ("--ffn-dim", args.ffn_dim),
         ("--max-seq", args.max_seq),
     )
+    dimensions = checkpoint_dimensions(model_path)
     for option, value in model_options:
-        if value is not None:
-            command.extend((option, str(value)))
+        stored = dimensions[option[2:].replace("-", "_")]
+        if value is not None and value != stored:
+            raise ValueError(f"{option} disagrees with checkpoint header ({stored})")
+        command.extend((option, str(stored)))
     print(f"Loading checkpoint once for {len(cases)} isolated test prompts...", flush=True)
 
     timestamp = datetime.now(timezone.utc).isoformat()
@@ -215,77 +295,73 @@ def run_staged(args, executable, dataset, workdir, output, model_path, tokenizer
     }
     model_hash = sha256_file(model_path)
     tokenizer_hash = sha256_file(tokenizer_path)
+    dataset_hash = sha256_file(dataset)
+    executable_hash = sha256_file(executable)
     output.parent.mkdir(parents=True, exist_ok=True)
     failed = 0
     completed_count = 0
-    with output.open("w", encoding="utf-8", newline="\n") as stream:
-        process = subprocess.Popen(
-            command, cwd=workdir, stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, encoding="utf-8", errors="replace", bufsize=1,
-        )
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        stream = stack.enter_context(output.open("x", encoding="utf-8", newline="\n"))
+        transcript = (stack.enter_context(args.transcript.open("x", encoding="utf-8", newline="\n"))
+                      if args.transcript else None)
+        process = subprocess.Popen(command, cwd=workdir, stdin=subprocess.PIPE,
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                   text=True, encoding="utf-8", errors="replace", bufsize=1)
         try:
             assert process.stdin is not None and process.stdout is not None
+            reader = TimedLines(process.stdout, args.timeout, transcript)
+            while reader.get() != "CHAT_EVAL_PROTOCOL: 1":
+                pass
+            reader.expect("ProjectMinima chat. Type /clear to reset history or /quit to exit.")
             for index, case in enumerate(cases, 1):
-                process.stdin.write(f"/clear\n{case['prompt']}\n")
+                started = time.perf_counter()
+                process.stdin.write("/clear\n")
                 process.stdin.flush()
-                current: list[str] | None = None
-                response: str | None = None
-                while True:
-                    line = process.stdout.readline()
-                    if line == "":
-                        raise RuntimeError(
-                            f"Minima ended while answering {case['id']}. "
-                            f"Exit status: {process.poll()}"
-                        )
-                    clean = line.rstrip("\r\n")
-                    if current is None:
-                        if clean.startswith("BOT: "):
-                            current = [clean[len("BOT: "):]]
-                    elif clean == "CHAT_READY":
-                        response = "\n".join(current).strip()
-                        break
-                    else:
-                        current.append(clean)
-
-                if not response or response in ("[generation failed]", "[input encoding failed]"):
+                reader.expect("CHAT_READY")
+                process.stdin.write(case["prompt"] + "\n")
+                process.stdin.flush()
+                frame = parse_eval_frame(reader.get())
+                reader.expect("CHAT_READY")
+                if frame["status"] in ("generation_error", "decode_error", "invalid_prompt"):
+                    raise RuntimeError(f"{case['id']}: {frame['status']}")
+                usable = frame["status"] == "ok" and bool(frame["generated_answer"].strip())
+                if not usable:
                     failed += 1
-                record = {
-                    "run_utc": timestamp,
-                    "checkpoint_sha256": model_hash,
-                    "tokenizer_sha256": tokenizer_hash,
-                    "decoding": decoding,
-                    "id": case["id"],
-                    "category": case["category"],
-                    "difficulty": case["difficulty"],
-                    "prompt": case["prompt"],
-                    "generated_answer": response,
-                    "reference_answer": case["reference_answer"],
-                    "scoring_notes": case["scoring_notes"],
+                row = {
+                    "schema_version": 2, "run_utc": timestamp,
+                    "checkpoint_sha256": model_hash, "tokenizer_sha256": tokenizer_hash,
+                    "dataset_sha256": dataset_hash, "executable_sha256": executable_hash,
+                    "model": dimensions, "decoding": decoding,
+                    "id": case["id"], "category": case["category"], "difficulty": case["difficulty"],
+                    "prompt": case["prompt"], "reference_answer": case["reference_answer"],
+                    "scoring_notes": case["scoring_notes"], **frame, "usable": usable,
+                    "wall_seconds": time.perf_counter() - started,
                 }
-                stream.write(json.dumps(record, ensure_ascii=False) + "\n")
+                stream.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
                 stream.flush()
                 completed_count += 1
-                print(f"\n[{index}/{len(cases)}] {case['id']} ({case['category']})",
-                      flush=True)
-                print("Question: " + case["prompt"], flush=True)
-                print("Answer: " + (response or "[empty response]") + "\n", flush=True)
-
+                print(f"[{index}/{len(cases)}] {case['id']} {frame['status']}: "
+                      f"{frame['generated_answer']!r}", flush=True)
             process.stdin.write("/quit\n")
             process.stdin.flush()
             process.stdin.close()
-            return_code = process.wait(timeout=args.timeout)
+            reader.expect("CHAT_CLOSED")
+            return_code = process.wait(timeout=max(0.001, reader.deadline - time.monotonic()))
             if return_code != 0:
                 raise RuntimeError(f"Minima exited with status {return_code}")
-        except Exception:
+            if sha256_file(model_path) != model_hash or sha256_file(tokenizer_path) != tokenizer_hash:
+                raise RuntimeError("staged checkpoint changed during evaluation")
+            if sha256_file(executable) != executable_hash or sha256_file(dataset) != dataset_hash:
+                raise RuntimeError("executable or dataset changed during evaluation")
+        finally:
             if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
-            raise
+                process.kill()
+                process.wait()
+            if process.stdin and not process.stdin.closed:
+                process.stdin.close()
+            if process.stdout:
+                process.stdout.close()
 
     print(f"Completed: {completed_count - failed}/{len(cases)} usable responses", flush=True)
     print("Decoding: " + json.dumps(decoding, ensure_ascii=False, sort_keys=True), flush=True)
@@ -294,7 +370,8 @@ def run_staged(args, executable, dataset, workdir, output, model_path, tokenizer
     print("Results: " + str(output), flush=True)
     if failed:
         print(f"Warning: {failed} case(s) did not produce a usable response.", flush=True)
-        return 1
+        if not args.allow_unanswered:
+            return 1
     print("No scores were assigned. Review and score the answers using the rubric.", flush=True)
     return 0
 
@@ -307,6 +384,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--checkpoint-dir", type=Path, default=None,
                         help="Explicit checkpoint directory; primary must be valid")
     parser.add_argument("--threads", type=int, default=0)
+    parser.add_argument("--transcript", type=Path, default=None)
+    parser.add_argument("--allow-unanswered", action="store_true", help="Record model/context failures without failing the completed run")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET,
                         help="Evaluation JSONL file (default: data/evaluation/logic.jsonl)")
     parser.add_argument("--output", type=Path, default=Path("logic_results.jsonl"),
@@ -341,7 +420,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-seq", type=int, default=None,
                         help="Checkpoint context length, if non-default")
     parser.add_argument("--timeout", type=int, default=900,
-                        help="Process timeout in seconds (default: 900)")
+                        help="Whole evaluation deadline in seconds (default: 900)")
     args = parser.parse_args()
     if not 0 <= args.threads <= 256:
         parser.error("--threads must be between 0 and 256")
@@ -384,6 +463,6 @@ def parse_args() -> argparse.Namespace:
 if __name__ == "__main__":
     try:
         raise SystemExit(run(parse_args()))
-    except (OSError, ValueError, RuntimeError) as exc:
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
         print(f"Evaluation failed: {exc}", file=sys.stderr)
         raise SystemExit(1)

@@ -177,6 +177,17 @@ static void trim_user_text_prefix(char* text) {
     memmove(text, text + remove, length - remove + 1);
 }
 
+/* One unambiguous frame per evaluation prompt. Hex protects control lines,
+   newlines and arbitrary model bytes from being parsed as protocol markers. */
+static void eval_frame(const char* status, int prompt_tokens, int generated_tokens,
+    double seconds, const char* text) {
+    printf("CHAT_EVAL: %s %d %d %.9g ", status, prompt_tokens, generated_tokens, seconds);
+    if (!text || !*text) putchar('-');
+    else for (const unsigned char* p=(const unsigned char*)text; *p; ++p)
+        printf("%02x", (unsigned int)*p);
+    putchar('\n');
+}
+
 int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
     const ChatOptions* options) {
     uint16_t prompt[512], output[512];
@@ -188,6 +199,7 @@ int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
 
     puts("CHAT_READY");
     puts("CHAT_FORMAT: Human:/Assistant:");
+    if (options->evaluation_protocol) puts("CHAT_EVAL_PROTOCOL: 1");
     puts("ProjectMinima chat. Type /clear to reset history or /quit to exit.");
 
     for (;;) {
@@ -207,6 +219,9 @@ int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
             continue;
         }
 
+        if (options->evaluation_protocol && line[0] == '/') {
+            eval_frame("invalid_prompt",0,0,0.0,NULL); puts("CHAT_READY"); continue;
+        }
         if (strncmp(line, "/test ", 6) == 0) {
             ChatOptions requested = *options;
             if (!parse_test_settings(line, &requested)) {
@@ -252,7 +267,16 @@ int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
                 reply_reserve = model->max_seq / 2;
             const int prompt_token_limit = model->max_seq - reply_reserve;
             bool built = false;
-            for (;;) {
+            if (options->evaluation_protocol) {
+                history[0] = '\0';
+                if (!build_chat_prompt(history,line,prompt_text,sizeof(prompt_text)) ||
+                    !encode_chat_prompt(tok,prompt_text,prompt,prompt_token_limit,&prompt_len)) {
+                    eval_frame("context_limit",0,0,0.0,NULL);
+                    puts("CHAT_READY"); continue;
+                }
+                built = true;
+            }
+            if (!built) for (;;) {
                 if (!build_chat_prompt(history, line, prompt_text,
                     sizeof(prompt_text))) {
                     puts("BOT: [prompt formatting failed]");
@@ -333,7 +357,8 @@ int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
             (double)(clock() - generation_started) / (double)CLOCKS_PER_SEC;
 
         if (total < prompt_len) {
-            puts(is_test ? "TEST: [generation failed]" :
+            if (options->evaluation_protocol) eval_frame("generation_error",prompt_len,0,generation_seconds,NULL);
+            else puts(is_test ? "TEST: [generation failed]" :
                 "BOT: [generation failed]");
             active_options = *options;
             test_pending = false;
@@ -342,7 +367,8 @@ int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
             continue;
         }
         if (total == prompt_len) {
-            puts(is_test ? "TEST: [ended immediately]" :
+            if (options->evaluation_protocol) eval_frame("ended",prompt_len,0,generation_seconds,NULL);
+            else puts(is_test ? "TEST: [ended immediately]" :
                 "BOT: [ended immediately]");
             if (!is_test) {
                 const int written = snprintf(history, sizeof(history), "%s",
@@ -371,9 +397,11 @@ int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
         }
 
         if (!is_test) strip_generated_next_role(decoded);
-        printf("%s: %s\n", is_test ? "TEST" : "BOT", decoded);
         const int generated_tokens = total - prompt_len;
-        if (generated_tokens > 0 && generation_seconds > 0.0)
+        if (options->evaluation_protocol)
+            eval_frame(decoded_bytes < 0 ? "decode_error" : "ok",prompt_len,generated_tokens,generation_seconds,decoded);
+        else printf("%s: %s\n", is_test ? "TEST" : "BOT", decoded);
+        if (!options->evaluation_protocol && generated_tokens > 0 && generation_seconds > 0.0)
             printf("CHAT_STATS: %.0f tok/s (%d tokens)\n",
                 (double)generated_tokens / generation_seconds, generated_tokens);
 

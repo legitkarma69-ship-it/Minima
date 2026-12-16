@@ -567,6 +567,28 @@ jobs:
             runs/learning_lab/ci/**/metrics.csv.meta.json
           if-no-files-found: ignore
 
+      - name: Test G5 behavioral scorecard
+        run: python tools/test_behavior_lab.py
+
+      - name: G5 objective evaluation protocol smoke
+        shell: pwsh
+        run: |
+          python tools/behavior_lab.py --exe x64/Release/Minima.exe --checkpoint-dir checkpoints --output runs/behavior_lab/ci --objective-only --max-new-tokens 8 --timeout 120
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $report = Get-Content runs/behavior_lab/ci/summary.json -Raw | ConvertFrom-Json
+          if ($report.status -ne "completed" -or $report.cases -ne 24 -or $report.objective.total -ne 24 -or $report.objective.pairs -ne 12) {
+            throw "Behavior scorecard is incomplete."
+          }
+          if ($report.efficiency.total_generated_tokens -le 0) { throw "No actual inference was exercised." }
+
+      - name: Publish G5 behavioral evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Minima-G5-Behavior-Lab
+          path: runs/behavior_lab/ci/
+          if-no-files-found: ignore
+
       - name: Test benchmark measurement parsing
         run: python tools/test_benchmark_training.py
 

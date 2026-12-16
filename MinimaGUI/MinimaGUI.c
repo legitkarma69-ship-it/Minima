@@ -1741,7 +1741,7 @@ static void start_python_experiment(wchar_t* command, size_t capacity,
     }
     g_cpu_warning_limit = cpu_warning_percent;
     g_ram_warning_limit_gb = ram_warning_gb;
-    if (!learning_lab && arena_budget_gb > 0 &&
+    if (!learning_lab &&
         !append_option(command, capacity, L"--memory-budget-gb", g_arena_budget)) {
         MessageBoxW(g_window, L"Could not add the arena memory budget to the process command.", L"Resource limits", MB_ICONERROR);
         return;
@@ -1784,7 +1784,7 @@ static void start_python_experiment(wchar_t* command, size_t capacity,
     EnableWindow(GetDlgItem(g_window, IDC_CHAT_STOP), TRUE);
     SetWindowTextW(GetDlgItem(g_window, IDC_CHAT_STOP), L"Stop evaluation");
     SetWindowTextW(g_status, learning_lab?L"Learning Lab running":L"Evaluation running");
-    append_log(learning_lab?L"\r\n--- Starting fixed-data Learning Lab (isolated synthetic fixtures) ---\r\n":L"\r\n--- Starting 25-question logic evaluation (greedy decoding) ---\r\n");
+    append_log(learning_lab?L"\r\n--- Starting fixed-data Learning Lab (isolated synthetic fixtures) ---\r\n":L"\r\n--- Starting G5 Behavior Lab (greedy decoding) ---\r\n");
     g_thread = minima_engine_start_reader(rd, g_window, g_process, WM_APPEND_LOG, WM_ENGINE_EXIT, WM_CHAT_READY);
     if (!g_thread) {
         if (g_eval_job) { CloseHandle(g_eval_job); g_eval_job = NULL; }
@@ -1796,50 +1796,45 @@ static void start_python_experiment(wchar_t* command, size_t capacity,
 }
 
 static void start_logic_evaluation(void) {
-    if (InterlockedCompareExchange(&g_running, 0, 0)) return;
-    if (!checkpoint_artifact_exists(L"minima.model")) {
-        MessageBoxW(g_window, L"Select a valid primary model checkpoint before running the evaluation.", L"25-question evaluation", MB_ICONWARNING);
-        return;
+    if (InterlockedCompareExchange(&g_running,0,0)) return;
+    if (!g_gui_self_test && !checkpoint_artifact_exists(L"minima.model")) {
+        MessageBoxW(g_window,L"Select a valid primary checkpoint before running evaluation.",L"G5 Behavior Lab",MB_ICONWARNING); return;
     }
-    wchar_t engine_dir[MAX_PATH], root[MAX_PATH];
-    wcscpy_s(engine_dir, _countof(engine_dir), g_engine_path);
-    wchar_t* p = wcsrchr(engine_dir, L'\\'); if (!p) return; *p = 0;
-    wcscpy_s(root, _countof(root), engine_dir);
-    p = wcsrchr(root, L'\\'); if (!p) return; *p = 0;
-    p = wcsrchr(root, L'\\'); if (!p) return; *p = 0;
-    wchar_t script[MAX_PATH], dataset[MAX_PATH], output[MAX_PATH];
-    _snwprintf_s(script, _countof(script), _TRUNCATE, L"%s\\tools\\evaluate_logic.py", root);
-    _snwprintf_s(dataset, _countof(dataset), _TRUNCATE, L"%s\\data\\evaluation\\logic.jsonl", root);
-    _snwprintf_s(output, _countof(output), _TRUNCATE, L"%s\\logic_results.jsonl", engine_dir);
-    if (GetFileAttributesW(script) == INVALID_FILE_ATTRIBUTES || GetFileAttributesW(dataset) == INVALID_FILE_ATTRIBUTES) {
-        MessageBoxW(g_window, L"Could not find the evaluation script or dataset. Keep the repository folders beside the x64 build folder.", L"25-question evaluation", MB_ICONERROR);
-        return;
+    wchar_t root[MAX_PATH], script[MAX_PATH], output[MAX_PATH], checkpoint_dir[MAX_PATH];
+    if (!repository_root_path(root,_countof(root)) ||
+        !selected_checkpoint_directory(checkpoint_dir,_countof(checkpoint_dir)) ||
+        _snwprintf_s(script,_countof(script),_TRUNCATE,L"%s\\tools\\behavior_lab.py",root)<0 ||
+        _snwprintf_s(output,_countof(output),_TRUNCATE,L"%s\\runs\\behavior_lab\\gui-%lu-%llu",root,
+            (unsigned long)GetCurrentProcessId(),(unsigned long long)GetTickCount64())<0) return;
+    if (!g_gui_self_test && GetFileAttributesW(script)==INVALID_FILE_ATTRIBUTES) {
+        MessageBoxW(g_window,L"Behavior Lab script is missing.",L"G5 Behavior Lab",MB_ICONERROR); return;
     }
-    wchar_t checkpoint_dir[MAX_PATH];
-    if (!selected_checkpoint_directory(checkpoint_dir,_countof(checkpoint_dir))) return;
-    wchar_t command[8192] = L"py -3";
-    if (!append_argument(command, _countof(command), script) ||
+    wchar_t command[8192]=L"py -3";
+    if (!append_argument(command,_countof(command),script) ||
+        !append_argument(command,_countof(command),L"--exe") ||
+        !append_argument(command,_countof(command),g_engine_path) ||
         !append_argument(command,_countof(command),L"--checkpoint-dir") ||
         !append_argument(command,_countof(command),checkpoint_dir) ||
+        !append_argument(command,_countof(command),L"--output") ||
+        !append_argument(command,_countof(command),output) ||
         !append_option(command,_countof(command),L"--threads",g_threads) ||
-        !append_argument(command, _countof(command), L"--exe") ||
-        !append_argument(command, _countof(command), g_engine_path) ||
-        !append_argument(command, _countof(command), L"--workdir") ||
-        !append_argument(command, _countof(command), root) ||
-        !append_argument(command, _countof(command), L"--dataset") ||
-        !append_argument(command, _countof(command), dataset) ||        !append_argument(command, _countof(command), L"--output") ||
-        !append_argument(command, _countof(command), output) ||
-        !append_option(command, _countof(command), L"--vocab-size", g_vocab) ||
-        !append_option(command, _countof(command), L"--dim", g_dim) ||
-        !append_option(command, _countof(command), L"--layers", g_layers) ||
-        !append_option(command, _countof(command), L"--heads", g_heads) ||
-        !append_option(command, _countof(command), L"--ffn-dim", g_ffn) ||
-        !append_option(command, _countof(command), L"--max-seq", g_max_seq)) {
-        MessageBoxW(g_window, L"Check the model settings and evaluation command length.", L"25-question evaluation", MB_ICONWARNING);
-        return;
+        !append_option(command,_countof(command),L"--max-new-tokens",g_max_tokens)) {
+        MessageBoxW(g_window,L"Invalid evaluation options.",L"G5 Behavior Lab",MB_ICONWARNING); return;
     }
-    wcscat_s(command, _countof(command), L" --max-new-tokens 64");
+    if (g_gui_self_test) { wcscpy_s(g_test_command,_countof(g_test_command),command); return; }
+    append_log(L"Behavior Lab report folder: "); append_log(output); append_log(L"\r\n");
     start_python_experiment(command,_countof(command),root,FALSE);
+}
+
+static void open_behavior_reports(void) {
+    wchar_t root[MAX_PATH], path[MAX_PATH];
+    if (!repository_root_path(root,_countof(root)) ||
+        _snwprintf_s(path,_countof(path),_TRUNCATE,L"%s\\runs\\behavior_lab",root)<0) return;
+    if (GetFileAttributesW(path)==INVALID_FILE_ATTRIBUTES) {
+        MessageBoxW(g_window,L"No Behavior Lab reports exist yet.",L"G5 Behavior Lab",MB_ICONINFORMATION); return;
+    }
+    if ((INT_PTR)ShellExecuteW(g_window,L"open",path,NULL,NULL,SW_SHOWNORMAL)<=32)
+        MessageBoxW(g_window,L"Could not open Behavior Lab reports.",L"G5 Behavior Lab",MB_ICONWARNING);
 }
 
 static void start_learning_lab(void) {
@@ -2262,6 +2257,7 @@ static void create_controls(HWND hwnd) {
     CreateWindowW(L"BUTTON",L"Measure learning before and after training (fixed-window loss and top-1 accuracy)",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LEARNING_BASELINE,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Run G4 Learning Lab",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LEARNING_LAB,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Open learning reports",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LEARNING_REPORTS,NULL,NULL);
+    CreateWindowW(L"BUTTON",L"Open behavior reports",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_BEHAVIOR_REPORTS,NULL,NULL);
     /* gui_pages_create_content assigns these handles directly through page_controls.
        Do not re-resolve them with GetDlgItem: control IDs can collide with other
        child controls, which can silently return a BUTTON instead of the EDIT. */
@@ -2329,7 +2325,7 @@ static void create_controls(HWND hwnd) {
         600, 570, 112, 24, hwnd, (HMENU)(INT_PTR)IDC_SAVE_PROFILE, NULL, NULL);
     CreateWindowW(L"BUTTON", L"Load profile", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
         720, 570, 112, 24, hwnd, (HMENU)(INT_PTR)IDC_LOAD_PROFILE, NULL, NULL);
-    g_eval_button = CreateWindowW(L"BUTTON", L"Run 25-question test", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+    g_eval_button = CreateWindowW(L"BUTTON", L"Run G5 evaluation", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
         12, 665, 150, 26, hwnd, (HMENU)(INT_PTR)IDC_RUN_EVAL, NULL, NULL);
 
     HWND controls[] = { g_corpus,g_steps,g_resume,g_log,g_chat_display,g_clear_chat,g_clear_logs,g_eval_button,g_log_label,g_lr,g_warmup,g_log_interval,
@@ -2415,7 +2411,7 @@ static void create_controls(HWND hwnd) {
         g_group_advanced,g_chat_input,GetDlgItem(hwnd,IDC_CHAT_SEND),GetDlgItem(hwnd,IDC_CHAT_STOP),g_eval_button,
         g_main_tabs,g_clear_chat,g_clear_logs,g_compare_runs_button,g_lab_prompt,
         GetDlgItem(hwnd,IDC_PREFLIGHT),GetDlgItem(hwnd,IDC_DIAGNOSTICS),GetDlgItem(hwnd,IDC_TOOLS_CANCEL),GetDlgItem(hwnd,IDC_ALLOW_CHANGE),GetDlgItem(hwnd,IDC_REUSE_TOKENIZER),g_checkpoint_directory,g_metrics_file,
-        GetDlgItem(hwnd,IDC_LEARNING_BASELINE),GetDlgItem(hwnd,IDC_LEARNING_LAB),GetDlgItem(hwnd,IDC_LEARNING_REPORTS)
+        GetDlgItem(hwnd,IDC_LEARNING_BASELINE),GetDlgItem(hwnd,IDC_LEARNING_LAB),GetDlgItem(hwnd,IDC_LEARNING_REPORTS),GetDlgItem(hwnd,IDC_BEHAVIOR_REPORTS)
     };
     g_tab_control_count=(int)_countof(tab_controls);
     for(int i=0;i<g_tab_control_count;i++) {
@@ -2596,6 +2592,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             case IDC_DIAGNOSTICS: start_engine_mode(FALSE,FALSE,FALSE,TRUE); return 0;
             case IDC_LEARNING_LAB: start_learning_lab(); return 0;
             case IDC_LEARNING_REPORTS: open_learning_reports(); return 0;
+            case IDC_BEHAVIOR_REPORTS: open_behavior_reports(); return 0;
             case IDC_TOOLS_CANCEL:
                 if (g_process && g_learning_lab_mode) {
                     if (g_eval_job) { CloseHandle(g_eval_job); g_eval_job=NULL; }
@@ -2836,6 +2833,8 @@ static int gui_self_test(HWND hwnd) {
     g_test_command[0]=0; test_click(hwnd,IDC_DIAGNOSTICS);
     REQUIRE_GUI(test_option(L"--diagnostics-only",NULL) && test_option(L"--resume",NULL));
     REQUIRE_GUI(!test_option(L"--stop-file",NULL) && test_option(L"--learning-baseline",NULL));
+    g_test_command[0]=0;test_click(hwnd,IDC_RUN_EVAL);
+    REQUIRE_GUI(test_option(L"--checkpoint-dir",NULL) && test_option(L"--output",NULL) && test_option(L"--exe",g_engine_path));
     g_test_command[0]=0;test_click(hwnd,IDC_LEARNING_LAB);
     REQUIRE_GUI(test_option(L"--exe",g_engine_path) && test_option(L"--output",NULL) && !test_option(L"--checkpoint-dir",NULL));
     SendDlgItemMessageW(hwnd,IDC_LEARNING_BASELINE,BM_SETCHECK,BST_UNCHECKED,0);

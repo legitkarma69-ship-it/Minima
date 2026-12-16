@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""G5 behavioral evaluation: objective paired probes + stable human-scored core."""
+from __future__ import annotations
+import argparse
+import csv
+import hashlib
+import json
+import random
+import re
+import statistics
+import subprocess
+import sys
+from pathlib import Path
+from evaluate_logic import DEFAULT_DATASET, load_cases, sha256_file
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def probes(seed):
+    rng = random.Random(seed)
+    result = []
+    for i in range(12):
+        a, b = rng.sample(range(1, 10), 2)
+        symbol = rng.choice("ABCDEFGHJKLMNPQRSTUVWXYZ")
+        category = ("arithmetic", "ordering", "copy", "counting")[i % 4]
+        if category == "arithmetic":
+            prompts = (f"{a}+{b}=? Number only.", f"Add {b} and {a}. Number only.")
+            answer = str(a+b)
+        elif category == "ordering":
+            prompts = (f"Larger: {a} or {b}? Number only.", f"Max of {b},{a}? Number only.")
+            answer = str(max(a,b))
+        elif category == "copy":
+            prompts = (f"Copy exactly: {symbol}{a}{b}", f"Repeat only {symbol}{a}{b}.")
+            answer = f"{symbol}{a}{b}"
+        else:
+            items = " ".join([symbol]*a)
+            prompts = (f"Count: {items}. Number only.", f"How many {symbol}s: {items}?")
+            answer = str(a)
+        for variant, prompt in enumerate(prompts):
+            result.append({"id": f"O{i+1:02d}{'ab'[variant]}",
+                           "category": category, "difficulty": "short",
+                           "prompt": prompt, "reference_answer": answer,
+                           "scoring_notes": "Exact answer after surrounding whitespace; no semantic inference.",
+                           "pair": f"O{i+1:02d}"})
+    return result
+
+
+def summarize(cases, rows):
+    expected = {c["id"]: c for c in cases}
+    by_id = {}
+    for row in rows:
+        cid = row["id"]
+        if cid not in expected or cid in by_id or row["prompt"] != expected[cid]["prompt"]:
+            raise ValueError("unexpected, duplicated or changed evaluation case")
+        by_id[cid] = row
+    if set(by_id) != set(expected):
+        raise ValueError("incomplete behavioral results")
+    for key in ("checkpoint_sha256", "tokenizer_sha256", "executable_sha256", "dataset_sha256",
+                "model", "decoding"):
+        if len({json.dumps(r[key], sort_keys=True) for r in rows}) != 1:
+            raise ValueError(f"mixed evaluation identity: {key}")
+    statuses = {}
+    objective, pairs, categories = [], {}, {}
+    for case in cases:
+        row = by_id[case["id"]]
+        statuses[row["status"]] = statuses.get(row["status"], 0) + 1
+        if "pair" not in case:
+            continue
+        correct = bool(row["usable"] and row["generated_answer"].strip() == case["reference_answer"])
+        objective.append({"id": case["id"], "pair": case["pair"], "category": case["category"],
+                          "status": row["status"], "usable": row["usable"], "correct": correct,
+                          "expected": case["reference_answer"], "answer": row["generated_answer"]})
+        pairs.setdefault(case["pair"], []).append(correct)
+        counts = categories.setdefault(case["category"], {"correct": 0, "total": 0, "usable": 0})
+        counts["correct"] += int(correct)
+        counts["usable"] += int(row["usable"])
+        counts["total"] += 1
+    times = [r["wall_seconds"] for r in rows]
+    generation_seconds = sum(r["generation_seconds"] for r in rows)
+    tokens = sum(r["generated_tokens"] for r in rows)
+    return {"schema_version": 1, "status": "completed", "cases": len(rows),
+            "usable": sum(r["usable"] for r in rows), "statuses": statuses,
+            "objective": {"correct": sum(r["correct"] for r in objective),
+                          "total": len(objective), "usable": sum(r["usable"] for r in objective),
+                          "both_variants_correct": sum(len(v)==2 and all(v) for v in pairs.values()),
+                          "pairs": len(pairs), "categories": categories},
+            "human_scoring": {"cases": len(rows)-len(objective), "status": "unscored"},
+            "efficiency": {"median_case_wall_seconds": statistics.median(times),
+                           "total_generated_tokens": tokens, "generation_seconds": generation_seconds,
+                           "generated_tokens_per_second": tokens/generation_seconds if generation_seconds > 0 else None},
+            "identity": {k: rows[0][k] for k in ("checkpoint_sha256", "tokenizer_sha256",
+                         "dataset_sha256", "executable_sha256", "model", "decoding")}}, objective
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--exe", type=Path, required=True)
+    p.add_argument("--checkpoint-dir", type=Path, required=True)
+    p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--workdir", type=Path, default=ROOT)
+    p.add_argument("--threads", type=int, default=1)
+    p.add_argument("--memory-budget-gb", type=int, default=1)
+    p.add_argument("--seed", type=int, default=2026, help="objective probe seed")
+    p.add_argument("--timeout", type=int, default=900)
+    p.add_argument("--max-new-tokens", type=int, default=16)
+    p.add_argument("--objective-only", action="store_true", help="short runtime smoke suite")
+    args = p.parse_args()
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    cases = ([] if args.objective_only else load_cases(DEFAULT_DATASET)) + probes(args.seed)
+    dataset = output / "cases.jsonl"
+    dataset.write_text("".join(json.dumps(c, ensure_ascii=False)+"\n" for c in cases), encoding="utf-8")
+    command = [sys.executable, str(ROOT/"tools/evaluate_logic.py"), "--exe", str(args.exe.resolve()),
+               "--checkpoint-dir", str(args.checkpoint_dir.resolve()), "--workdir", str(args.workdir.resolve()),
+               "--dataset", str(dataset), "--output", str(output/"answers.jsonl"),
+               "--transcript", str(output/"engine.log"), "--threads", str(args.threads),
+               "--memory-budget-gb", str(args.memory_budget_gb), "--timeout", str(args.timeout),
+               "--max-new-tokens", str(args.max_new_tokens), "--sampling-seed", "1234",
+               "--allow-unanswered"]
+    (output/"command.json").write_text(json.dumps(command, indent=2), encoding="utf-8")
+    summary_path = output/"summary.json"
+    def save(data):
+        summary_path.write_text(json.dumps(data, indent=2, allow_nan=False), encoding="utf-8")
+    save({"schema_version": 1, "status": "running", "probe_seed": args.seed})
+    try:
+        result = subprocess.run(command, timeout=args.timeout+60)
+        if result.returncode:
+            raise RuntimeError(f"evaluator exited {result.returncode}")
+        rows = [json.loads(line) for line in (output/"answers.jsonl").read_text(encoding="utf-8").splitlines()]
+        summary, objective = summarize(cases, rows)
+        if summary["identity"]["dataset_sha256"] != sha256_file(dataset):
+            raise ValueError("evaluation case file changed")
+        summary["probe_seed"] = args.seed
+        summary["suite"] = "objective-only" if args.objective_only else "core-and-objective"
+        with (output/"objective_scores.csv").open("x", encoding="utf-8-sig", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=list(objective[0]))
+            writer.writeheader()
+            writer.writerows(objective)
+        with (output/"human_scores.csv").open("x", encoding="utf-8-sig", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow(["id","category","status","conclusion_score","reasoning_score",
+                             "unsupported_assumptions","confident_insufficient_info","notes"])
+            for c,r in zip(cases,rows):
+                if "pair" not in c:
+                    writer.writerow([c["id"],c["category"],r["status"],"","","","",""])
+        save(summary)
+        o = summary["objective"]
+        print(f"Behavior evaluation completed: {o['correct']}/{o['total']} exact; "
+              f"{o['both_variants_correct']}/{o['pairs']} pairs; "
+              f"{summary['usable']}/{summary['cases']} usable. Human core unscored.", flush=True)
+        print(f"Report: {summary_path}", flush=True)
+        return 0
+    except Exception as exc:
+        save({"schema_version":1,"status":"failed","probe_seed":args.seed,"error":str(exc)})
+        raise
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

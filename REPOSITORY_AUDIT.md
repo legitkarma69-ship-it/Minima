@@ -124,3 +124,7 @@ R1 has a green Release x64 regression baseline, not exhaustive certification. R2
 ### G4 controlled learning follow-up
 
 A fixed synthetic byte-pattern learning gate now exercises AdamW and Lion, compares fixed-window losses and top-1 accuracy before/after training, and changes only the held-out tail in a paired AdamW isolation experiment. The V7 serialized state comparison excludes only the training identity and checksum. Unified reports link metrics, diagnostics and performance evidence; CI verification pending. This is a correctness regression, not evidence of independent reasoning or production model readiness.
+
+### G4 verification and G5 implementation
+
+G4 passed Windows CI 49707431480 (AdamW 5.6300 to 0.0580, Lion 5.6300 to 0.0559, both 99.6% same-pattern accuracy, validation-tail isolation passed). G5 adds strict nontruncating framed evaluation, paired seeded objective tasks, immutable result directories, blank human scorecards, latency and provenance. CI runtime smoke and GUI command tests pending. Human scoring, independent text BPB and broad generalization remain open.

@@ -23,6 +23,7 @@ typedef struct {
     int min_new_tokens;
     int no_repeat_ngram_size;
     const char* stop_sequence;
+    bool evaluation_protocol;
 } ChatOptions;
 
 /* Interactive console inference protocol used by the Win32 GUI. */

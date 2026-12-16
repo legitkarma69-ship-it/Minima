@@ -385,3 +385,6 @@ runs/benchmark*/
 
 # Isolated controlled learning lab
 runs/learning_lab/
+
+# Isolated G5 behavior reports
+runs/behavior_lab/
