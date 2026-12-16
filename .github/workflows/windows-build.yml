@@ -462,6 +462,39 @@ jobs:
           if (([regex]::Matches($text, "CHAT_READY")).Count -lt 5) {
             throw "Chat protocol did not return to ready state after each turn and reset."
           }
+      - name: Verify checkpoint tokenizer recovery after rebuilding active vocabulary
+        shell: pwsh
+        run: |
+          $active = ".\checkpoints\minima.bpe"
+          $model = ".\checkpoints\minima.model"
+          $oldTokenizer = [System.IO.File]::ReadAllBytes($active)
+          $oldModelHash = (Get-FileHash -LiteralPath $model -Algorithm SHA256).Hash
+          $inputFile = "minima_snapshot_chat_input.txt"
+          try {
+            # Use a deliberately incompatible vocabulary size, leaving model weights untouched.
+            & ".\x64\Release\Minima.exe" --retrain-tokenizer-only --vocab-size 260 --tokenizer-sample-bytes 8192 --batch-size 1 --dim 80 --layers 2 --heads 5 --ffn-dim 160 --sequence-length 8 --max-seq 72 ".\minima_ci_corpus.txt"
+            if ($LASTEXITCODE -ne 0) { throw "Candidate tokenizer rebuild failed." }
+            $newBytes = [System.IO.File]::ReadAllBytes($active)
+            if ([BitConverter]::ToInt32($newBytes, 4) -ne 260) {
+              throw "The rebuilt active tokenizer is not the intended incompatible candidate."
+            }
+            $candidateHash = (Get-FileHash -LiteralPath $active -Algorithm SHA256).Hash
+            [System.IO.File]::WriteAllText($inputFile, "/quit" + [Environment]::NewLine)
+            $command = 'type minima_snapshot_chat_input.txt | x64\Release\Minima.exe --chat --resume --vocab-size 300 --batch-size 1 --dim 80 --layers 2 --heads 5 --ffn-dim 160 --max-seq 72 --sequence-length 8 --max-new-tokens 8'
+            $output = & cmd.exe /d /s /c $command 2>&1
+            $output | ForEach-Object { Write-Host $_ }
+            if ($LASTEXITCODE -ne 0 -or ($output -join " ") -notmatch "CHAT_READY") {
+              throw "The original checkpoint could not load its fingerprint-matched tokenizer."
+            }
+            if ((Get-FileHash -LiteralPath $model -Algorithm SHA256).Hash -ne $oldModelHash -or
+                (Get-FileHash -LiteralPath $active -Algorithm SHA256).Hash -ne $candidateHash) {
+              throw "Chat recovery unexpectedly modified the model or the rebuilt candidate."
+            }
+          } finally {
+            [System.IO.File]::WriteAllBytes($active, $oldTokenizer)
+            Remove-Item $inputFile -ErrorAction SilentlyContinue
+          }
+
       - name: Publish Windows executables
         uses: actions/upload-artifact@v4
         with:

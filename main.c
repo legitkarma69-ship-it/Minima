@@ -837,8 +837,8 @@ int main(int argc, char** argv) {
         }
         if (tok.vocab_size != options.model.vocab_size)
             die("saved tokenizer vocabulary does not match the configured model vocabulary; rebuild it or change the vocabulary setting");
-        printf("Loaded %s tokenizer: minima.bpe (vocab = %d)\n",
-            resume ? "checkpoint" : "prebuilt", tok.vocab_size);
+        printf("Loaded %s tokenizer (vocab = %d)\n",
+            resume ? "fingerprint-matched checkpoint" : "prebuilt minima.bpe", tok.vocab_size);
     }
     else {
         if (!tokenizer_sample) {
@@ -1113,7 +1113,7 @@ int main(int argc, char** argv) {
         }
         if (!checkpoint_loaded)
             die("checkpoint load failed: current and previous checkpoint are invalid or incompatible");
-        if (!options.chat_mode && !diagnostics_only &&
+        if ((resume_from_previous || (!options.chat_mode && !diagnostics_only)) &&
             !tokenizer_preserve_snapshot(&tok, &temp, tokenizer_path))
             die("cannot preserve checkpoint tokenizer before further model saves");
         if (resume_from_previous) {
