@@ -391,3 +391,7 @@ runs/behavior_lab/
 
 # Consolidated local experiment evidence
 runs/evidence/
+
+# G7 local experiment queues
+runs/queue/
+runs/queue-ci/

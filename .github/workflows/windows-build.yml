@@ -669,6 +669,26 @@ jobs:
             matmul_benchmark_2.csv
           if-no-files-found: error
 
+      - name: Test G7 queue state, isolation and recovery
+        run: python tools/test_experiment_queue.py
+
+      - name: Exercise G7 sequential training and cooperative checkpoint cancellation
+        run: python tools/test_queue_integration.py --exe x64/Release/Minima.exe --corpus minima_ci_corpus.txt --output runs/queue-ci
+
+      - name: Preserve G7 queue evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Minima-G7-Queue
+          path: |
+            runs/queue-ci/jobs/**/job.json
+            runs/queue-ci/jobs/**/candidate.json
+            runs/queue-ci/jobs/**/command.json
+            runs/queue-ci/jobs/**/metrics.csv
+            runs/queue-ci/jobs/**/metrics.csv.meta.json
+            runs/queue-ci/jobs/**/engine.log
+          if-no-files-found: ignore
+
       - name: Publish Windows executables
         uses: actions/upload-artifact@v4
         with:
