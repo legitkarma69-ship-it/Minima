@@ -42,6 +42,8 @@ void gui_pages_create_shell(HWND parent, HWND* tabs, HWND* corpus_group,
             TabCtrl_InsertItem(*tabs, 3, &item);
             item.pszText = L"Logs";
             TabCtrl_InsertItem(*tabs, 4, &item);
+            item.pszText = L"Tools";
+            TabCtrl_InsertItem(*tabs, 5, &item);
         }
     }
     if (corpus_group)

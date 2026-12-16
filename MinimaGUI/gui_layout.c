@@ -25,11 +25,17 @@ static BOOL is_chat_page_control(HWND child) {
 static BOOL is_generation_page_control(HWND child) {
     const int id = GetDlgCtrlID(child);
     return child == g_group_generation || child == g_chat_test ||
-        (id >= IDC_GEN_TEMP_LABEL && id <= IDC_GROUP_GENERATION);
+        (id >= IDC_GEN_TEMP_LABEL && id <= IDC_GROUP_GENERATION) ||
+        id == IDC_LAB_PROMPT || id == IDC_LAB_PROMPT_LABEL;
 }
 
 static BOOL is_logs_page_control(HWND child) {
     return child == g_log || child == g_log_label || child == g_clear_logs || child == g_compare_runs_button;
+}
+
+static BOOL is_tools_page_control(HWND child) {
+    const int id = GetDlgCtrlID(child);
+    return id >= IDC_PREFLIGHT && id <= IDC_TOOLS_CANCEL;
 }
 
 static BOOL CALLBACK apply_page_visibility(HWND child, LPARAM page_parameter) {
@@ -40,7 +46,7 @@ static BOOL CALLBACK apply_page_visibility(HWND child, LPARAM page_parameter) {
         visible = TRUE;
     else if (page == 0)
         visible = !is_advanced_page_control(child) &&
-            !is_generation_page_control(child) && !is_chat_page_control(child) && !is_logs_page_control(child);
+            !is_generation_page_control(child) && !is_chat_page_control(child) && !is_logs_page_control(child) && !is_tools_page_control(child);
     else if (page == 1)
         visible = is_advanced_page_control(child) &&
             (child == g_group_advanced || g_advanced_expanded);
@@ -48,14 +54,16 @@ static BOOL CALLBACK apply_page_visibility(HWND child, LPARAM page_parameter) {
         visible = is_generation_page_control(child);
     else if (page == 3)
         visible = is_chat_page_control(child);
-    else
+    else if (page == 4)
         visible = is_logs_page_control(child);
+    else
+        visible = is_tools_page_control(child);
     ShowWindow(child, visible ? SW_SHOWNA : SW_HIDE);
     return TRUE;
 }
 
 void gui_layout_select_main_page(HWND hwnd, int page) {
-    if (page < 0 || page > 4) return;
+    if (page < 0 || page > 5) return;
     g_active_page = page;
     if (g_main_tabs) TabCtrl_SetCurSel(g_main_tabs, page);
     EnumChildWindows(hwnd, apply_page_visibility, (LPARAM)page);
@@ -77,7 +85,7 @@ void gui_layout_layout_controls(HWND hwnd) {
     const int advanced_y=scale_px(48);
     if(g_main_tabs) {
         MoveWindow(g_main_tabs,pad,scale_px(6),inner,scale_px(28),TRUE);
-        TabCtrl_SetItemSize(g_main_tabs, scale_px(150), scale_px(23));
+        TabCtrl_SetItemSize(g_main_tabs, (inner-scale_px(8))/6, scale_px(23));
     }
     if(g_group_corpus)MoveWindow(g_group_corpus,scale_px(8),scale_px(40),width-scale_px(16),corpus_h,TRUE);
     if(g_corpus)MoveWindow(g_corpus,pad,scale_px(64),inner,scale_px(58),TRUE);
@@ -144,6 +152,7 @@ void gui_layout_layout_controls(HWND hwnd) {
            child==g_group_advanced||child==g_group_monitor||child==g_group_output||child==g_group_generation||child==g_status_bar||child==g_main_tabs||child==g_corpus||
            child==g_graph||child==g_log||child==g_chat_display||child==g_chat_input||child==g_chat_test||child==g_clear_chat||child==g_clear_logs||child==g_eval_button||child==g_compare_runs_button||child==g_log_label||child==g_resource_status||child==g_cpu_limit||child==g_ram_limit||child==g_arena_budget||child==g_cpu_warning||child==g_ram_warning||child==g_resource_profile||is_generation_page_control(child)||GetDlgCtrlID(child)==IDC_SAVE_PROFILE||GetDlgCtrlID(child)==IDC_LOAD_PROFILE)continue;
         int id=GetDlgCtrlID(child);
+        if (is_tools_page_control(child)) continue;
         if ((id >= IDC_CPU_LIMIT_LABEL && id <= IDC_RESOURCE_PROFILE) || id==IDC_PAUSE) continue;
         if (child == g_output_label || child == g_group_advanced) continue;
         if(id==IDC_ADD||id==IDC_REMOVE||id==IDC_BASIC_DEFAULTS||id==IDC_RELIABLE_DEFAULTS||id==IDC_VOCAB4096_DEFAULTS||id==IDC_START||id==IDC_STOP||id==IDC_CHAT_START||
@@ -195,6 +204,15 @@ void gui_layout_layout_controls(HWND hwnd) {
     if(g_chat_test)MoveWindow(g_chat_test,width-pad-scale_px(110),gy3,scale_px(110),scale_px(23),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_CHAT_SEND),width-pad-scale_px(218),chat_y+scale_px(34),scale_px(108),scale_px(28),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_CHAT_STOP),width-pad-scale_px(104),chat_y+scale_px(34),scale_px(104),scale_px(28),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_LAB_PROMPT_LABEL),pad+scale_px(8),gy3+scale_px(44),scale_px(100),scale_px(20),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_LAB_PROMPT),pad+scale_px(112),gy3+scale_px(40),inner-scale_px(126),scale_px(28),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_TOOLS_GROUP),pad,scale_px(46),inner,scale_px(280),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_TOOLS_NOTE),pad+scale_px(16),scale_px(72),inner-scale_px(32),scale_px(76),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_PREFLIGHT),pad+scale_px(16),scale_px(158),scale_px(160),scale_px(32),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_DIAGNOSTICS),pad+scale_px(184),scale_px(158),scale_px(160),scale_px(32),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_TOOLS_CANCEL),pad+scale_px(352),scale_px(158),scale_px(160),scale_px(32),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_ALLOW_CHANGE),pad+scale_px(16),scale_px(208),inner-scale_px(32),scale_px(24),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_REUSE_TOKENIZER),pad+scale_px(16),scale_px(244),inner-scale_px(32),scale_px(24),TRUE);
 }
 
 

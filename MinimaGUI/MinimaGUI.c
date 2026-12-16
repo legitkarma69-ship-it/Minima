@@ -73,6 +73,8 @@ static BOOL g_chat_send_when_ready;
 static volatile LONG g_running;
 static BOOL g_close_when_done;
 static BOOL g_tokenizer_rebuild_mode;
+static BOOL g_preflight_mode, g_diagnostics_mode;
+static HWND g_lab_prompt;
 static BOOL g_use_saved_tokenizer;
 static BOOL g_fresh_used_saved_tokenizer;
 static wchar_t g_prebuilt_vocab[64],g_prebuilt_tokenizer_bytes[64],g_prebuilt_sampling[64];
@@ -535,6 +537,9 @@ static void update_fresh_only_controls(void) {
     EnableWindow(g_total_steps,enabled);
     EnableWindow(g_lr_schedule,enabled);
     EnableWindow(g_weight_decay,enabled);
+    EnableWindow(GetDlgItem(g_window,IDC_REUSE_TOKENIZER),enabled);
+    EnableWindow(GetDlgItem(g_window,IDC_ALLOW_CHANGE),!InterlockedCompareExchange(&g_running,0,0) && !fresh);
+    if (fresh) SendDlgItemMessageW(g_window,IDC_ALLOW_CHANGE,BM_SETCHECK,BST_UNCHECKED,0);
 }
 
 static BOOL engine_sidecar_path(const wchar_t* filename, wchar_t* path, size_t capacity) {
@@ -650,10 +655,11 @@ static void toggle_training_pause(void) {
 static void set_running(BOOL running) {
     InterlockedExchange(&g_running, running ? 1 : 0);
     EnableWindow(GetDlgItem(g_window, IDC_START), !running);
-    EnableWindow(GetDlgItem(g_window, IDC_STOP), running);
+    const BOOL training=running && !g_chat_mode && !g_evaluation_mode && !g_tokenizer_rebuild_mode && !g_preflight_mode && !g_diagnostics_mode;
+    EnableWindow(GetDlgItem(g_window, IDC_STOP), training);
     EnableWindow(GetDlgItem(g_window, IDC_SAVE_PROFILE), !running);
     EnableWindow(GetDlgItem(g_window, IDC_LOAD_PROFILE), !running);
-    EnableWindow(GetDlgItem(g_window, IDC_PAUSE), running && !g_chat_mode && !g_evaluation_mode && !g_tokenizer_rebuild_mode);
+    EnableWindow(GetDlgItem(g_window, IDC_PAUSE), training);
     if (!running) {
         g_training_paused = FALSE;
         SetWindowTextW(GetDlgItem(g_window, IDC_PAUSE), L"Pause training");
@@ -663,7 +669,7 @@ static void set_running(BOOL running) {
     } else {
         SetWindowTextW(GetDlgItem(g_window, IDC_PAUSE), L"Pause training");
     }
-    EnableWindow(GetDlgItem(g_window, IDC_SAVE_NOW), running && !g_chat_mode);
+    EnableWindow(GetDlgItem(g_window, IDC_SAVE_NOW), training);
     EnableWindow(GetDlgItem(g_window, IDC_CHAT_START), !running);
     EnableWindow(GetDlgItem(g_window, IDC_ADD), !running);
     EnableWindow(GetDlgItem(g_window, IDC_REMOVE), !running);
@@ -674,12 +680,16 @@ static void set_running(BOOL running) {
     EnableWindow(GetDlgItem(g_window,IDC_BASIC_DEFAULTS),!running);
     EnableWindow(GetDlgItem(g_window,IDC_RELIABLE_DEFAULTS),!running);
     EnableWindow(GetDlgItem(g_window,IDC_VOCAB4096_DEFAULTS),!running);
+    EnableWindow(GetDlgItem(g_window,IDC_PREFLIGHT),!running);
+    EnableWindow(GetDlgItem(g_window,IDC_DIAGNOSTICS),!running);
+    EnableWindow(GetDlgItem(g_window,IDC_TOOLS_CANCEL),running && (g_tokenizer_rebuild_mode || g_preflight_mode || g_diagnostics_mode));
     HWND fields[]={g_lr,g_warmup,g_total_steps,g_log_interval,g_validation_batches,g_checkpoint_interval,
         g_seed,g_tokenizer_bytes,g_validation_interval,g_vocab,g_dim,g_layers,g_heads,g_ffn,g_max_seq,
         g_batch_size,g_sequence_length,g_lr_schedule,g_tokenizer_sampling,g_corpus_mix,g_grad_clip,
         g_optimizer,g_weight_decay,g_threads,g_cpu_limit,g_ram_limit,g_arena_budget,g_cpu_warning,g_ram_warning,g_resource_profile,g_source_weights,g_beta1,g_beta2,g_epsilon,g_checkpoint_retention,g_compare_runs_button,g_min_p,g_frequency_penalty,g_presence_penalty,g_no_repeat_ngram,g_min_new_tokens,g_sampling_seed,g_stop_sequence};
     for(int i=0;i<(int)_countof(fields);i++)if(fields[i])EnableWindow(fields[i],!running);
     EnableWindow(g_chat_input, !running || g_chat_mode);
+    EnableWindow(g_lab_prompt, !running || g_chat_mode);
     /* Sampling controls remain editable during chat; each test uses a one-shot override. */
     EnableWindow(g_temperature,!running || g_chat_mode);
     EnableWindow(g_top_k,!running || g_chat_mode);
@@ -701,18 +711,25 @@ static void set_running(BOOL running) {
 }
 
 static BOOL append_argument(wchar_t* command, size_t capacity, const wchar_t* arg) {
-    size_t used = wcslen(command);
-    size_t len = wcslen(arg);
-    if (used + len + 4 >= capacity) return FALSE;
-    command[used++] = L' ';
-    command[used++] = L'"';
-    for (size_t i = 0; i < len; ++i) {
-        if (arg[i] == L'"') return FALSE;
-        command[used++] = arg[i];
+    size_t used=wcslen(command), start=used;
+    if (used+3>=capacity) return FALSE;
+    command[used++]=L' '; command[used++]=L'"';
+    for (size_t i=0;;) {
+        size_t slash=0;
+        while (arg[i]==L'\\') { ++slash; ++i; }
+        const wchar_t ch=arg[i];
+        size_t count=slash;
+        if (ch==L'"' || !ch) count=2*slash+(ch==L'"');
+        if (count>=capacity-used || capacity-used-count<3) goto fail;
+        while (count--) command[used++]=L'\\';
+        if (!ch) break;
+        command[used++]=ch; ++i;
     }
-    command[used++] = L'"';
-    command[used] = 0;
+    command[used++]=L'"'; command[used]=0;
     return TRUE;
+fail:
+    command[start]=0;
+    return FALSE;
 }
 
 typedef struct {
@@ -1028,7 +1045,7 @@ static HWND resolve_total_steps_control(void) {
 
 static BOOL append_option(wchar_t* command, size_t capacity,
     const wchar_t* name, HWND control) {
-    wchar_t class_name[64] = L"", value[128] = L"";
+    wchar_t class_name[64] = L"", value[2048] = L"";
     if (!control || !IsWindow(control) ||
         !GetClassNameW(control, class_name, (int)_countof(class_name)) ||
         _wcsicmp(class_name, L"Edit") != 0) {
@@ -1040,6 +1057,7 @@ static BOOL append_option(wchar_t* command, size_t capacity,
         append_log(diagnostic);
         return FALSE;
     }
+    if (GetWindowTextLengthW(control) >= (int)_countof(value)) return FALSE;
     GetWindowTextW(control, value, (int)_countof(value));
     if (!value[0]) {
         wchar_t diagnostic[160];
@@ -1049,11 +1067,7 @@ static BOOL append_option(wchar_t* command, size_t capacity,
         append_log(diagnostic);
         return FALSE;
     }
-    size_t used=wcslen(command), nl=wcslen(name), vl=wcslen(value);
-    if (used+nl+vl+3>=capacity) return FALSE;
-    command[used++]=L' '; wcscpy_s(command+used,capacity-used,name); used+=nl;
-    command[used++]=L' '; wcscpy_s(command+used,capacity-used,value);
-    return TRUE;
+    return append_argument(command,capacity,name) && append_argument(command,capacity,value);
 }
 
 static BOOL append_integer_option(wchar_t* command, size_t capacity,
@@ -1270,7 +1284,10 @@ static void remember_prebuilt_tokenizer_settings(void) {
 
 static BOOL read_float_control(HWND control, float minimum, float maximum, float* value);
 
-static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
+static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL preflight, BOOL diagnostics) {
+    if (InterlockedCompareExchange(&g_running,0,0)) return;
+    const BOOL resume=diagnostics || SendMessageW(g_resume,BM_GETCHECK,0,0)==BST_CHECKED;
+    const BOOL training=!chat_mode && !tokenizer_only && !preflight && !diagnostics;
     if (chat_mode) {
         float temperature, top_p, repetition, min_p, frequency, presence;
         DWORD top_k, max_tokens, min_tokens, ngram, sampling_seed;
@@ -1289,8 +1306,7 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
             return;
         }
     }
-    if (!chat_mode && !tokenizer_only &&
-        SendMessageW(g_resume, BM_GETCHECK, 0, 0) != BST_CHECKED) {
+    if (!chat_mode && !tokenizer_only && !resume) {
         float beta1, beta2, epsilon;
         if (!read_float_control(g_beta1, 0.0f, 0.999999f, &beta1) ||
             !read_float_control(g_beta2, 0.0f, 0.999999f, &beta2) ||
@@ -1300,20 +1316,26 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
         }
     }
     if (InterlockedCompareExchange(&g_running, 0, 0)) return;
-    BOOL use_prebuilt_tokenizer = (!chat_mode && !tokenizer_only &&
-        SendMessageW(g_resume,BM_GETCHECK,0,0)!=BST_CHECKED && g_use_saved_tokenizer);
-    if(use_prebuilt_tokenizer && !prebuilt_tokenizer_settings_match()) {
-        g_use_saved_tokenizer=FALSE; use_prebuilt_tokenizer=FALSE;
-        WritePrivateProfileStringW(L"Training",L"prebuilt_tokenizer",L"0",g_settings_path);
+    const BOOL explicit_reuse=SendDlgItemMessageW(g_window,IDC_REUSE_TOKENIZER,BM_GETCHECK,0,0)==BST_CHECKED;
+    BOOL use_prebuilt_tokenizer = (!chat_mode && !tokenizer_only && !resume && (explicit_reuse || g_use_saved_tokenizer));
+    if(use_prebuilt_tokenizer && !explicit_reuse && !prebuilt_tokenizer_settings_match()) {
+        use_prebuilt_tokenizer=FALSE;
+        if (!preflight) { g_use_saved_tokenizer=FALSE; WritePrivateProfileStringW(L"Training",L"prebuilt_tokenizer",L"0",g_settings_path); }
         append_log(L"Tokenizer settings changed since rebuild; the next fresh run will rebuild it again.\r\n");
     }
-    if(chat_mode && !checkpoint_artifact_exists(L"minima.model") &&
+    if((chat_mode || (!tokenizer_only && resume)) && !checkpoint_artifact_exists(L"minima.model") &&
         !checkpoint_artifact_exists(L"minima.model.prev.1")){
         MessageBoxW(g_window,L"No checkpoint or previous archive found. Train a model first, then start chat.",
             L"ProjectMinima",MB_ICONWARNING);
         return;
     }
 
+    if (use_prebuilt_tokenizer && !checkpoint_artifact_exists(L"minima.bpe")) {
+        MessageBoxW(g_window,L"No active tokenizer candidate exists.",L"Tokenizer",MB_ICONWARNING); return;
+    }
+    const BOOL allow_change=training && resume &&
+        SendDlgItemMessageW(g_window,IDC_ALLOW_CHANGE,BM_GETCHECK,0,0)==BST_CHECKED;
+    if (allow_change && MessageBoxW(g_window,L"Continue from saved optimizer/RNG state with changed training inputs? This is not an equivalent resume.",L"Intentional training change",MB_YESNO|MB_ICONWARNING)!=IDYES) return;
     wchar_t command[32768];
     if(chat_mode){
         _snwprintf_s(command,_countof(command),_TRUNCATE,L"\"%s\" --chat --resume",g_engine_path);
@@ -1352,7 +1374,10 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
         wchar_t* end=NULL;long count=wcstol(steps,&end,10);
         if(!end||*end||count<1||count>2147483647L){MessageBoxW(g_window,L"Enter a positive training-step count.",L"ProjectMinima",MB_ICONWARNING);return;}
         _snwprintf_s(command,_countof(command),_TRUNCATE,L"\"%s\" --steps %ld",g_engine_path,count);
-        if(SendMessageW(g_resume,BM_GETCHECK,0,0)==BST_CHECKED)wcscat_s(command,_countof(command),L" --resume");
+        if(resume)wcscat_s(command,_countof(command),L" --resume");
+        if(preflight)wcscat_s(command,_countof(command),L" --preflight-only");
+        if(diagnostics)wcscat_s(command,_countof(command),L" --diagnostics-only");
+        if(allow_change)wcscat_s(command,_countof(command),L" --allow-training-change");
         DWORD checkpoint_retention = 3;
         if (!read_bounded_integer(g_checkpoint_retention, 20, &checkpoint_retention)) {
             MessageBoxW(g_window, L"Checkpoint archive retention must be between 0 and 20.", L"Checkpoint settings", MB_ICONWARNING);
@@ -1382,11 +1407,11 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
            !append_combo_option(command,_countof(command),L"--lr-schedule",g_lr_schedule) ||
            !append_combo_option(command,_countof(command),L"--corpus-mix",g_corpus_mix) ||
            !append_combo_option(command,_countof(command),L"--tokenizer-sampling",g_tokenizer_sampling) ||
-           (SendMessageW(g_resume,BM_GETCHECK,0,0)!=BST_CHECKED &&
+           (!resume &&
             !append_combo_option(command,_countof(command),L"--optimizer",g_optimizer))){
             MessageBoxW(g_window,L"Check the training settings.",L"ProjectMinima",MB_ICONWARNING);return;
         }
-        if(SendMessageW(g_resume,BM_GETCHECK,0,0)!=BST_CHECKED &&
+        if(!resume &&
            (!append_option(command,_countof(command),L"--total-steps",resolve_total_steps_control()) ||
             !append_option(command,_countof(command),L"--beta1",g_beta1) ||
             !append_option(command,_countof(command),L"--beta2",g_beta2) ||
@@ -1394,7 +1419,13 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
             MessageBoxW(g_window,L"Check the total training-step horizon.",L"ProjectMinima",MB_ICONWARNING);return;
         }
         if(use_prebuilt_tokenizer)wcscat_s(command,_countof(command),L" --use-existing-tokenizer");
-        wcscat_s(command,_countof(command),L" --metrics \"minima_metrics.csv\" --stop-file \"minima.stop\" --pause-file \"minima.pause\" --save-file \"minima.save\"");
+        if (training) wcscat_s(command,_countof(command),L" --metrics \"minima_metrics.csv\" --stop-file \"minima.stop\" --pause-file \"minima.pause\" --save-file \"minima.save\"");
+        if (diagnostics) {
+            wchar_t metrics[96];
+            _snwprintf_s(metrics,_countof(metrics),_TRUNCATE,L"minima_diagnostics_%lu_%llu.csv",(unsigned long)GetCurrentProcessId(),(unsigned long long)GetTickCount64());
+            if (!append_argument(command,_countof(command),L"--metrics") || !append_argument(command,_countof(command),metrics)) return;
+        }
+        if (training) {
         wchar_t stop_path[MAX_PATH];wcscpy_s(stop_path,_countof(stop_path),g_engine_path);
         wchar_t* stop_slash=wcsrchr(stop_path,L'\\');
         if(stop_slash)wcscpy_s(stop_slash+1,_countof(stop_path)-(size_t)(stop_slash+1-stop_path),L"minima.stop");
@@ -1410,6 +1441,7 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
                 L"Could not archive the previous metrics CSV. The existing run history was left untouched; move or rename the CSV and metadata before starting another training segment.",
                 L"Metrics archive failed", MB_ICONERROR);
             return;
+        }
         }
     }
     if ((chat_mode || tokenizer_only) &&
@@ -1488,7 +1520,7 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
     if (slash) *slash = 0;
 
     wchar_t stale_pause_path[MAX_PATH];
-    if (engine_sidecar_path(L"minima.pause", stale_pause_path, _countof(stale_pause_path)))
+    if (training && engine_sidecar_path(L"minima.pause", stale_pause_path, _countof(stale_pause_path)))
         DeleteFileW(stale_pause_path);
     g_resource_job = CreateJobObjectW(NULL, NULL);
     if (!g_resource_job || !configure_resource_job(g_resource_job,
@@ -1540,14 +1572,19 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
     reset_resource_peaks();
     g_last_tokens_per_second = 0.0;
     g_tokenizer_rebuild_mode=tokenizer_only;
-    g_fresh_used_saved_tokenizer=use_prebuilt_tokenizer;
+    g_preflight_mode=preflight; g_diagnostics_mode=diagnostics;
+    g_fresh_used_saved_tokenizer=training && use_prebuilt_tokenizer;
+    if (allow_change) SendDlgItemMessageW(g_window,IDC_ALLOW_CHANGE,BM_SETCHECK,BST_UNCHECKED,0);
     CloseHandle(pi.hThread);
     g_chat_mode=chat_mode;
     set_running(TRUE);
     if(tokenizer_only)SetWindowTextW(g_status,L"Rebuilding tokenizer");
-    EnableWindow(GetDlgItem(g_window,IDC_STOP),!chat_mode && !tokenizer_only);
+    if(preflight)SetWindowTextW(g_status,L"Resource preflight");
+    if(diagnostics)SetWindowTextW(g_status,L"Diagnostics only");
+    if(preflight || diagnostics) gui_layout_select_main_page(g_window,4);
+    EnableWindow(GetDlgItem(g_window,IDC_STOP),training);
     EnableWindow(GetDlgItem(g_window,IDC_CHAT_STOP),chat_mode);
-    EnableWindow(GetDlgItem(g_window,IDC_SAVE_NOW),!chat_mode && !tokenizer_only);
+    EnableWindow(GetDlgItem(g_window,IDC_SAVE_NOW),training);
     EnableWindow(GetDlgItem(g_window,IDC_CHAT_SEND),FALSE);
     EnableWindow(GetDlgItem(g_window,IDC_CHAT_STOP),chat_mode);
     append_log(chat_mode?L"\r\n--- Starting checkpoint chat ---\r\n":
@@ -1563,10 +1600,15 @@ static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
         CloseHandle(read_pipe);
         g_chat_mode=FALSE;
         g_tokenizer_rebuild_mode=FALSE;
+        g_preflight_mode=FALSE; g_diagnostics_mode=FALSE;
         g_fresh_used_saved_tokenizer=FALSE;
         set_running(FALSE);
         MessageBoxW(g_window, L"Could not create the output-reader thread.", L"ProjectMinima", MB_ICONERROR);
     }
+}
+
+static void start_engine(BOOL chat_mode, BOOL tokenizer_only) {
+    start_engine_mode(chat_mode,tokenizer_only,FALSE,FALSE);
 }
 
 static void start_logic_evaluation(void) {
@@ -1836,7 +1878,8 @@ static void test_generation_settings(void) {
         !InterlockedCompareExchange(&g_running, 0, 0)) return;
 
     wchar_t prompt[4096];
-    GetWindowTextW(g_chat_input, prompt, _countof(prompt));
+    GetWindowTextW(g_lab_prompt, prompt, _countof(prompt));
+    if (!prompt[0]) GetWindowTextW(g_chat_input, prompt, _countof(prompt));
     if (!prompt[0]) {
         MessageBoxW(g_window, L"Enter a prompt or choose one from the prompt list first.",
             L"Generation Lab", MB_ICONINFORMATION);
@@ -2034,6 +2077,15 @@ static void create_controls(HWND hwnd) {
     page_controls.checkpoint_retention = &g_checkpoint_retention;
     page_controls.compare_runs_button = &g_compare_runs_button;
     gui_pages_create_content(hwnd, &page_controls, register_advanced_control);
+    CreateWindowW(L"BUTTON",L"Experiment tools",WS_CHILD|BS_GROUPBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_TOOLS_GROUP,NULL,NULL);
+    CreateWindowW(L"STATIC",L"Configure the job in Training and Advanced. Preflight estimates resources without writing artifacts. Diagnostics loads a checkpoint without optimizer updates (archive recovery may repair the primary). Results appear in Logs. Training overrides are explicit.",WS_CHILD|SS_LEFT,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_TOOLS_NOTE,NULL,NULL);
+    CreateWindowW(L"BUTTON",L"Resource preflight",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_PREFLIGHT,NULL,NULL);
+    CreateWindowW(L"BUTTON",L"Run diagnostics",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_DIAGNOSTICS,NULL,NULL);
+    CreateWindowW(L"BUTTON",L"Cancel utility",WS_CHILD|WS_TABSTOP|WS_DISABLED,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_TOOLS_CANCEL,NULL,NULL);
+    CreateWindowW(L"BUTTON",L"Allow intentional training input change on next resume",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_ALLOW_CHANGE,NULL,NULL);
+    CreateWindowW(L"BUTTON",L"Use active tokenizer candidate for fresh training (explicit override)",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_REUSE_TOKENIZER,NULL,NULL);
+    CreateWindowW(L"STATIC",L"Lab prompt",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LAB_PROMPT_LABEL,NULL,NULL);
+    g_lab_prompt=CreateWindowW(L"EDIT",L"",WS_CHILD|WS_BORDER|WS_TABSTOP|ES_AUTOHSCROLL,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LAB_PROMPT,NULL,NULL);
     /* gui_pages_create_content assigns these handles directly through page_controls.
        Do not re-resolve them with GetDlgItem: control IDs can collide with other
        child controls, which can silently return a BUTTON instead of the EDIT. */
@@ -2185,7 +2237,8 @@ static void create_controls(HWND hwnd) {
         GetDlgItem(hwnd,IDC_CHAT_START),GetDlgItem(hwnd,IDC_PAUSE),GetDlgItem(hwnd,IDC_SAVE_PROFILE),GetDlgItem(hwnd,IDC_LOAD_PROFILE),g_chat_test,GetDlgItem(hwnd,IDC_SAVE_NOW),
         GetDlgItem(hwnd,IDC_REBUILD_TOKENIZER),GetDlgItem(hwnd,IDC_AUTO_SETTINGS),
         g_group_advanced,g_chat_input,GetDlgItem(hwnd,IDC_CHAT_SEND),GetDlgItem(hwnd,IDC_CHAT_STOP),g_eval_button,
-        g_main_tabs,g_clear_chat,g_clear_logs,g_compare_runs_button
+        g_main_tabs,g_clear_chat,g_clear_logs,g_compare_runs_button,g_lab_prompt,
+        GetDlgItem(hwnd,IDC_PREFLIGHT),GetDlgItem(hwnd,IDC_DIAGNOSTICS),GetDlgItem(hwnd,IDC_TOOLS_CANCEL),GetDlgItem(hwnd,IDC_ALLOW_CHANGE),GetDlgItem(hwnd,IDC_REUSE_TOKENIZER)
     };
     g_tab_control_count=(int)_countof(tab_controls);
     for(int i=0;i<g_tab_control_count;i++) {
@@ -2248,6 +2301,7 @@ static void action_basic_defaults(HWND hwnd) {
         g_applying_resource_profile=TRUE;
         minima_settings_reset_defaults(&g_settings_context);
         g_applying_resource_profile=FALSE;
+        SendDlgItemMessageW(hwnd,IDC_REUSE_TOKENIZER,BM_SETCHECK,BST_UNCHECKED,0);
         append_log(L"Basic defaults restored. Selected corpus files were left unchanged.\r\n");
     }
 }
@@ -2270,6 +2324,7 @@ static void apply_reliable_training_preset(HWND hwnd, int vocab_size) {
     minima_settings_reset_defaults(&g_settings_context);
     SetWindowTextW(g_vocab,model_vocab);
     g_applying_resource_profile=FALSE;
+    SendDlgItemMessageW(hwnd,IDC_REUSE_TOKENIZER,BM_SETCHECK,BST_UNCHECKED,0);
     g_fresh_used_saved_tokenizer=FALSE;
     update_fresh_only_controls();
     minima_settings_save(&g_settings_context);
@@ -2325,7 +2380,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_GETMINMAXINFO: {
         MINMAXINFO* info=(MINMAXINFO*)lp;
-        info->ptMinTrackSize.x=scale_px(960);
+        info->ptMinTrackSize.x=scale_px(1000);
         info->ptMinTrackSize.y=scale_px(780);
         return 0;
     }    case WM_SIZE:
@@ -2357,6 +2412,16 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         break;
     case WM_COMMAND:
+        if (HIWORD(wp)==BN_CLICKED) {
+            switch (LOWORD(wp)) {
+            case IDC_PREFLIGHT: start_engine_mode(FALSE,FALSE,TRUE,FALSE); return 0;
+            case IDC_DIAGNOSTICS: start_engine_mode(FALSE,FALSE,FALSE,TRUE); return 0;
+            case IDC_TOOLS_CANCEL:
+                if (g_process && (g_tokenizer_rebuild_mode || g_preflight_mode || g_diagnostics_mode))
+                    TerminateProcess(g_process,3);
+                return 0;
+            }
+        }
         if (LOWORD(wp) == IDC_SAVE_PROFILE && HIWORD(wp) == BN_CLICKED) {
             save_configuration_profile();
             return 0;
@@ -2445,7 +2510,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             WritePrivateProfileStringW(L"Training",L"prebuilt_tokenizer",L"0",g_settings_path);
             append_log(L"Fresh model training completed using the prebuilt tokenizer.\r\n");
         }
-        g_tokenizer_rebuild_mode=FALSE; g_fresh_used_saved_tokenizer=FALSE;
+        g_tokenizer_rebuild_mode=FALSE; g_preflight_mode=FALSE; g_diagnostics_mode=FALSE; g_fresh_used_saved_tokenizer=FALSE;
         if (g_eval_job) { CloseHandle(g_eval_job); g_eval_job = NULL; }
         if (g_resource_job) { CloseHandle(g_resource_job); g_resource_job = NULL; }
         if (g_process) { CloseHandle(g_process); g_process = NULL; }
@@ -2472,7 +2537,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 g_close_when_done = TRUE;
                 if (g_eval_job) { CloseHandle(g_eval_job); g_eval_job = NULL; }
                 else TerminateProcess(g_process, 3);
-            } else if(g_chat_mode || g_tokenizer_rebuild_mode){g_close_when_done=TRUE;TerminateProcess(g_process,3);}
+            } else if(g_chat_mode || g_tokenizer_rebuild_mode || g_preflight_mode || g_diagnostics_mode){g_close_when_done=TRUE;TerminateProcess(g_process,3);}
             else {if(!request_cooperative_stop())return 0;g_close_when_done=TRUE;}
             return 0;
         }
@@ -2533,7 +2598,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
 
     HWND hwnd = CreateWindowW(wc.lpszClassName, L"ProjectMinima",
         WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
-        scale_px(960), scale_px(780), NULL, NULL, instance, NULL);
+        scale_px(1000), scale_px(780), NULL, NULL, instance, NULL);
     if (!hwnd) return 1;
     ShowWindow(hwnd, show);
     UpdateWindow(hwnd);

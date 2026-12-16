@@ -108,3 +108,5 @@ The CLI additionally exposes `--preflight-only` and the Q6 CPU scaling runner. D
 ### GUI maintenance pass
 
 Profile loading replaces the corpus list and preserves imported custom intervals and resource values. The three training presets use one reset routine and preserve corpus selection. Optimizer selection updates its fresh-training defaults; resume-only settings are locked. Chat and resume no longer reject a rebuilt active tokenizer if the engine can find the checkpoint's matching snapshot. The Advanced and Generation pages use dedicated top-aligned layouts, and captured layout rectangles scale with DPI. Auto settings includes Britannica in the default source estimate and maintains a valid warmup/horizon for small jobs.
+
+The Tools tab exposes read-only resource preflight, diagnostics-only, explicit active-tokenizer reuse and one-shot intentional training-change permission. Diagnostics writes separate metrics; it does not update the optimizer (archive recovery may repair a primary checkpoint). Generation Lab has its own editable prompt. Utility cancellation terminates the child. Custom checkpoint/metrics paths and benchmark launcher remain future work.
