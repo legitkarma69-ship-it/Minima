@@ -8,7 +8,7 @@ ProjectMinima is the primary engineering goal. Minima is the model we intend to 
 
 The long-term objective is to build the best practical model-training software we can: reliable, reproducible, efficient, understandable, extensible, and capable of supporting serious experiments on modest hardware. The software should make it easy to prepare data, configure and run experiments, monitor resource use, diagnose failures, evaluate results, compare candidates, and preserve enough information to reproduce a result.
 
-**We are not prioritizing training a full Minima model yet.** First, ProjectMinima's training software needs to become substantially more mature. Until then, engineering effort should go toward the application, training pipeline, experiment management, diagnostics, evaluation infrastructure, usability, correctness, and performance. Small controlled tests may be used to validate software components, but they are not a commitment to begin full model training.
+**ProjectMinima's training software remains the engineering priority.** The current 819,840-parameter Minima checkpoint is a real-world exploratory pretraining run, not the final model or evidence of software readiness. The user's plan is to extend its 10,000-step baseline to 50,000 and possibly 100,000 global optimizer steps, preserving checkpoint/tokenizer pairs and comparing logs. Keep that experiment independent of new engine changes; do not silently change its architecture, corpus, tokenizer or training hyperparameters. Substantive successor-model development remains subject to the readiness gate.
 
 ### Current scope boundaries
 
@@ -45,7 +45,7 @@ These requirements apply to the application, not merely to Minima's eventual inf
 
 **Reading order:** [active implementation sequence](#7-active-projectminima-implementation-roadmap), [software readiness gate](#software-readiness-gate), [engineering principles](#permanent-engineering-principles), [future model objectives](#future-model-objective-a-small-model-with-strong-practical-intelligence), and [considered/deferred ideas](#considered-deferred-or-excluded-ideas). Detailed task IDs below remain stable across roadmap revisions.
 
-This is the central working backlog for Minima: planned features, known issues, technical debt, experiments, and longer-term research directions. It is intentionally broader than the immediate next release. Items are not release promises.
+This is the central working backlog for ProjectMinima: planned features, known issues, technical debt, experiments, and longer-term research directions. It is intentionally broader than the immediate next release. Items are not release promises.
 
 Keep this document aligned with the code. A feature being discussed or partially implemented is not the same as being complete and verified.
 
@@ -56,6 +56,8 @@ Keep this document aligned with the code. A feature being discussed or partially
 - [x] **Done** — implemented and verified. Keep regression tests where appropriate.
 - [?] **Investigate** — requires research, measurement, or a design decision.
 - [>] **Deferred** — intentionally postponed; include the reason.
+
+Evidence levels are distinct: implemented, reference/numerical parity verified, hosted CI verified, hosted kernel timing measured, and sustained end-to-end target-hardware performance measured. Do not infer the last from the others.
 
 ---
 
@@ -95,6 +97,7 @@ This is a useful CPU-first target, not a reason to tune the whole engine around 
 | Engine memory budget | 8 GiB | Measure peak committed/private bytes while Windows and the GUI are running |
 | Reference benchmark model | 5,808,256-parameter CLI configuration | Keep architecture fixed during the first benchmark; also retain a small GUI smoke-test preset |
 | Training batch / sequence | Existing 4 x 128 | Benchmark alternatives only after a baseline is recorded |
+| Overnight objective (user-defined, not a measured capacity) | Up to 10,000 optimizer steps in about 6 hours; 100,000+ cumulative steps | Target at most 2.16 seconds/update including overhead; prefer measured margin and safe checkpoint termination (F7/F5) |
 | Power | Plugged in, Windows best-performance mode for benchmark runs | Record power mode and temperatures; repeat a normal-use run separately |
 | GPU | CPU only | Revisit only with a measured, maintainable backend |
 
@@ -114,7 +117,7 @@ The current code also rejects corpus byte/token lengths above `INT_MAX`. Consequ
 4. Use the existing GUI worker and memory-budget controls. Change recommended defaults only after the benchmark demonstrates a sustainable improvement; retain CLI overrides.
 5. Extend existing stage profiling to individual kernels before changing them. Measure whether attention, optimizer, corpus/tokenizer work, or memory traffic limits the whole step.
 
-The first goal is a reliable performance baseline on this laptop. Model width, layer count, vocabulary, and corpus size should not be changed during that baseline experiment.
+The first goal is a reliable performance baseline on this laptop. Model width, layer count, vocabulary, and corpus size should not be changed during that baseline experiment. The historical 819,840-parameter Debug run sustained approximately 583 target tokens/s (8,000 continuation updates, about 0.878 s/update at batch 4 x sequence 128). This is not a Release baseline and predates the new kernels. Compare Release portable, automatic backward AVX2, and opt-in forward AVX2 using identical workloads, then repeat the best configurations long enough to reveal thermal effects. Record actual backend selection and keep the existing production checkpoint untouched.
 
 ## 1. Immediate priorities: correctness and CI
 
@@ -151,7 +154,7 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 | B2 | Determine authoritative document-aware train/validation partitions before tokenizer fitting and persist the split manifest. | [~] Shared pre-tokenization source byte partitions implemented (Q1); chat uses complete exchange boundaries, plain text uses a UTF-8-aligned byte tail. Loaded-snapshot sampling and separate encoding prevent post-fit boundary shifts. Windows x64 CI passed for commit `03e9d58`; persisted document manifests remain. |
 | B3 | Add selective activation recomputation if memory remains a limiting factor after existing buffer reuse. | [>] Later; more invasive and should be justified by measurements. |
 | B4 | Add structured stage profiling for attention, matrix multiplication, output projection, backward pass, optimizer, tokenizer, and validation. | [~] Wall-time profiles now separate corpus loading, tokenizer sampling/training, corpus encoding, batch sampling, forward, loss, backward, optimizer, validation, and checkpoint I/O. Machine-readable training/preprocessing timing and exact tracked allocation records feed the CPU scaling benchmark (Q6; Windows x64 CI passed on `50c30f9`). Per-kernel attention/matmul/output-projection timings remain. |
-| B5 | Evaluate blocked and/or SIMD matrix multiplication while retaining the scalar implementation as the correctness reference. | [ ] Only after B4 identifies a meaningful bottleneck. |
+| B5 | Evaluate blocked and/or SIMD matrix multiplication while retaining the scalar implementation as the correctness reference. | [x] Portable blocked forward and tiled backward implemented and verified; scalar fallbacks retained, actual AVX2 paths covered under B8. Hosted kernel results are recorded below; sustained target-machine throughput remains B7/B8 |
 | B6 | Measure optimizer cost and memory. Evaluate AdamW moment-loop costs and the existing Lion implementation; expose optimizer choice in the GUI when ready. | [~] AdamW/Lion selection is already exposed in the CLI and GUI (E2.1); comparative optimizer cost and memory measurements remain. |
 
 **Order:** retain B1 equivalence tests; finish B2 and B4, establish a local performance baseline, then measure B5/B6 and the more specific CPU work below.
@@ -160,11 +163,12 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 
 | ID | Task | Status / acceptance |
 |---|---|---|
-| B7 | Establish reproducible Release CPU microbenchmarks and per-kernel profiles. | [~] Isolated fixed-input CPU thread sweep with repeated trials, binary/corpus hashes and stage timings implemented; production matmul microbenchmark with double-precision numerical reference and Release-style /O2 /openmp build added. Backward/attention kernel coverage and target-machine measurements remain (Q6). |
-| B8 | Develop tiled AVX2/FMA matrix kernels with scalar fallback and safe CPU/OS feature detection. | [ ] Compare forward/backward and output projection on representative shapes; require tolerance-based parity and end-to-end measured benefit. |
-| B9 | Optimize serial hotspots when B7 justifies them. | [?] Portions of LM-head backward are already OpenMP-parallel. Profile before changing attention, RoPE, cross-entropy, RMSNorm or optimizer loops; avoid shared KV-gradient races. |
+| B7 | Establish reproducible Release CPU microbenchmarks and per-kernel profiles. | [~] Isolated CPU sweep, forward/backward/tied-head reference parity benchmarks, repeated trials, binary/corpus hashes and stage timings implemented and CI-verified through `0518b9b`. Attention and individual end-to-end kernel timing, backend provenance and sustained Ryzen measurements remain |
+| B8 | Develop tiled AVX2/FMA matrix kernels with scalar fallback and safe CPU/OS feature detection. | [~] Release x64 runtime CPUID/XGETBV dispatch, isolated AVX2 backward and tied-head backward (automatic), forward SIMD (opt-in), forced portable mode and parity tests passed Windows CI 50140726783. Explicit FMA with its own feature gate, rounding tolerance, full-model tests and target-machine benefit remains |
+| B9 | Optimize remaining hotspots when B7 justifies them. | [~] Tied LM-head backward AVX2 implemented and CI-verified; profile the new engine before optimizing attention, RoPE, cross-entropy, softmax, RMSNorm or AdamW/Lion. Preserve zero skipping, numerical contracts and disjoint gradient ownership; no assumed bottleneck order |
 | B10 | Gradient accumulation and effective batch-size controls. | [ ] Separate microbatch, accumulation steps and optimizer steps; normalize gradients correctly, clip once per update, advance schedules once per update, and test equivalent batches, partial accumulation and resume behavior. |
 | B11 | Make long runs and large inputs bounded and measurable. | [~] 64-bit offsets and disk-backed token-ID mappings exist; loader enforces INT_MAX before corpus allocation and mapping checks available temporary disk capacity (Q4). Bounded streaming and end-to-end larger indexing remain. |
+| B12 | Extend architecture and activation capacity safely. | [ ] Current limits: vocab 32,768, dim 512, layers 16, heads 32, FFN 1,024, context 512, physical batch 16, projected activation/logit limit 192 MiB. Replace fixed limits only with checked sizes, resource-aware preflight, compatible format/version handling, allocation and numerical tests. Activation recomputation is conditional on measured need. |
 
 The historical December 2 review reported a large AVX2 speedup in a two-vCPU GCC/Linux prototype, not on the Ryzen 5700U or current MSVC build. Treat it as motivation for B7–B9, not a promised 12–14x speedup. Measure on target hardware with comparable workloads.
 
@@ -197,7 +201,7 @@ The assembled Britannica text is approximately 906 MiB. It was merged from 195 s
 | C10 | Benchmark tokenizer rebuild time, peak allocation, live pair counts, throughput and compression on fixed train/validation documents. | [~] `tests/tokenizer_benchmark.c` reports sample training/encoding time, arena peak, fingerprint and bytes/token. Add held-out evaluation, policy provenance, live-pair and total tracked-memory accounting. |
 | C11 | Document deterministic BPE tie policy and investigate remaining memory reductions. | [~] Historical tie emulation is no longer used in production merge selection; heap uses slot tie-breaking. Keep existing merge files readable, record policy provenance and test reproducibility; any new policy requires explicit versioning and benchmarks. |
 | C12 | Add reusable dataset preparation and inspection workflow. | [ ] Authoritative train/validation document spans before fitting tokenizer (Q1), encoding checks, cleaning, exact/near deduplication, stable IDs, manifests and effective weights. |
-| C13 | Manage prepared and tokenized datasets as reusable, fingerprinted artifacts. | [ ] Match tokenizer and preparation version; validate cache reuse and invalidate stale derived files. Support external/local source references and actionable missing-file errors. |
+| C13 | Manage prepared and tokenized datasets as reusable, fingerprinted artifacts. | [ ] Persist reusable mapped token IDs with ordered source content hashes, tokenizer fingerprint, preparation/encoding version, boundaries, weights where relevant, train/validation partition identity and integrity metadata. Reject stale, truncated or corrupt caches; publish atomically; measure cold/warm startup, memory and disk cost. Support explicit rebuild and local/external references |
 
 The historical review suggested much faster BPE training by changing tie-breaking and a 4K–8K vocabulary efficiency sweet spot on its workload. Both are hypotheses to measure with C3/C10/C11, not committed defaults. Compare equivalent byte, token and/or wall-time budgets explicitly; BPB is useful but not a substitute for held-out behavioral results.
 
@@ -231,10 +235,13 @@ Earlier model-size milestones remain useful experiment points, not final model t
 |---|---|---|
 | F1 | Maintain a configurable autoregressive reference training objective and separate objective-specific target preparation from the optimizer. | [~] Existing next-token training is the baseline; establish narrow interfaces without building speculative architectures. |
 | F2 | Add controlled learning-rate, effective-batch, initialization, clipping and optimizer experiment support. | [~] Paired gradient-clipping experiment script already copies checkpoints and records manifests; extend it to other sweeps and declared comparison budgets. |
-| F3 | Prepare an assistant-target SFT path and versioned text message serializer. | [ ] Validate masking, structural-token/EOS semantics, loss normalization and compatibility using tiny fixtures; do not start full conversational training before the model-track gate. |
+| F3 | Prepare an assistant-target SFT path and versioned text message serializer. | [ ] Test canonical roles/turn endings/EOS, assistant-target masking and normalization over valid targets, empty/truncated/packed examples, gradients, objective-specific held-out evaluation and checkpoint-derived fine-tuning forks. Share serialization with chat; verify tiny fixtures before full conversational training |
 | F4 | Preserve independent tokenizer rebuild, Basic defaults and Auto settings workflows. | [~] Existing GUI workflows are implemented/documented; add regression coverage for corpus preservation, tokenizer/checkpoint compatibility and estimate behavior. Auto settings currently estimates a token pass from source bytes using an approximate bytes/token ratio; it does not change architecture, batch or sequence length. |
-| F5 | Extend Auto settings into an explainable configuration advisor. | [ ] Estimate steps, schedule, warmup, log/validation/checkpoint cadence, memory/disk needs and runtime from measured token statistics and available hardware. Show assumptions and uncertainty; apply only user-approved changes. Never silently change architecture, batch, context, seed or corpus. |
-| F6 | Maintain explicit training state and step/token accounting. | [~] Global optimizer steps, segment throughput/token counts, clipping and LR logs exist; microstep/accumulation, lifetime tokens and cumulative best remain. |
+| F5 | Extend Auto settings into an explainable Compute Budget Advisor. | [ ] Use measured sustained throughput, hardware/thread/backend sweeps, token statistics, memory/disk preflight and candidate architecture/batch/context costs to estimate safe configurations for a user-selected wall-time/step/token budget. Include a 6-hour/10,000-step/100,000-global-step example, uncertainty and overhead margin; compare quality at matched budgets. Never silently change architecture, batch, context, seed, corpus or defaults; explicit adoption only |
+| F6 | Maintain explicit training state and step/token accounting. | [~] Global optimizer steps, segment throughput/token counts, clipping and LR logs exist. Add microsteps, actual lifetime target counts across changed batch/sequence/objective, equivalent corpus exposure (not unique coverage), comparable global best, and loss improvement per unit time. Legacy unknown counters must remain unknown rather than fabricated |
+
+| F7 | Overnight training mode and safe wall-clock stop. | [ ] Extend existing cooperative stop and G7 timeout mechanisms to fresh/resumed sessions. Separate per-session step/time limits from global schedule; define elapsed-time/pause/preprocessing semantics and grace, finish at an optimizer boundary, save model/optimizer/RNG/schedule, preserve partial results and write a morning report. Optional Windows sleep prevention while training; test time/step/stop races, save failure and resume continuity. No promise of a hard deadline during an in-flight update or disk write. |
+| F8 | Multi-stage and curriculum training. | [ ] Version stage datasets, objective/optimizer transitions, accepted checkpoint ancestry, exposure budgets and independent evaluations; support explicit stage forks and measured source-weight experiments. Build the control infrastructure before committing to a full curriculum. |
 
 ## Experiment, artifact and diagnostics management (active software work)
 
@@ -245,12 +252,14 @@ Lifecycle: **configure → validate → prepare → train → evaluate → compa
 | ID | Task | Status / acceptance |
 |---|---|---|
 | G1 | Unique experiment and run IDs; isolated output directories and immutable configuration snapshots. | [~] Each training segment reserves a new metrics CSV/sidecar pair; GUI archives both before fresh and resumed runs. Schema 2 records token-partition fingerprints. Fingerprint-addressed tokenizer snapshots now preserve checkpoint vocabulary identity (Q3); independent run directories and persisted run identities remain. |
-| G2 | Artifact manifests for raw/prepared/tokenized data, tokenizer, checkpoint, inference model, metrics, evaluation and report. | [~] Checkpoint/tokenizer hashes and manual experiment manifests exist; local immutable tokenizer snapshots and checkpoint-driven lookup implemented (Q3; Windows x64 CI passed on `df66ed5`). Complete run manifests, retention management and cross-architecture archive selection remain. |
+| G2 | Artifact manifests and model library for raw/prepared/tokenized data, tokenizer, checkpoint, inference model, metrics, evaluation and report. | [~] Checkpoint/tokenizer hashes, rotation, configurable paths and immutable tokenizer snapshots exist. Add versioned model/run library, named immutable checkpoints, ancestry, compatible resume/chat/evaluate/export/fork, portable bundles, retention and atomic publication; verify corruption, failed writes, disk exhaustion and interrupted updates |
 | G3 | Reproducible run comparison and sweep planning. | [~] Comparison now ranks only within matching tokenizer, validation-token fingerprint, mixture, evaluation settings and step-grid groups. Unknown/legacy/incompatible runs remain visible but unranked. Compatibility grouping regression tests passed; BPB on a common held-out byte corpus remains. |
-| G4 | Diagnostics Lab and small fixed-data overfit tests. | [~] CLI diagnostics, gradients/KV checks, entropy, frequency loss and clipping logs exist; one-thread resume-equivalence fixture passed (Q5). G4 fixed-data AdamW/Lion learning and shifted validation control, opt-in before/after fixed-window top-1/loss, unified diagnostic report and CI gate passed Windows CI 49707431480. Independent behavioral evaluation remains. |
-| G5 | Independent evaluation and scorecard tooling. | [~] Keep fixed held-out prompts, isolated reference answers, raw outputs, human scoring and fingerprints. G5 strict framed evaluation, 24 seeded paired objective probes plus 25-case human core, isolated scorecards and GUI launcher passed Windows CI 49712183343. Independent text BPB, human-scored baseline and wider generalization remain. |
-| G6 | Benchmark and run reports. | [~] Q6 structured stage records, isolated CPU sweep manifests, per-trial CSV, summary JSON and matrix parity reports exist and passed CI. G6 adds Windows OS peak working set/commit, process CPU seconds, hardware/build counters, multisource sweep and readable reports; CI pending. Sustained target-machine measurements remain. |
-| G7 | Controlled experiment queue and cancellation. | [~] Sequential persistent fresh-training queue, explicit review, isolated artifacts, cooperative stop and Windows job cleanup implemented; CI pending. Run sequentially by default on modest hardware; enforce resource limits, checkpoint safely, retain partial results and provide explicit adoption/rejection. No autonomous code modification or automatic replacement of defaults. |
+| G4 | Diagnostics Lab and small fixed-data overfit tests. | [~] CLI gradients/KV checks, entropy, frequency loss, clipping logs and fixed-window loss/top-1 exist; G4 AdamW/Lion learning and shifted-validation control passed CI 49707431480. Add independent validation schedule (G8), per-layer gradient/weight norms, update-to-weight ratios, clipping saturation warnings, activation statistics, attention entropy, per-source validation and top-5/10; bound overhead and test against references |
+| G5 | Independent evaluation and scorecard tooling. | [~] G5 strict framing, 24 seeded paired probes plus 25-case human core, isolated scorecards and GUI launcher passed Windows CI 49712183343. Record the current trained checkpoint's human-scored held-out baseline; add common-byte BPB, grammar/completion, factual knowledge, semantics, instruction-following, conversation, reliability and rotating unseen tests. Distinguish objective, human and language-model metrics; keep evaluation out of training |
+| G6 | Benchmark and run reports. | [~] Q6 stage records, isolated CPU sweep, G6 OS peak working set/commit, process CPU seconds, hardware/build counters, multisource reports and GUI launcher passed CI (49714014052 and 50140726783). Record effective forward/backward/head backend, compile flags, thermal/power conditions, and sustained target-machine comparisons; avoid ranking incompatible workloads |
+| G7 | Controlled experiment queue and cancellation. | [~] Sequential persistent fresh-training queue, isolated artifacts, cooperative timeout/stop, explicit review and Windows job cleanup passed CI 50140726783. Extend to explicit resume/fork attempts, per-job GUI time budgets, controlled paired sweeps, backend/environment provenance and visual queue editing. No automatic adoption, retries or production overwrite |
+
+| G8 | Independent validation scheduling and measured/cached metrics. | [ ] Confirmed in `train.c` at baseline `0518b9b`: validation is nested under logging and can miss global steps when intervals differ (e.g. log 500 / validate 750). Schedule validation independently at global optimizer boundaries, including final/stop handling; tag each metric with evaluation step and fresh/cached status. Update CSV/sidecar, GUI graphs and comparison consumers compatibly; best checkpoints only from fresh comparable measurements. Regression-test mismatched intervals and resume offsets. |
 
 Experiment families to support incrementally: vocabulary/sample/merge policy; width/depth/heads/FFN/context; effective batch and accumulation; learning rate, schedules, initialization, clipping and optimizer; source/document weights; CPU backends and threads; generation settings; and inference precision. Training-objective experiments become available as their contracts and tests mature. Match budgets and evaluation data where meaningful and record differences otherwise.
 
@@ -292,7 +301,7 @@ Harness Lab's propose–probe–compare–retain approach is the seed for the br
 | ID | Feature | Status / notes |
 |---|---|---|
 | E3.1 | True pause/resume without terminating the engine process. | [x] GUI pause/resume signal is checked between optimizer steps; process and in-memory state are preserved. Windows CI integration test passed, including resume and completion. |
-| E3.2 | Show ETA, tokens processed, tokens/second, LR and best-checkpoint status. | [~] Segment progress, tokens/sec, LR and segment-best checkpoint are implemented; cumulative lifetime token accounting and global best across resumes remain. |
+| E3.2 | Show ETA, tokens processed, tokens/second, LR and best-checkpoint status. | [~] Segment progress and segment best implemented; lifetime tokens, comparable global best (F6), fresh/cached validation display (G8), overnight time/step progress (F7) and morning report remain |
 | E3.3 | Automatic checkpoint rotation with keep-best behavior. | [x] Keep 0-20 previous `checkpoints/minima.model` versions as `.prev.N` archives before fresh, scheduled, manual, and final-segment saves; default retention is 3, and the best-validation checkpoint remains separate. Rotation is tested for retention increases/decreases and disabled mode. |
 | E3.4 | Compare training runs using recorded configurations and metrics. | [x] Training segments write a JSON configuration sidecar beside a fresh metrics CSV. The Logs page Compare runs action exports a CSV and ranks best validation loss only within compatible evaluation groups (G3); legacy or incomparable runs are not ranked globally. |
 
@@ -333,7 +342,7 @@ Harness Lab's propose–probe–compare–retain approach is the seed for the br
 
 ## Software readiness gate
 
-The active software track is ready for a deliberate Minima model-development decision when these minimum capabilities have evidence. This is an acceptance checklist, **not a claim of current completion**; small test models and fixtures may be trained before the gate.
+The active software track is ready for a deliberate Minima successor-model development decision when these minimum capabilities have evidence. This is an acceptance checklist, **not a claim of current completion**; small test models and fixtures may be trained before the gate.
 
 | Gate | Required evidence |
 |---|---|
@@ -351,26 +360,67 @@ Record a dated readiness review against these gates, with evidence links and any
 
 ## 7. Active ProjectMinima implementation roadmap
 
-The tables above are the detailed backlog; this section orders remaining work by dependency. Completed entries stay as regression obligations, not work to re-implement. Phases may overlap where safe. Do not treat future model-training tasks as active acquisition or training commitments.
+The detailed backlog IDs remain stable. This section records the impact ranking agreed in the December 17, 2026 discussion and the practical implementation sequence. Impact is expected value to the platform, not an empirical speedup or a release promise. Safety/correctness and dependency order override raw impact. Work on master only; every completed item remains a regression obligation.
 
-| Phase | Deliverables | Exit evidence |
-|---|---|---|
-| P0 Safety and baseline | Finish A6/A7; A8–A11/A13 reliability review; retain A1–A5 CI. Establish small fixed-data smoke fixtures and reference build. | R1/R2 evidence; documented supported configuration and failure behavior. |
-| P1 Measurement | B4/B7, C3/C4/C10, G4–G6; capture sustained thread scaling and behavioral smoke baseline. | Repeatable profiles and benchmarks; independent evaluation records. |
-| P2 Data and CPU efficiency | B2/C5–C8/C12/C13 document manifests, cleaning, weighting and isolation; B5/B6/B8/B9 measured kernel and optimizer work, B10 accumulation, B11 bounded large inputs, C9/C11 tokenizer tests/research. | Data isolation, reference parity, measured improvements and resource envelope. |
-| P3 Experiment workflows | F2/F4–F6, G1–G3/G7; isolated artifacts, versioned settings, sweeps, comparison, safe recovery and advisor. Extend E3.4 comparison without duplicating its existing implementation. | A repeatable end-to-end experiment with independent artifacts and preserved results. |
-| P4 Desktop usability | Finish E1.3, E3.2, outstanding E4/E5 items and GUI requirements; prioritize control/diagnostic access, stable layout and usable run history. Keep the verified E1/E2/E3 controls as regression obligations. | GUI/CLI consistency and verified workflow usability. |
-| P5 Objective readiness | F1/F3, D2 as justified; canonical text serialization, EOS and assistant-target masking on small fixtures. | Tested objective contracts and a readiness review against R1–R9. |
+### Remaining work ranked by expected impact
 
-A12 portability, B3 activation recomputation, D3 inference quantization and advanced tokenizer/model research may be evaluated independently when measurements justify the cost. They do not delay the initial training-platform gate by default.
+| Rank | Work | Backlog / status |
+|---:|---|---|
+| 1 | Hardware-adaptive CPU engine and measured remaining hotspots | B4–B9, A11; portable/AVX2 implemented, FMA and end-to-end profiling open |
+| 2 | Training-objective interfaces, canonical messages and assistant-target SFT | F1/F3/I3; planned |
+| 3 | Compute Budget Advisor | F5; planned |
+| 4 | Document-aware dataset quality and leakage prevention | B2/C5–C13; partial |
+| 5 | Gradient accumulation | B10; planned |
+| 6 | Validation correctness and advanced diagnostics/lifetime accounting | G8/G4/F6; partial, scheduling defect open |
+| 7 | Overnight training and safe duration/step limits | F7/G7; planned for resumed sessions |
+| 8 | Model library, checkpoint durability and reproducibility | G1/G2/A8–A13; partial |
+| 9 | Independent evaluation and common-byte BPB | G3–G5/I1; partial |
+| 10 | Persistent tokenized corpus cache | C13; planned |
+| 11 | Scalable memory, context, indexing and architecture limits | B11/B12/D2; partial |
+| 12 | Controlled training sweeps and experiment management | F2/G1–G7; partial |
+| 13 | Tokenizer vocabulary/compression experiments | C3/C4/C9–C11; partial |
+| 14 | Curriculum and multi-stage training | F8; planned |
+| 15 | INT8/INT4 inference quantization | D3; planned |
+| 16 | Conversation runtime/context management | I3/I4/E4; partial |
+| 17 | GUI workflow improvements | E4/E5; partial |
+| 18–30 | Research: progressive model expansion, distillation, RAG, persistent memory, JEPA-style objectives, parameter sharing, alternative attention, mixed precision, optional GPU, narrow portability, alternative tokenizers, preference optimization, allowlisted tools (in that order) | Conditional/deferred; no commitments before evidence and applicable readiness gates |
 
-**Next implementation focus after Q1–Q7:** The core Q1–Q6 remediation passed the Windows x64 suite through `50c30f9`; Q7 reconciles documentation without changing engine behavior. This does not close every audit acceptance criterion. Next, establish a small fixed-data overfit/reference experiment and independent held-out behavioral baseline; collect sustained target-machine CPU/memory measurements using Q6; then implement document manifests, fuller fault-injection coverage and isolated experiment artifacts. Select kernel optimizations only from measured bottlenecks. Keep the software-readiness gate active; no large Minima training run is required. See the [remediation ledger](REPOSITORY_AUDIT.md#remediation-follow-up).
+### Implementation sequence (dependency-aware)
+
+| Phase | Deliverable | Exit evidence |
+|---:|---|---|
+| 1 | Reconcile README and audit follow-up evidence | Current README statuses and pinned CI links; audit is historical, not a substitute for current status |
+| 2 | Independent validation scheduling (G8) | Mismatched intervals/resume/stop and fresh/cached tests; compatible metrics consumers |
+| 3 | Individual kernel profiling and sustained Release benchmarks (B4/B7/G6/A11) | Matched backend/thread workloads, target-machine baseline, recorded thermal/resource evidence |
+| 4 | FMA and remaining measured CPU bottlenecks (B6/B8/B9) | Hardware gate, portable fallback, tolerance/full-model tests and end-to-end benefit |
+| 5 | Gradient diagnostics and lifetime accounting (G4/F6) | Validated bounded-overhead counters and warnings, comparable best/exposure |
+| 6 | Overnight training mode (F7) | Safe time/step limits, checkpoint/resume and interruption tests |
+| 7 | Gradient accumulation (B10) | Matched effective-batch gradient/update and resume tests |
+| 8 | Model library and checkpoint reliability (G1/G2/A8–A13) | Independent artifacts, fault-injection and export/resume tests |
+| 9 | Compute Budget Advisor (F5) | Measured configurations under user time/memory constraints; explicit adoption |
+| 10 | Persistent tokenized corpus cache (C13) | Identity/integrity checks, invalidation, cold/warm measurements |
+| 11 | Document-aware dataset preparation (B2/C5–C12) | Reproducible manifests, boundary/dedup/leakage tests |
+| 12 | Independent evaluation expansion (G3–G5/I1) | Recorded trained-model baseline, held-out BPB and quality/cost metrics |
+| 13 | Experiment manager and controlled sweeps (F2/G1–G7) | Reproducible comparison, resume/fork isolation and review |
+| 14 | Scalable memory and architecture limits (B11/B12/D2) | Measured safe resource envelope and large-index tests |
+| 15 | Canonical message serialization (F3/I3) | Versioned train/inference round-trip and role/EOS fixtures |
+| 16 | Assistant-target masking and SFT (F1/F3) | Gradient/loss and transfer/fork fixtures, objective-specific evaluation |
+| 17 | Multi-stage and curriculum training (F8) | Reproducible staged checkpoint ancestry, matched quality comparisons |
+| 18 | Tokenizer experiments (C3/C4/C9–C11) | Common held-out byte budget, compression/quality/cost results |
+| 19 | Inference quantization (D3) | INT8/INT4 size, speed and quality parity measurements |
+| 20 | Conversation and desktop workflows (E4/E5/I4) | Context budgeting, persistence and GUI regression tests |
+| 21 | Progressive expansion and distillation | Controlled comparison against from-scratch and undistilled baselines |
+| 22 | Semantic objectives, retrieval and other conditional research | Independent evidence and scoped runtime trust boundaries |
+
+Keep the A1–A5 and Windows Release regression gates active throughout; A6/A7, A8–A13 and fault-injection work can preempt any phase if correctness is threatened. R1–R9 remain the readiness criteria, not a requirement to finish every research item. Narrow POSIX portability, activation recomputation, quantization and other conditional work may run independently when justified. No requirement to acquire a large corpus or train a full successor to validate software.
+
+**Current implementation focus:** Phase 1 README reconciliation; the first pending engine change is G8, followed by fresh Release profiling. The latest verified code baseline is [`0518b9b`](https://github.com/legitkarma69-ship-it/Minima/commit/0518b9bc5dc5478643b904345b74fbcb2c878d60), [Windows x64 CI 50140726783](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50140726783), completed successfully December 17, 2026. No target-laptop sustained Release speedup has been established. See the [historical audit ledger](REPOSITORY_AUDIT.md#remediation-follow-up) for the earlier Q1–Q7 baseline; newer evidence here supersedes stale pending-status notes in that ledger.
 
 ---
 
 # Future Minima model-development track
 
-Begin substantive model development only after a documented software-readiness decision. The following preserves the agreed direction and candidate experiments; it is not an instruction to acquire a large corpus or train a full model immediately.
+Begin substantive successor-model development only after a documented software-readiness decision. The current exploratory pretraining run is permitted as a controlled learning baseline. The following preserves the agreed direction and candidate experiments; it is not an instruction to acquire a large corpus or train a full model immediately.
 
 ## Eventual model scope: English-only text conversation and reasoning
 
@@ -465,7 +515,7 @@ The behavioral evaluation infrastructure belongs to active software development.
 - [x] Create an initial text-only evaluation set covering deduction, conditionals, constraints/order, classification, causal reasoning, consistency, simple counting, ambiguity, insufficient-information cases, and literary interpretation. See `data/evaluation/logic.jsonl` (25 cases).
 - [x] Keep evaluation prompts and reference answers out of all training/tokenizer corpora. They remain held out.
 - [x] Add a deterministic runner that sends only prompts to Minima and records model/tokenizer fingerprints. See `tools/evaluate_logic.py` and `data/evaluation/RUNNING.md`.
-- [ ] Record and save the first baseline from the current checkpoint. The runner is ready, but no model outputs have been collected yet.
+- [ ] Record and save the first baseline from the current checkpoint. The runner is ready; a scored baseline from the user's current trained checkpoint has not been verified in the repository.
 - [x] Score conclusions and explanations separately with a simple, documented rubric. See `data/evaluation/README.md` for the independent 0-2 conclusion and explanation scales.
 - [ ] Add a separate curated reasoning-training dataset only after the baseline exists. Keep its format and provenance documented.
 - [ ] Compare every training change against the same held-out set and retain regressions as well as improvements.
@@ -683,6 +733,9 @@ Keep the model/inference engine independent from the GUI, persistence, retrieval
 This is a compact reminder of important work already present. Reopen the relevant code/tests if behavior is in doubt, but do not add a second implementation simply because an old note still exists.
 
 - In-place logits/gradient buffer reuse for cross-entropy and backpropagation, with equivalence tests.
+- Portable blocked forward and tiled backward matrix kernels, reference fallbacks and parity benchmarks; runtime-gated Release x64 AVX2 backward and tied-head backward, experimental opt-in forward AVX2 and forced portable fallback, verified by CI 50140726783. FMA and sustained laptop speed remain open.
+- G6 multisource CPU/resource benchmark, readable reports and GUI launcher; G7 persistent isolated fresh-job queue with cooperative cancellation and explicit review; Windows CI 50140726783 passed. Resume orchestration and broader model library remain open.
+- GUI Tools preflight, custom checkpoint/metrics paths, independent Learning/Behavior Labs, CPU benchmark launcher and queue controls exist; extend these instead of duplicating them.
 - Source-wise 95/5 validation holdout and existing boundary isolation. This is not the same as the still-planned document-aware split in B2.
 - RoPE, GQA, SwiGLU, RMSNorm, and weight tying.
 - Vocabulary capacity of 32,768, default target of 30,000, and 4 MiB spread tokenizer sampling.
@@ -715,6 +768,7 @@ Keep this decision register so rejected or premature ideas do not repeatedly ret
 | GPU backend, mixed precision, activation recomputation, parameter sharing, larger context or new attention variants | Conditional research; measure bottlenecks and correctness first. CPU remains first-class. |
 | JEPA-inspired semantic objectives, DPO and more advanced reward learning | Future controlled model/objective experiments, not default replacement for autoregressive pretraining and SFT. |
 | Full autonomous self-improvement, arbitrary self-editing, general agent frameworks | Not planned for current software. Retain bounded experiment proposals, independent evaluation and human acceptance. |
+| Progressive depth/width expansion and knowledge distillation | Research only. Preserve tokenizer/architecture/optimizer compatibility or explicitly migrate/reset state; test function-preserving initialization where applicable, ancestry and matched-budget from-scratch/undistilled baselines. A smaller predecessor is not a substitute for original data or a stronger teacher. |
 | RAG, persistent personal memory and allowlisted tools | Future optional text runtime extensions; not prerequisites for core model reasoning or initial software readiness. |
 | Linux desktop port, large UI frameworks, universal model/plugin abstraction | No current commitment. Narrow engine portability and minimal interfaces are sufficient. |
 
@@ -748,7 +802,7 @@ For focused kernel measurements, from an x64 Native Tools Command Prompt for VS 
 cl /nologo /O2 /fp:precise /openmp /W4 /TC /I. tests\matmul_benchmark.c forward.c model.c arena.c util.c /Fe:matmul_benchmark.exe
 matmul_benchmark.exe 8 9 > matmul_8_threads.csv
 ```
-Five fixed production matmul shapes cover single-token projection, grouped QKV, FFN up/down and vocabulary projection. Every timed repetition must pass the double-precision reference tolerance; report median/min/max, nominal GFLOP/s, kernel input/output buffer bytes and max absolute error. The production row threshold can make a one-row projection serial even when more threads are requested. No optimized backend is selected by this test, and no CI speed threshold is applied.
+Five fixed production matmul shapes cover single-token projection, grouped QKV, FFN up/down and vocabulary projection. Every timed repetition must pass the double-precision reference tolerance; report median/min/max, nominal GFLOP/s, kernel input/output buffer bytes and max absolute error. The production row threshold can make a one-row projection serial even when more threads are requested. This standalone command selects the portable blocked path, compares it with the scalar median, and does not link the isolated AVX2 translation unit. No CI speed threshold is applied.
 
 ### Controlled Learning Lab (G4)
 
@@ -766,129 +820,70 @@ Run Chat > Run G5 evaluation or `python tools/behavior_lab.py --exe x64/Release/
 
 ### G6 measured process resources
 
+Verified by Windows CI 49714014052 and the current 50140726783 suite; sustained target-hardware evidence is still open.
+
 The scaling benchmark now accepts multiple ordered `--corpus` paths and an optional comma-separated `--thread-sweep`, retains completed trial rows, and writes a readable `report.md`. The Windows engine emits `PERF_PROCESS_JSON`: OS-maintained peak working set (resident memory), peak commit, private commit at report time, page faults, process user/kernel CPU seconds, physical RAM, logical CPU counts, OpenMP/compiler and pointer-width provenance. These are whole-process measurements through the reporting point, not per-stage OS measurements. Average logical CPU usage is total process CPU time divided by external wall time. The report includes relative scaling efficiency versus the lowest thread count, stage medians, peak memory and end-to-end throughput; no speed threshold is imposed on hosted CI. `--revision` is claimed provenance while the executable SHA-256 is measured. The benchmark remains an isolated fixed workload, not a production training run or evidence of model intelligence.
 
 The G6 GUI launcher preserves the selected corpus files and model/optimizer settings, with independent thread list, trial steps and repeats. Use `python tools/experiment_report.py --runs-root runs --output runs/evidence/local01` to consolidate G4/G5/G6 evidence into `evidence.json` and `report.md`; source summary/manifest hashes and separate identities are retained. Incomplete or invalid runs are not treated as successful measurements. Do not merge or rank different workloads as if they measured the same quantity.
 
 ### G7 controlled experiment queue
 
+Verified by Windows CI 50140726783, including queue isolation/recovery and preserved evidence; resumed jobs and dedicated overnight controls remain planned.
+
 `tools/experiment_queue.py` stores immutable requested training settings and input fingerprints in `runs/queue/jobs/<id>/job.json`. Add an experiment with `python tools/experiment_queue.py add --exe x64/Release/Minima.exe --corpus path/to/corpus.txt --steps 100 --total-steps 100`, then use `run`, `status`, `cancel`, or `review --job <id> --decision accepted|rejected`. The queue only runs fresh isolated training and never touches active checkpoints or defaults. Windows job objects enforce per-session CPU/commit limits (standalone defaults 85% / 10 GiB), kill descendants if the worker disappears, and individual jobs carry explicit engine arena/thread limits. Cancellation uses an engine stop file and waits up to the configured grace (default 300 seconds) before forced termination; remaining jobs stay queued. Interrupted attempts are marked interrupted when the next exclusive operation starts, not automatically resumed or reused. Input hashes are checked before/after training; sources are not copied or locked. Acceptance verifies the result's checkpoint/tokenizer hashes and exports candidate.json for manual adoption; rejection preserves evidence and skips unstarted jobs. Reports are retained even after failure. Python 3.11+ and Windows required for execution. No autonomous code changes or automatic promotion.
 
 The Tools tab now exposes Queue current training, Run queue, View queue status, Open queue folder and explicit review controls. The queue uses current GUI session caps and snapshots each job's requested training settings; cancellation and window close request a cooperative stop rather than immediately killing the process tree. A job failure stops the sequential queue so later jobs cannot silently proceed after an invalid experiment.
 
-### Backward matrix kernel (B5/B7)
+### CPU kernel implementation and verification (B5/B7/B8/B9)
 
-The dense transformer backward matrix operation now uses 32-wide contiguous
-input tiles, preserving each lane's original summation order and the final
-add into existing gradients. The original scalar reference is retained in
-`matmul_backward.h`; define `MINIMA_REFERENCE_BACKWARD` when compiling the
-engine to select it. The tied vocabulary head, attention and optimizer are
-unchanged. This is a portable cache-locality change, not yet an AVX2 backend.
+| Revision | Change | Verification |
+|---|---|---|
+| [8041b95](https://github.com/legitkarma69-ship-it/Minima/commit/8041b952cab115e7d7eef536b249443b338573af) | 32-wide portable backward tiles, unchanged per-lane reduction order | [CI 50133323266](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50133323266) passed |
+| [7ba42e1](https://github.com/legitkarma69-ship-it/Minima/commit/7ba42e1c808071cf9f5605a0ac61b2b3bcf68978) | Four-row blocked forward and residual-add projections | [CI 50134894302](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50134894302) passed |
+| 31b549f / ae48046 | Isolated AVX2 backward, runtime detection; corrected benchmark object linking | First CI failed at benchmark compile (/TC treated object as source); fix-only run superseded/cancelled |
+| [72cf697](https://github.com/legitkarma69-ship-it/Minima/commit/72cf6977df75185761c28408f6be7d34689696be) | Experimental forward AVX2 and dispatch checks | [CI 50138809730](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50138809730) passed with actual AVX2 and forced portable |
+| [0518b9b](https://github.com/legitkarma69-ship-it/Minima/commit/0518b9bc5dc5478643b904345b74fbcb2c878d60) | Tied vocabulary-head backward AVX2 | [CI 50140726783](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50140726783) passed with actual AVX2 and forced portable |
 
-From a VS 2022 x64 Native Tools prompt:
+Release x64 builds the AVX2 translation unit separately with strict floating-point semantics and without whole-program optimization. The baseline dispatcher checks CPUID AVX/OSXSAVE and AVX2 bits plus XGETBV XMM/YMM state before using vector code. Other build configurations retain portable C. Backward preserves per-element reduction order and existing gradient accumulation; the tied head overwrites dx, adds to incoming dw in position order and skips exact-zero factors even with nonfinite unused source values. Scalar tails and disjoint row ownership preserve the computation contract. Forward vector horizontal reduction changes addition order and remains opt-in, not bitwise equivalent. No explicit FMA, extra heap allocation or checkpoint format change.
+
+| MINIMA_CPU_BACKEND (Release x64) | Forward | Dense / tied-head backward |
+|---|---|---|
+| Unset or auto | Portable blocked | AVX2 when supported, otherwise portable |
+| portable | Portable blocked | Portable tiled / original portable head |
+| avx2-forward | Experimental AVX2 when supported | AVX2 when supported |
+| Other nonempty value | Portable blocked | Portable |
+
+Short widths retain portable fallback; startup prints forward and backward backend selections. Compile-time `MINIMA_REFERENCE_FORWARD` and `MINIMA_REFERENCE_BACKWARD` retain scalar references for dense kernels (backward reference mode uses original portable tied head).
+
+```powershell
+$env:MINIMA_CPU_BACKEND = "avx2-forward"
+# Launch Minima.exe or MinimaGUI.exe from this environment; use an isolated experiment.
+# Restore automatic backward AVX2 + portable forward:
+Remove-Item Env:MINIMA_CPU_BACKEND
+```
+
+For the standalone portable backward benchmark, from the VS 2022 x64 Native Tools prompt:
 
 ```bat
 cl /nologo /O2 /fp:precise /openmp /W4 /TC /I. tests\matmul_backward_benchmark.c util.c /Fe:matmul_backward_benchmark.exe
 matmul_backward_benchmark.exe 8
 ```
 
-The benchmark checks both gradient outputs, repeated accumulation, odd tile
-tails and representative training shapes. It reports mean kernel times after
-warmup; CI requires parity, not a speed threshold. Numerical equivalence is
-tolerance-based. Windows CI and sustained target-laptop throughput must be
-verified before claiming a measured speedup. No checkpoint format, optimizer
-settings, or training data changes are required.
+See the Windows workflow for separately compiled AVX2 benchmark commands (pass the compiled object after /link, not /TC). Benchmarks test scalar/vector tails, residual additions, both gradients, repeated accumulation, sparse/zero factors, nonfinite unused rows, single/multiple threads and double-reference forward tolerance. Hosted CI has no speed threshold. Full-suite success does not establish long-run numerical equivalence across backend changes or cross-machine bitwise identity.
 
-### Forward matrix kernel (B5/B7)
+#### Representative hosted kernel measurements
 
-The forward projection and residual-add projection now process four position
-rows per weight traversal for batches with at least 32 rows. Short inputs
-and odd row tails use the scalar implementation. Dot product reduction order
-is retained; no new memory allocation or checkpoint format is introduced.
-Define `MINIMA_REFERENCE_FORWARD` when compiling to restore the old scalar
-path. The existing matmul benchmark now reports the scalar median next to
-the production median, tests the shared residual-add path, and exercises
-odd widths, short inputs and partial row blocks. Existing double-precision
-parity tests and Windows gradient/KV-cache checks remain required.
+Two-thread timings from CI 50138809730 (dense forward/backward) and 50140726783 (tied head). Values are rounded; comparisons across separate invocations are illustrative and shared-host timing varies.
 
-Previous backward-kernel commit `8041b95` passed Windows x64 CI run
-50133323266, including the new parity benchmark. On that hosted runner,
-the three 512-row single-threaded backward shapes improved by approximately
-7.46–9.41x. This is kernel-only evidence, not target-laptop throughput.
-The forward change still needs CI and sustained target-hardware measurements.
+| Operation (positions x input width x output width) | Scalar ms | Portable ms | AVX2 ms |
+|---|---:|---:|---:|
+| Dense backward 512 x 128 x 256 | 26.47 | 2.54 | 1.44 |
+| Dense backward 512 x 192 x 384 | 45.70 | 5.82 | 2.81 |
+| Dense backward 512 x 384 x 192 | 56.26 | 6.97 | 3.47 |
+| FFN forward 128 x 128 x 512 | 2.81 | 1.00 | 0.23 |
+| Vocabulary forward 32 x 128 x 4096 | 5.67 | 2.00 | 0.47 |
+| Tied head backward 32 x 128 x 4096 | n/a | 8.28 | 1.42 |
+| Tied head backward 512 x 128 x 4096 | n/a | 143.66 | 18.02 |
+| Tied head backward sparse 128 x 192 x 4096 | n/a | 10.43 | 1.97 |
 
-### Runtime-selected AVX2 backward matrix backend (B8)
-
-Release x64 now builds an isolated AVX2 translation unit with strict
-floating-point semantics and without whole-program optimization, while
-the dispatcher remains baseline x64. It checks CPUID AVX/OSXSAVE and AVX2
-bits and XGETBV XMM/YMM state before selecting the vector kernel. The
-default is automatic; set the environment variable
-`MINIMA_CPU_BACKEND=portable` before launching Minima to use the tiled C
-backend instead. Unknown nonempty values also select portable. The engine
-logs the selected backward matrix backend on startup. Other build
-configurations retain portable C; `MINIMA_REFERENCE_BACKWARD` still
-selects the scalar reference. The AVX2 path performs eight independent
-FP32 products and adds per vector, with scalar tails and no explicit FMA.
-Forward, tied LM-head backward, optimizer and checkpoint format are unchanged.
-
-The existing backward benchmark now also exercises runtime dispatch,
-forced fallback, short widths, vector boundaries and repeated accumulation.
-Hosted CI validates parity, not speed; AVX2 execution is conditional on
-runner hardware support. Forward optimization commit `7ba42e1` passed
-Windows x64 CI run 50134894302. Target laptop sustained speed and this
-new backend's CI remain to be verified. Explicit FMA and forward SIMD
-are separate future experiments because they can change rounding.
-
-### Experimental AVX2 forward projections (B8)
-
-Forward SIMD uses four position rows per shared weight traversal, vector
-multiply/add, balanced horizontal lane reduction and scalar input/row tails.
-It also covers residual additions and single-position projections. Unlike the
-backward AVX2 kernel, it changes the dot-product addition order. It is
-therefore **opt-in**, not a replacement for the verified portable default.
-
-In PowerShell, before starting Release x64 Minima:
-
-```powershell
-$env:MINIMA_CPU_BACKEND = "avx2-forward"
-# Launch Minima.exe or MinimaGUI.exe from this environment.
-# To restore default backward AVX2 + portable forward:
-Remove-Item Env:MINIMA_CPU_BACKEND
-```
-
-The existing hardware/OS gate also protects forward SIMD. Startup logs show
-both forward and backward selections; unsupported hardware retains portable
-kernels. Widths below 32 use the portable forward path. No FMA is enabled.
-The CI benchmark checks the selected path against the independent double
-reference and verifies accumulation, short and irregular shapes, row/input
-tails, multiple thread counts and forced fallback. It does not establish
-bitwise compatibility between backends or long-run training equivalence.
-
-CI run 50136888806 built the Release engine but failed at the dedicated
-dispatch benchmark because MSVC /TC treated the compiled object as C source.
-Commit `ae48046` passes that object to the linker explicitly. Full dispatch
-verification and target-machine speed remain pending.
-
-### Tied vocabulary-head backward SIMD (B8)
-
-The original portable head is retained in `lm_head_backward.h`. Release x64
-automatically selects AVX2 when supported, using register tiles for the
-activation gradient and vector multiply/add for the disjoint embedding
-gradient rows. Both paths overwrite dx, accumulate dw starting with its
-incoming value, skip exact-zero factors and visit each reduction axis in
-its original order. No FMA, extra allocations, format or optimizer change.
-The existing portable environment override also controls this kernel.
-
-The dedicated benchmark compares portable and dispatched outputs on dense,
-sparse, odd-width and representative 512 x 128 x 4096 inputs, including
-repeated calls and zero factors with nonfinite unused source values. It
-reports timings without imposing a speed threshold. New CI and laptop
-measurements remain pending.
-
-Prior revision `72cf697` passed Windows x64 CI run 50138809730 with actual
-AVX2 execution and forced portable fallback. The two-thread 512 x 128 x 256
-generic backward benchmark measured 1.436 ms AVX2 vs 2.541 ms portable;
-experimental forward 32 x 128 x 4096 measured 0.470 ms AVX2 vs 2.003 ms
-portable. These are isolated hosted-runner timings, not end-to-end or
-Ryzen measurements. Forward SIMD remains opt-in.
+All associated parity tests passed. These are individual kernels, not full training speed or performance on the Ryzen 5700U. The 512 x 128 x 4096 tied-head shape represents the current exploratory model's batch/sequence and vocabulary. Next: independent validation scheduling, new per-kernel and sustained end-to-end Release measurements, then gated FMA and other measured hotspots. Preserve the user's current checkpoint and settings for controlled comparisons.
