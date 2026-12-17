@@ -633,7 +633,7 @@ jobs:
           $vs = & $vswhere -latest -products "*" -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if (!$vs) { throw "Visual C++ x64 tools were not found." }
           $vcvars = Join-Path $vs "VC/Auxiliary/Build/vcvars64.bat"
-          $command = 'call "' + $vcvars + '" >nul && cl /nologo /c /O2 /fp:strict /arch:AVX2 /GL- /openmp /W4 /TC matmul_avx2.c /Fo:matmul_avx2_ci.obj && cl /nologo /O2 /fp:precise /openmp /W4 /TC /I. /DMINIMA_ENABLE_AVX2_BACKEND tests\matmul_backward_benchmark.c cpu_backend.c util.c matmul_avx2_ci.obj /Fe:matmul_dispatch_benchmark.exe'
+          $command = 'call "' + $vcvars + '" >nul && cl /nologo /c /O2 /fp:strict /arch:AVX2 /GL- /openmp /W4 /TC matmul_avx2.c /Fo:matmul_avx2_ci.obj && cl /nologo /O2 /fp:precise /openmp /W4 /TC /I. /DMINIMA_ENABLE_AVX2_BACKEND tests\matmul_backward_benchmark.c cpu_backend.c util.c /Fe:matmul_dispatch_benchmark.exe /link matmul_avx2_ci.obj'
           & cmd.exe /d /s /c $command
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:MINIMA_CPU_BACKEND = "auto"
