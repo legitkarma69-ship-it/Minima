@@ -611,6 +611,21 @@ jobs:
             if ($rows.Count -ne 5 -or @($rows | Where-Object { $_.parity -ne "PASS" }).Count -ne 0) { throw "Kernel benchmark parity report incomplete." }
           }
 
+      - name: Benchmark tiled backward kernels against scalar reference
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ([Environment]::GetEnvironmentVariable("ProgramFiles(x86)")) "Microsoft Visual Studio/Installer/vswhere.exe"
+          $vs = & $vswhere -latest -products "*" -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw "Visual C++ x64 tools were not found." }
+          $vcvars = Join-Path $vs "VC/Auxiliary/Build/vcvars64.bat"
+          $command = 'call "' + $vcvars + '" >nul && cl /nologo /O2 /fp:precise /openmp /W4 /TC /I. tests\matmul_backward_benchmark.c util.c /Fe:matmul_backward_benchmark.exe'
+          & cmd.exe /d /s /c $command
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($threads in @(1, 2)) {
+            & .\matmul_backward_benchmark.exe $threads
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
       - name: Smoke-test isolated CPU scaling benchmark
         shell: pwsh
         run: |

@@ -775,3 +775,26 @@ The G6 GUI launcher preserves the selected corpus files and model/optimizer sett
 `tools/experiment_queue.py` stores immutable requested training settings and input fingerprints in `runs/queue/jobs/<id>/job.json`. Add an experiment with `python tools/experiment_queue.py add --exe x64/Release/Minima.exe --corpus path/to/corpus.txt --steps 100 --total-steps 100`, then use `run`, `status`, `cancel`, or `review --job <id> --decision accepted|rejected`. The queue only runs fresh isolated training and never touches active checkpoints or defaults. Windows job objects enforce per-session CPU/commit limits (standalone defaults 85% / 10 GiB), kill descendants if the worker disappears, and individual jobs carry explicit engine arena/thread limits. Cancellation uses an engine stop file and waits up to the configured grace (default 300 seconds) before forced termination; remaining jobs stay queued. Interrupted attempts are marked interrupted when the next exclusive operation starts, not automatically resumed or reused. Input hashes are checked before/after training; sources are not copied or locked. Acceptance verifies the result's checkpoint/tokenizer hashes and exports candidate.json for manual adoption; rejection preserves evidence and skips unstarted jobs. Reports are retained even after failure. Python 3.11+ and Windows required for execution. No autonomous code changes or automatic promotion.
 
 The Tools tab now exposes Queue current training, Run queue, View queue status, Open queue folder and explicit review controls. The queue uses current GUI session caps and snapshots each job's requested training settings; cancellation and window close request a cooperative stop rather than immediately killing the process tree. A job failure stops the sequential queue so later jobs cannot silently proceed after an invalid experiment.
+
+### Backward matrix kernel (B5/B7)
+
+The dense transformer backward matrix operation now uses 32-wide contiguous
+input tiles, preserving each lane's original summation order and the final
+add into existing gradients. The original scalar reference is retained in
+`matmul_backward.h`; define `MINIMA_REFERENCE_BACKWARD` when compiling the
+engine to select it. The tied vocabulary head, attention and optimizer are
+unchanged. This is a portable cache-locality change, not yet an AVX2 backend.
+
+From a VS 2022 x64 Native Tools prompt:
+
+```bat
+cl /nologo /O2 /fp:precise /openmp /W4 /TC /I. tests\matmul_backward_benchmark.c util.c /Fe:matmul_backward_benchmark.exe
+matmul_backward_benchmark.exe 8
+```
+
+The benchmark checks both gradient outputs, repeated accumulation, odd tile
+tails and representative training shapes. It reports mean kernel times after
+warmup; CI requires parity, not a speed threshold. Numerical equivalence is
+tolerance-based. Windows CI and sustained target-laptop throughput must be
+verified before claiming a measured speedup. No checkpoint format, optimizer
+settings, or training data changes are required.
