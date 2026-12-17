@@ -7,6 +7,9 @@
 #include <string.h>
 #include <stddef.h>
 #include <limits.h>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 // ------------------------------------------------------------------
 // Gradient storage
@@ -219,49 +222,73 @@ bool gradients_check_layout(const Gradients* g, const Model* model,
 // Cross-entropy
 // ------------------------------------------------------------------
 
+/* Each row owns its logits/gradient slice. Keep the same max-shift,
+   expf, normalization and target subtraction arithmetic as the reference. */
+static float cross_entropy_row(const float* row, float* drow,
+    int target, int vocab, float inv_count) {
+    float max_logit = row[0];
+    for (int v=1;v<vocab;++v)
+        if (row[v]>max_logit) max_logit=row[v];
+    const float target_logit=row[target];
+    float sum_exp=0.0f;
+    for (int v=0;v<vocab;++v) {
+        const float value=expf(row[v]-max_logit);
+        drow[v]=value;
+        sum_exp+=value;
+    }
+    const float row_loss=logf(sum_exp)-(target_logit-max_logit);
+    const float inv_sum_exp=1.0f/sum_exp;
+    for (int v=0;v<vocab;++v) drow[v]*=inv_sum_exp;
+    drow[target]-=1.0f;
+    /* Scale while the row is still hot, preserving both FP32 multiplies
+       and the subtraction order, including exact input/output aliasing. */
+    for (int v=0;v<vocab;++v) drow[v]*=inv_count;
+    return row_loss;
+}
+
 float loss_cross_entropy(const float* logits, const uint16_t* targets,
     float* dlogits, int batch, int seq, int vocab) {
+    if (!logits || !targets || !dlogits || batch<=0 || seq<=0 ||
+        vocab<=0 || batch>INT_MAX/seq) return NAN;
+    const int count=batch*seq;
+    if ((size_t)count>SIZE_MAX/sizeof(float)/(size_t)vocab) return NAN;
+    /* Reject invalid labels before any worker can mutate the logit buffer. */
+    for (int i=0;i<count;++i)
+        if ((int)targets[i]>=vocab) return NAN;
 
-    if (!logits || !targets || !dlogits ||
-        batch <= 0 || seq <= 0 || vocab <= 0)
-        return NAN;
-
-    const int count = batch * seq;
-    float loss = 0.0f;
-
-    for (int i = 0; i < count; i++) {
-        /* In-place aliasing is safe: max, sum_exp, and loss are computed
-           before writes begin; each probability reads row[v] before replacing
-           that same element in drow. Partial overlap is not supported. */
-        const float* row = logits + (size_t)i * vocab;
-        const int target = targets[i];
-        if (target < 0 || target >= vocab) return NAN;
-
-        float max_logit = row[0];
-        for (int v = 1; v < vocab; v++)
-            if (row[v] > max_logit) max_logit = row[v];
-
-        const float target_logit = row[target];
-        float* drow = dlogits + (size_t)i * vocab;
-        float sum_exp = 0.0f;
-        for (int v = 0; v < vocab; v++) {
-            const float value = expf(row[v] - max_logit);
-            drow[v] = value;
-            sum_exp += value;
+    const float inv_count=1.0f/(float)count;
+    float loss=0.0f;
+#ifdef _OPENMP
+    enum { LOSS_BLOCK_ROWS=512 };
+    int workers=omp_get_max_threads();
+    if (workers>count) workers=count;
+    if (workers>1 && count>=32 && (size_t)count*vocab>=65536u &&
+        !omp_in_parallel()) {
+        float row_losses[LOSS_BLOCK_ROWS];
+        /* Bound scratch even for callers outside the training envelope.
+           Summing row losses in original order avoids a thread-dependent
+           floating-point reduction; each worker writes a disjoint row. */
+        for (int base=0;base<count;) {
+            const int remaining=count-base;
+            const int rows=remaining<LOSS_BLOCK_ROWS?remaining:LOSS_BLOCK_ROWS;
+            const int team=workers<rows?workers:rows;
+            int i;
+            #pragma omp parallel for schedule(static) num_threads(team)
+            for (i=0;i<rows;++i) {
+                const int index=base+i;
+                row_losses[i]=cross_entropy_row(logits+(size_t)index*vocab,
+                    dlogits+(size_t)index*vocab,targets[index],vocab,inv_count);
+            }
+            for (int j=0;j<rows;++j) loss+=row_losses[j];
+            base+=rows;
         }
-
-        loss += logf(sum_exp) - (target_logit - max_logit);
-        const float inv_sum_exp = 1.0f / sum_exp;
-        for (int v = 0; v < vocab; v++)
-            drow[v] *= inv_sum_exp;
-        drow[target] -= 1.0f;
+        return loss*inv_count;
     }
-
-    const float inv_count = 1.0f / (float)count;
-    for (size_t i = 0; i < (size_t)count * vocab; i++)
-        dlogits[i] *= inv_count;
-
-    return loss * inv_count;
+#endif
+    for (int i=0;i<count;++i)
+        loss+=cross_entropy_row(logits+(size_t)i*vocab,
+            dlogits+(size_t)i*vocab,targets[i],vocab,inv_count);
+    return loss*inv_count;
 }
 
 // ------------------------------------------------------------------

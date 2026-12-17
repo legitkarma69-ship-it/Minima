@@ -152,4 +152,8 @@ AdamW and Lion parallelize large tensors using the existing worker-thread settin
 
 ### Parallel attention
 
-The existing CPU worker count now controls causal attention for sufficiently large workloads. Forward tasks own individual query heads, backward tasks own complete shared KV groups. No new toggle or checkpoint change. G6's forward_attention and backward_attention regions measure the effect; new CI and target-device performance remain pending.
+The existing CPU worker count now controls causal attention for sufficiently large workloads. Forward tasks own individual query heads, backward tasks own complete shared KV groups. No new toggle or checkpoint change. G6's forward_attention and backward_attention regions measure the effect; CI 50156986285 passed; target-device performance remains pending.
+
+### Cross-entropy acceleration
+
+The existing CPU worker setting now parallelizes large vocabulary softmax/loss workloads, with deterministic loss summation and exact in-place gradients. G6 includes loss stage timing; no additional control is needed. New CI and target-device measurements remain pending.

@@ -27,7 +27,8 @@ double gradients_clip_global_norm(Gradients* g, const Model* model,
 // Cross-entropy loss + gradient of logits
 // logits: [batch*seq, vocab]
 // targets: [batch*seq]   (token ids)
-// Returns average loss over the batch.
+// Returns average loss over the batch; invalid dimensions/labels return NAN.
+// Invalid labels are rejected before writing gradients.
 // Writes dlogits into the provided buffer (same shape as logits).
 // Exact in-place aliasing is supported: dlogits may equal logits. Partial
 // overlap between the two buffers is not supported.
