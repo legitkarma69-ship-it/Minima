@@ -546,6 +546,9 @@ jobs:
             throw "One-thread uninterrupted and segmented checkpoints differ."
           }
 
+      - name: G8 independent validation cadence and resume/stop regression
+        run: python tools/test_validation_schedule.py --exe x64/Release/Minima.exe --corpus minima_ci_corpus.txt
+
       - name: Test controlled learning lab report validation
         run: python tools/test_learning_lab.py
 

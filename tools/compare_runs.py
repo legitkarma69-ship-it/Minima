@@ -23,7 +23,8 @@ def _number(value: Any, default: float = math.nan) -> float:
 def _comparison_key(metadata: dict[str, Any], rows: list[tuple],
                     all_rows_valid: bool) -> tuple | None:
     """Rank only identical held-out measurement protocols and step grids."""
-    if metadata.get("schema_version") != 2 or not all_rows_valid:
+    if metadata.get("schema_version") != 2 or not all_rows_valid or \
+            metadata.get("metrics_policy") != "independent-validation-v1":
         return None
     tokenizer = metadata.get("tokenizer_hash")
     validation = metadata.get("validation_token_hash")
@@ -71,22 +72,64 @@ def _comparison_key(metadata: dict[str, Any], rows: list[tuple],
 def load_run(metrics_path: str | Path) -> dict[str, Any]:
     path = Path(metrics_path)
     with path.open("r", newline="", encoding="utf-8-sig") as stream:
-        rows = list(csv.DictReader(stream))
+        reader = csv.DictReader(stream)
+        fields = set(reader.fieldnames or ())
+        marked = bool(fields & {"validation_step", "validation_fresh"})
+        rows = list(reader)
     if not rows:
         raise ValueError(f"{path}: metrics CSV has no data rows")
 
     valid_rows = []
-    for row in rows:
+    fresh_rows = []
+    provenance_ok = marked and {"validation_step", "validation_fresh"} <= fields
+    previous_step = None
+    previous_fresh = False
+    last_measurement = None
+    for index, row in enumerate(rows):
         step = _number(row.get("step"))
         train_loss = _number(row.get("train_loss"))
         validation_loss = _number(row.get("validation_loss"))
-        if math.isfinite(step) and step.is_integer() and math.isfinite(validation_loss):
-            valid_rows.append((int(step), train_loss, validation_loss, row))
+        if not (math.isfinite(step) and step.is_integer() and step >= 0 and
+                math.isfinite(validation_loss)):
+            provenance_ok = False
+            continue
+        step = int(step)
+        item = (step, train_loss, validation_loss, row)
+        if not marked:
+            valid_rows.append(item)
+            continue
+        evaluated = _number(row.get("validation_step"))
+        flag = row.get("validation_fresh")
+        fresh = flag == "1"
+        if (not math.isfinite(evaluated) or not evaluated.is_integer() or
+                evaluated < 0 or flag not in ("0", "1") or
+                (fresh and evaluated != step) or
+                (not fresh and (evaluated >= step or last_measurement is None or
+                 evaluated != last_measurement[0] or validation_loss != last_measurement[2]))):
+            provenance_ok = False
+            continue
+        if previous_step is not None and (step < previous_step or
+                (step == previous_step and
+                 (previous_fresh or not fresh or index != len(rows) - 1))):
+            provenance_ok = False
+            continue
+        valid_rows.append(item)
+        previous_step, previous_fresh = step, fresh
+        if fresh:
+            fresh_rows.append(item)
+            last_measurement = item
+
     if not valid_rows:
         raise ValueError(f"{path}: no rows contain valid step and validation_loss values")
-
-    best = min(valid_rows, key=lambda item: item[2])
+    measured_rows = fresh_rows if marked else valid_rows
+    if not measured_rows:
+        raise ValueError(f"{path}: no fresh validation measurements")
+    best = min(measured_rows, key=lambda item: item[2])
     final = valid_rows[-1]
+    last_validation = measured_rows[-1]
+    provenance = ("fresh-marked" if marked and provenance_ok and
+                  len(valid_rows) == len(rows) else
+                  "invalid-marked" if marked else "legacy-unmarked")
     metadata_path = Path(str(path) + ".meta.json")
     metadata: dict[str, Any] = {}
     if metadata_path.is_file():
@@ -104,7 +147,11 @@ def load_run(metrics_path: str | Path) -> dict[str, Any]:
         for source in sources if isinstance(source, dict)
     )
 
-    final_step, final_train, final_validation, final_row = final
+    final_step, final_train, _, final_row = final
+    final_validation_step, _, final_validation, validation_row = last_validation
+    # A partial/crashed run may end at a cached row. It is visible but not
+    # ranked as a completed fresh measurement at the final optimizer step.
+    rankable = provenance == "fresh-marked" and final_row.get("validation_fresh") == "1"
     initial_step = int(_number(training.get("initial_step"), valid_rows[0][0] - 1))
     steps_completed = max(0, final_step - initial_step)
     batch_size = int(_number(training.get("batch_size"), 0))
@@ -127,7 +174,10 @@ def load_run(metrics_path: str | Path) -> dict[str, Any]:
         "tokenizer_hash": metadata.get("tokenizer_hash", ""),
         "validation_token_hash": metadata.get("validation_token_hash", ""),
         "training_token_hash": metadata.get("training_token_hash", ""),
-        "_comparison_key": _comparison_key(metadata, valid_rows, len(valid_rows) == len(rows)),
+        "_comparison_key": _comparison_key(metadata, fresh_rows, rankable),
+        "validation_provenance": provenance,
+        "fresh_validation_count": len(fresh_rows) if marked else "",
+        "final_validation_step": final_validation_step,
         "optimizer": training.get("optimizer", "unknown"),
         "model": model_label,
         "batch_size": batch_size or "",
@@ -156,7 +206,7 @@ def load_run(metrics_path: str | Path) -> dict[str, Any]:
         "best_validation_step": best[0],
         "final_train_loss": final_train,
         "final_validation_loss": final_validation,
-        "final_validation_perplexity": _number(final_row.get("validation_perplexity")),
+        "final_validation_perplexity": _number(validation_row.get("validation_perplexity")),
         "elapsed_seconds": elapsed,
         "learning_rate": _number(final_row.get("learning_rate")),
         "seed": training.get("seed", ""),
@@ -178,6 +228,7 @@ FIELDS = [
     "tokenizer_sample_bytes", "tokenizer_spread", "initial_step", "final_step",
     "steps_completed", "estimated_tokens", "best_validation_loss",
     "best_validation_step", "final_train_loss", "final_validation_loss",
+    "validation_provenance", "fresh_validation_count", "final_validation_step",
     "final_validation_perplexity", "elapsed_seconds", "learning_rate",
     "seed", "weight_decay", "beta1", "beta2", "epsilon",
     "metrics_file", "metadata_file",
@@ -194,7 +245,8 @@ def compare_runs(metrics_files: list[str | Path], output: str | Path) -> list[di
         key = row.pop("_comparison_key")
         if key is None:
             row.update(comparison_group="", rank="",
-                       comparison_status="unknown or incomplete provenance")
+                       comparison_status="unknown or incomplete provenance (" +
+                       row["validation_provenance"] + ")")
             unranked.append(row)
         else:
             groups.setdefault(key, []).append(row)

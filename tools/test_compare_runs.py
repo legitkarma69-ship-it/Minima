@@ -19,11 +19,13 @@ class CompareRunsTests(unittest.TestCase):
             writer.writerow([
                 "step", "train_loss", "validation_loss", "learning_rate",
                 "train_perplexity", "validation_perplexity", "elapsed_seconds",
+                "validation_step", "validation_fresh",
             ])
-            writer.writerow([initial_step + 5, 1.8, best_loss, 0.0002, 6.0, 3.0, 2.0])
-            writer.writerow([initial_step + 10, 1.5, final_loss, 0.0001, 4.5, 3.5, 4.0])
+            writer.writerow([initial_step + 5, 1.8, best_loss, 0.0002, 6.0, 3.0, 2.0, initial_step + 5, 1])
+            writer.writerow([initial_step + 10, 1.5, final_loss, 0.0001, 4.5, 3.5, 4.0, initial_step + 10, 1])
         metadata = {
             "schema_version": 2,
+            "metrics_policy": "independent-validation-v1",
             "tokenizer_hash": "0123456789abcdef",
             "validation_token_hash": "fedcba9876543210",
             "training_token_hash": "1234567890abcdef",
@@ -124,6 +126,45 @@ class CompareRunsTests(unittest.TestCase):
             with first.open("a", encoding="utf-8") as stream:
                 stream.write("105,1.0,1.0,0.0001,2.7,2.7,2.0\n")
             row = load_run(first)
+            self.assertIsNone(row["_comparison_key"])
+
+    def test_cached_rows_and_same_step_final_measurement(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            first = self._make_run(root, "first", 2, 3, "adamw", 100)
+            with first.open("a", encoding="utf-8") as stream:
+                stream.write("110,1.5,3,0.0001,4.5,3.5,4.0,110,0\n")
+            self.assertIsNone(load_run(first)["_comparison_key"])
+            # Explicit final measurement may supersede a cached row at
+            # the same optimizer step; the fresh grid must be used.
+            text = first.read_text(encoding="utf-8").splitlines()
+            first.write_text("\n".join(text[:2] + [
+                "110,1.5,2,0.0001,4.5,3.0,4.0,105,0",
+                "110,1.5,1,0.0001,4.5,2.7,4.1,110,1"
+            ]) + "\n", encoding="utf-8")
+            row = load_run(first)
+            self.assertEqual(row["best_validation_step"], 110)
+            self.assertEqual(row["best_validation_loss"], 1)
+            self.assertEqual(row["fresh_validation_count"], 2)
+            self.assertEqual(row["final_validation_step"], 110)
+            self.assertIsNotNone(row["_comparison_key"])
+            # A forged/stale cached loss cannot become best.
+            first.write_text(first.read_text(encoding="utf-8").replace(
+                "110,1.5,2,", "110,1.5,0.01,"), encoding="utf-8")
+            row = load_run(first)
+            self.assertEqual(row["best_validation_loss"], 1)
+            self.assertIsNone(row["_comparison_key"])
+
+    def test_legacy_sidecar_visible_but_unranked(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            first = self._make_run(root, "legacy", 2, 3, "adamw", 100)
+            lines = first.read_text(encoding="utf-8").splitlines()
+            first.write_text("\n".join(",".join(line.split(",")[:7])
+                                      for line in lines) + "\n", encoding="utf-8")
+            row = load_run(first)
+            self.assertEqual(row["validation_provenance"], "legacy-unmarked")
+            self.assertEqual(row["best_validation_loss"], 2)
             self.assertIsNone(row["_comparison_key"])
 
     def test_requires_two_files(self):

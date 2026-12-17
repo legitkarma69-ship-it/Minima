@@ -299,6 +299,7 @@ static bool write_run_metadata(const char* metrics_path,
     META_PRINT("  \"training_token_hash\": \"%016llx\",\n  \"validation_token_hash\": \"%016llx\",\n  \"validation_policy\": \"fixed-source-windows-v1\",\n  \"loss_unit\": \"nats_per_target_token\",\n",
         (unsigned long long)training_token_hash,
         (unsigned long long)validation_token_hash);
+    META_PRINT("  \"metrics_policy\": \"independent-validation-v1\",\n");
     META_PRINT("  \"model\": {\"vocab_size\": %d, \"dim\": %d, \"layers\": %d, \"heads\": %d, \"ffn_dim\": %d, \"max_seq\": %d},\n",
         options->model.vocab_size, options->model.dim, options->model.n_layers,
         options->model.n_heads, options->model.ffn_dim, options->model.max_seq);

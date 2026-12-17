@@ -260,7 +260,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     if (fseek(metrics,0,SEEK_END)!=0) die("could not seek metrics CSV");
     if (ftell(metrics)!=0)
         die("metrics CSV is not empty; use a separate metrics file for each training segment");
-    if (fprintf(metrics,"step,train_loss,validation_loss,learning_rate,train_perplexity,validation_perplexity,elapsed_seconds\n") < 0 ||
+    if (fprintf(metrics,"step,train_loss,validation_loss,learning_rate,train_perplexity,validation_perplexity,elapsed_seconds,validation_step,validation_fresh\n") < 0 ||
         fflush(metrics) != 0)
         die("could not write metrics CSV header");
     /* Use the same high-resolution monotonic clock as the stage profiler.
@@ -324,6 +324,8 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     int gradient_norm_count = 0;
     int clipped_steps = 0;
     float last_validation_loss=NAN;
+    int64_t last_validation_step = -1;
+    float last_reported_train_loss = NAN;
     float best_validation_loss=INFINITY;
     int64_t best_validation_step=initial_step;
 
@@ -442,12 +444,16 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         train_loss_sum += loss;
         train_loss_count++;
 
-        if ((local_step + 1) % options.log_interval == 0 ||
-            local_step == options.steps - 1 ||
-            stop_file_exists(options.stop_file)) {
-            if ((opt->step % options.validation_interval)==0 ||
-                local_step==options.steps-1 || stop_file_exists(options.stop_file) ||
-                !isfinite(last_validation_loss)) {
+        /* Validation uses global optimizer steps, independently of the
+           segment-local log cadence. Bootstrap the first log only if no
+           scheduled validation has happened yet. Emit the union of events. */
+        const bool stop_requested = stop_file_exists(options.stop_file);
+        const bool final_update = local_step == options.steps - 1 || stop_requested;
+        const bool log_due = (local_step + 1) % options.log_interval == 0;
+        const bool validation_due = opt->step % options.validation_interval == 0 ||
+            final_update || (log_due && last_validation_step < 0);
+        if (log_due || validation_due) {
+            if (validation_due) {
                 stage_started = now_seconds();
                 last_validation_loss=evaluate_loss(model,temp,all_ids,
                     options.corpus_sources,options.corpus_source_count,
@@ -460,9 +466,10 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
                         rng, tokenizer_hash);
                     die("validation loss evaluation failed");
                 }
+                last_validation_step = opt->step;
             }
             const float validation_loss=last_validation_loss;
-            if (validation_loss < best_validation_loss) {
+            if (validation_due && validation_loss < best_validation_loss) {
                 best_validation_loss = validation_loss;
                 best_validation_step = opt->step;
                 if (!options.diagnostics_only) {
@@ -478,6 +485,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
 
             const double average_train_loss =
                 train_loss_sum / (double)train_loss_count;
+            last_reported_train_loss = (float)average_train_loss;
 
             const double elapsed = now_seconds() - training_started;
             const double mean_gradient_norm = gradient_norm_count > 0
@@ -494,19 +502,22 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             const int remaining_steps = options.steps - (local_step + 1);
             const double eta_seconds = steps_per_second > 0.0
                 ? (double)remaining_steps / steps_per_second : 0.0;
-            printf("%5lld | %10.4f | %10.4f | %.7f | grad %.3f/%.3f clipped %d/%d | %.0f tokens %.2f steps/s %.0f tok/s ETA %.0f s | best %.4f @ %lld\n",
+            printf("%5lld | %10.4f | %10.4f | %.7f | grad %.3f/%.3f clipped %d/%d | %.0f tokens %.2f steps/s %.0f tok/s ETA %.0f s | best %.4f @ %lld | valid %s @ %lld\n",
                 (long long)opt->step,(float)average_train_loss,validation_loss,
                 opt->lr,mean_gradient_norm,gradient_norm_max,clipped_steps,
                 gradient_norm_count,tokens_processed,steps_per_second,tokens_per_second,
-                eta_seconds,best_validation_loss,(long long)best_validation_step);
-            fprintf(metrics,"%lld,%.7f,%.7f,%.9g,%.7f,%.7f,%.3f\n",
+                eta_seconds,best_validation_loss,(long long)best_validation_step,
+                validation_due ? "fresh" : "cached",(long long)last_validation_step);
+            if (fprintf(metrics,"%lld,%.7f,%.7f,%.9g,%.7f,%.7f,%.3f,%lld,%d\n",
                 (long long)opt->step,(float)average_train_loss,validation_loss,opt->lr,
-                expf((float)average_train_loss),expf(validation_loss),elapsed);
-            fflush(metrics);
+                expf((float)average_train_loss),expf(validation_loss),elapsed,
+                (long long)last_validation_step,validation_due ? 1 : 0) < 0 ||
+                fflush(metrics) != 0)
+                die("could not write metrics CSV row");
             train_loss_sum=0.0; train_loss_count=0;
             gradient_norm_sum=0.0; gradient_norm_max=0.0;
             gradient_norm_count=0; clipped_steps=0;
-            if (stop_file_exists(options.stop_file)) {
+            if (stop_requested || stop_file_exists(options.stop_file)) {
                 printf("Cooperative stop requested; saving checkpoint and stopping after optimizer step %lld.\n",
                     (long long)opt->step);
                 break;
@@ -526,7 +537,6 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     const double segment_wall_seconds = now_seconds() - training_started;
     const double segment_pause_seconds = paused_total_seconds;
     const double training_seconds = segment_wall_seconds;
-    fclose(metrics);
     printf("\nTraining segment complete: %lld -> %lld\n",
         (long long)initial_step, (long long)final_step);
 
@@ -536,14 +546,37 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         options.corpus_sources, options.corpus_source_count, options.corpus_mix,
         false, options.validation_batches, options.batch_size,
         options.sequence_length, options.learning_baseline ? &final_train_accuracy : NULL);
-    const float final_validation_loss = evaluate_loss(model, temp, all_ids,
-        options.corpus_sources, options.corpus_source_count, options.corpus_mix,
-        true, options.validation_batches, options.batch_size,
-        options.sequence_length, options.learning_baseline ? &final_validation_accuracy : NULL);
+    /* A normal final update already evaluated exactly these windows. Only
+       repeat validation when accuracy was requested or the final step was
+       not evaluated (e.g. a stop observed between updates or while paused). */
+    const bool final_needs_validation = last_validation_step != final_step;
+    const float final_validation_loss = final_needs_validation || options.learning_baseline
+        ? evaluate_loss(model, temp, all_ids,
+            options.corpus_sources, options.corpus_source_count, options.corpus_mix,
+            true, options.validation_batches, options.batch_size,
+            options.sequence_length, options.learning_baseline ? &final_validation_accuracy : NULL)
+        : last_validation_loss;
     profile_validation_seconds += now_seconds() - stage_started;
     if (!isfinite(final_train_loss) || !isfinite(final_validation_loss))
         die("final loss diagnostics are unavailable");
-    if (final_validation_loss < best_validation_loss) {
+    /* A stop observed between updates may leave a pending train interval,
+       or a cached row at this same step. Append its actual measurement.
+       A same-step cached->fresh pair is allowed only at the end. */
+    if (!options.diagnostics_only && final_step > initial_step && final_needs_validation) {
+        const float report_train = train_loss_count > 0
+            ? (float)(train_loss_sum / train_loss_count) : last_reported_train_loss;
+        if (!isfinite(report_train))
+            die("final training interval loss is unavailable");
+        if (fprintf(metrics,"%lld,%.7f,%.7f,%.9g,%.7f,%.7f,%.3f,%lld,1\n",
+            (long long)final_step,report_train,final_validation_loss,opt->lr,
+            expf(report_train),expf(final_validation_loss),segment_wall_seconds,
+            (long long)final_step) < 0 || fflush(metrics) != 0)
+            die("could not write final metrics CSV row");
+        printf("Final validation fresh @ %lld: %.4f\n",
+            (long long)final_step,final_validation_loss);
+    }
+    if (fclose(metrics) != 0) die("could not close metrics CSV");
+    if (final_needs_validation && final_validation_loss < best_validation_loss) {
         best_validation_loss = final_validation_loss;
         best_validation_step = opt->step;
         if (!options.diagnostics_only) {

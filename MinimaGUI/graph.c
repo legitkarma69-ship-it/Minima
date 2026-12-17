@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <wchar.h>
 #include <string.h>
+#include <math.h>
 #include "graph.h"
 
 #ifndef _countof
@@ -19,6 +20,8 @@ static HGDIOBJ g_graph_back_old_bitmap;
 static int g_graph_back_width, g_graph_back_height;
 static float g_graph_train[512], g_graph_valid[512];
 static int g_graph_count;
+static long long g_graph_step[512], g_graph_validation_step[512];
+static int g_graph_fresh[512]; /* -1 legacy/unknown, 0 cached, 1 fresh */
 
 static int graph_scale_px(int value) {
     return MulDiv(value, (int)(g_graph_dpi ? g_graph_dpi : 96), 96);
@@ -39,6 +42,8 @@ void minima_graph_refresh(void) {
     if (!file) return;
 
     char line[512];
+    if (!fgets(line, sizeof(line), file)) { fclose(file); return; }
+    const int marked = strstr(line, ",validation_step,validation_fresh") != NULL;
     if (fseek(file, 0, SEEK_END) == 0) {
         long end = ftell(file);
         long start = end > 262144 ? end - 262144 : 0;
@@ -51,15 +56,30 @@ void minima_graph_refresh(void) {
         }
     }
     while (fgets(line, sizeof(line), file)) {
-        double step, train, valid, lr, train_ppl, valid_ppl, elapsed;
-        if (sscanf_s(line, "%lf,%lf,%lf,%lf,%lf,%lf,%lf", &step, &train, &valid, &lr, &train_ppl, &valid_ppl, &elapsed) == 7) {
+        if (!strchr(line, '\n')) continue; /* live partial write */
+        long long step, evaluated = -1;
+        double train, valid, lr, train_ppl, valid_ppl, elapsed;
+        int fresh = -1;
+        const int count = sscanf_s(line, "%lld,%lf,%lf,%lf,%lf,%lf,%lf,%lld,%d",
+            &step, &train, &valid, &lr, &train_ppl, &valid_ppl, &elapsed,
+            &evaluated, &fresh);
+        if (count == (marked ? 9 : 7) && step >= 0 &&
+            isfinite((float)train) && isfinite((float)valid) &&
+            (!marked || (evaluated >= 0 &&
+             ((fresh == 1 && evaluated == step) || (fresh == 0 && evaluated < step))))) {
             if (g_graph_count == 512) {
                 memmove(g_graph_train, g_graph_train + 1, 511 * sizeof(float));
                 memmove(g_graph_valid, g_graph_valid + 1, 511 * sizeof(float));
+                memmove(g_graph_step, g_graph_step + 1, 511 * sizeof(long long));
+                memmove(g_graph_validation_step, g_graph_validation_step + 1, 511 * sizeof(long long));
+                memmove(g_graph_fresh, g_graph_fresh + 1, 511 * sizeof(int));
                 g_graph_count = 511;
             }
             g_graph_train[g_graph_count] = (float)train;
             g_graph_valid[g_graph_count] = (float)valid;
+            g_graph_step[g_graph_count] = step;
+            g_graph_validation_step[g_graph_count] = marked ? evaluated : -1;
+            g_graph_fresh[g_graph_count] = marked ? fresh : -1;
             ++g_graph_count;
         }
     }
@@ -150,9 +170,9 @@ LRESULT CALLBACK minima_graph_window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM
                 high = g_graph_train[0];
                 for (int i = 0; i < g_graph_count; ++i) {
                     if (g_graph_train[i] < low) low = g_graph_train[i];
-                    if (g_graph_valid[i] < low) low = g_graph_valid[i];
+                    if (g_graph_fresh[i] != 0 && g_graph_valid[i] < low) low = g_graph_valid[i];
                     if (g_graph_train[i] > high) high = g_graph_train[i];
-                    if (g_graph_valid[i] > high) high = g_graph_valid[i];
+                    if (g_graph_fresh[i] != 0 && g_graph_valid[i] > high) high = g_graph_valid[i];
                 }
                 if (high - low < 0.001f) high = low + 0.001f;
             }
@@ -168,20 +188,37 @@ LRESULT CALLBACK minima_graph_window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM
                 TextOutW(back, graph_scale_px(3), y - graph_scale_px(7), label, (int)wcslen(label));
             }
 
-            if (g_graph_count > 1) {
+            if (g_graph_count > 0) {
+                const double first = (double)g_graph_step[0];
+                const double span = (double)g_graph_step[g_graph_count - 1] - first;
                 for (int series = 0; series < 2; ++series) {
                     SelectObject(back, series ? g_graph_valid_pen : g_graph_train_pen);
+                    int drawn = 0;
                     for (int i = 0; i < g_graph_count; ++i) {
+                        if (series && g_graph_fresh[i] == 0) continue;
                         const float value = series ? g_graph_valid[i] : g_graph_train[i];
-                        const int x = left + (right - left) * i / (g_graph_count - 1);
+                        const int x = left + (span > 0.0
+                            ? (int)((right-left)*((double)g_graph_step[i]-first)/span) : 0);
                         const int y = bottom - (int)((value - low) / (high - low) * (bottom - top));
-                        if (i == 0) MoveToEx(back, x, y, NULL);
-                        else LineTo(back, x, y);
+                        if (drawn) LineTo(back, x, y);
+                        else MoveToEx(back, x, y, NULL);
+                        if (series) {
+                            const int radius = graph_scale_px(2);
+                            Ellipse(back, x-radius, y-radius, x+radius+1, y+radius+1);
+                            MoveToEx(back, x, y, NULL);
+                        }
+                        ++drawn;
                     }
                 }
-                wchar_t legend[96];
-                swprintf_s(legend, _countof(legend), L"Train %.3f   Valid %.3f",
-                    g_graph_train[g_graph_count - 1], g_graph_valid[g_graph_count - 1]);
+                wchar_t legend[128];
+                const int last = g_graph_count - 1;
+                if (g_graph_fresh[last] < 0)
+                    swprintf_s(legend, _countof(legend), L"Train %.3f   Valid %.3f (legacy unmarked)",
+                        g_graph_train[last], g_graph_valid[last]);
+                else
+                    swprintf_s(legend, _countof(legend), L"Train %.3f   Valid %.3f (%ls @ %lld)",
+                        g_graph_train[last], g_graph_valid[last],
+                        g_graph_fresh[last] ? L"fresh" : L"cached", g_graph_validation_step[last]);
                 SetTextColor(back, RGB(35,105,190));
                 TextOutW(back, left, bottom + graph_scale_px(5), legend, (int)wcslen(legend));
             } else {
