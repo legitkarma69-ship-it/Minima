@@ -449,13 +449,13 @@ void model_backward(Model* model, Gradients* grads, Activations* act,
     float* dx_norm = act->dx_norm;
 
     // Tied output head: input-side embedding gradients are added later.
-    minima_lm_head_backward_dispatch(dx_norm, grads->tok_emb, act->x_norm,
-        model->tok_emb, dlogits, (int)n, dim, vocab);
+    PROFILE_KERNEL(KP_BACKWARD_HEAD, minima_lm_head_backward_dispatch(dx_norm, grads->tok_emb, act->x_norm,
+        model->tok_emb, dlogits, (int)n, dim, vocab));
 
     // Final RMSNorm.
     memset(dx, 0, dim_bytes);
-    rmsnorm_backward_batch(dx, grads->rms_final_scale,
-        act->x, model->rms_final_scale, dx_norm, n, dim, 1e-5f);
+    PROFILE_KERNEL(KP_BACKWARD_NORM, rmsnorm_backward_batch(dx, grads->rms_final_scale,
+        act->x, model->rms_final_scale, dx_norm, n, dim, 1e-5f));
 
     // Reverse transformer layers.
     for (int layer = n_layers - 1; layer >= 0; layer--) {
@@ -475,38 +475,38 @@ void model_backward(Model* model, Gradients* grads, Activations* act,
 
         // Recompute this layer's FFN-normalized input. x_norm was reused
         // by later layers and by the final normalization during forward.
-        for (size_t i = 0; i < n; i++)
+        PROFILE_KERNEL(KP_BACKWARD_NORM_RECOMPUTE, for (size_t i = 0; i < n; i++)
             rmsnorm(act->x_norm + i * dim, x_ffn + i * dim,
-                model->rms2_scale + (size_t)layer * dim, dim, 1e-5f);
+                model->rms2_scale + (size_t)layer * dim, dim, 1e-5f));
 
         // FFN down projection: d(ffn_out) = d(output) * W_down.
         memset(act->dffn, 0, ffn_count * sizeof(float));
-        matmul_backward(act->dffn,
+        PROFILE_KERNEL(KP_BACKWARD_FFN, matmul_backward(act->dffn,
             grads->ffn_down + (size_t)layer * dim * ffn_dim,
-            ffn_out, w_down, dx, (int)n, ffn_dim, dim);
+            ffn_out, w_down, dx, (int)n, ffn_dim, dim));
 
         // SwiGLU: ffn_out = up * SiLU(gate).
-        for (size_t i = 0; i < ffn_count; i++) {
+        PROFILE_KERNEL(KP_BACKWARD_SWIGLU, for (size_t i = 0; i < ffn_count; i++) {
             const float s = silu(gate[i]);
             act->dup[i] = act->dffn[i] * s;
             act->dgate[i] = act->dffn[i] * up[i] *
                 silu_derivative(gate[i]);
-        }
+        });
 
         // Backpropagate both FFN projections into the normalized input.
         memset(dx_norm, 0, dim_bytes);
-        matmul_backward(dx_norm,
+        PROFILE_KERNEL(KP_BACKWARD_FFN, matmul_backward(dx_norm,
             grads->ffn_up + (size_t)layer * ffn_dim * dim,
-            act->x_norm, w_up, act->dup, (int)n, dim, ffn_dim);
-        matmul_backward(dx_norm,
+            act->x_norm, w_up, act->dup, (int)n, dim, ffn_dim));
+        PROFILE_KERNEL(KP_BACKWARD_FFN, matmul_backward(dx_norm,
             grads->ffn_gate + (size_t)layer * ffn_dim * dim,
-            act->x_norm, w_gate, act->dgate, (int)n, dim, ffn_dim);
+            act->x_norm, w_gate, act->dgate, (int)n, dim, ffn_dim));
 
         // RMSNorm-2 backward, then add the FFN residual identity gradient.
-        rmsnorm_backward_batch(dx_tmp,
+        PROFILE_KERNEL(KP_BACKWARD_NORM, rmsnorm_backward_batch(dx_tmp,
             grads->rms2_scale + (size_t)layer * dim,
             x_ffn, model->rms2_scale + (size_t)layer * dim,
-            dx_norm, n, dim, 1e-5f);
+            dx_norm, n, dim, 1e-5f));
         for (size_t i = 0; i < n * (size_t)dim; i++)
             dx_tmp[i] += dx[i];
 
@@ -527,36 +527,36 @@ void model_backward(Model* model, Gradients* grads, Activations* act,
             (size_t)layer * qkv_dim * dim;
 
         // Recompute the normalized attention input.
-        for (size_t i = 0; i < n; i++)
+        PROFILE_KERNEL(KP_BACKWARD_NORM_RECOMPUTE, for (size_t i = 0; i < n; i++)
             rmsnorm(act->x_norm + i * dim, x_attn + i * dim,
-                model->rms1_scale + (size_t)layer * dim, dim, 1e-5f);
+                model->rms1_scale + (size_t)layer * dim, dim, 1e-5f));
 
         // Output projection backward.
         memset(act->dattn, 0, dim_bytes);
-        matmul_backward(act->dattn,
+        PROFILE_KERNEL(KP_BACKWARD_ATTENTION_OUTPUT, matmul_backward(act->dattn,
             grads->attn_proj + (size_t)layer * dim * dim,
-            attn_out, w_proj, dx, (int)n, dim, dim);
+            attn_out, w_proj, dx, (int)n, dim, dim));
 
         // Attention backward uses the preserved forward QKV cache.
         memset(act->dqkv, 0,
             n * (size_t)qkv_dim * sizeof(float));
-        attention_backward(act->dqkv, qkv, act->dattn,
+        PROFILE_KERNEL(KP_BACKWARD_ATTENTION, attention_backward(act->dqkv, qkv, act->dattn,
             act->attention_scores, batch, seq, dim, n_heads, n_kv_heads,
-            head_dim, kv_dim, qkv_dim);
-        rotary_apply_qkv(act->dqkv, batch, seq, n_heads, n_kv_heads,
-            head_dim, qkv_dim, 0, 1);
+            head_dim, kv_dim, qkv_dim));
+        PROFILE_KERNEL(KP_BACKWARD_ROPE, rotary_apply_qkv(act->dqkv, batch, seq, n_heads, n_kv_heads,
+            head_dim, qkv_dim, 0, 1));
 
         // QKV projection backward.
         memset(dx_norm, 0, dim_bytes);
-        matmul_backward(dx_norm,
+        PROFILE_KERNEL(KP_BACKWARD_QKV, matmul_backward(dx_norm,
             grads->attn_qkv + (size_t)layer * qkv_dim * dim,
-            act->x_norm, w_qkv, act->dqkv, (int)n, dim, qkv_dim);
+            act->x_norm, w_qkv, act->dqkv, (int)n, dim, qkv_dim));
 
         // RMSNorm-1 backward, then add the attention residual gradient.
-        rmsnorm_backward_batch(dx_tmp,
+        PROFILE_KERNEL(KP_BACKWARD_NORM, rmsnorm_backward_batch(dx_tmp,
             grads->rms1_scale + (size_t)layer * dim,
             x_attn, model->rms1_scale + (size_t)layer * dim,
-            dx_norm, n, dim, 1e-5f);
+            dx_norm, n, dim, 1e-5f));
         for (size_t i = 0; i < n * (size_t)dim; i++)
             dx_tmp[i] += dx[i];
 
@@ -568,7 +568,7 @@ void model_backward(Model* model, Gradients* grads, Activations* act,
     }
 
     // Token-embedding gradients.
-    for (int b = 0; b < batch; b++) {
+    PROFILE_KERNEL(KP_BACKWARD_EMBEDDING, for (int b = 0; b < batch; b++) {
         for (int t = 0; t < seq; t++) {
             const uint16_t id = tokens[b * seq + t];
             if (id >= vocab) continue;
@@ -579,5 +579,5 @@ void model_backward(Model* model, Gradients* grads, Activations* act,
                 token_grad[d] += row_grad[d];
             }
         }
-    }
+    });
 }

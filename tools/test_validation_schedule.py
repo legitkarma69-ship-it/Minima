@@ -56,11 +56,12 @@ def main():
             return common + ["--steps", str(steps), "--log-interval", str(log),
                 "--validation-interval", str(val), "--checkpoint-dir", str(ckpt),
                 "--metrics", str(root/(name+".csv"))] + (["--resume"] if resume else [])
-        def run(name, steps, log, val, ckpt, resume=False):
-            subprocess.run(command(name,steps,log,val,ckpt,resume)+[str(corpus)],
+        def run(name, steps, log, val, ckpt, resume=False, profile=False):
+            subprocess.run(command(name,steps,log,val,ckpt,resume)+
+                           (["--profile-kernels"] if profile else [])+[str(corpus)],
                            cwd=root, check=True, timeout=120)
             return read_metrics(root/(name+".csv"))
-        rows, fresh = run("whole", 11, 4, 3, root/"whole")
+        rows, fresh = run("whole", 11, 4, 3, root/"whole", profile=True)
         assert fresh == [3,6,9,11], fresh
         assert [int(r["step"]) for r in rows] == [3,4,6,8,9,11]
         rows, fresh = run("split_a", 5, 4, 3, root/"split")

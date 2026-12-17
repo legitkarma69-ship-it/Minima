@@ -50,6 +50,41 @@ def nonnegative(obj: dict, key: str) -> float:
     return n
 
 
+KERNELS = ("forward_embedding", "forward_norm", "forward_qkv", "forward_rope", "forward_attention", "forward_attention_output", "forward_ffn", "forward_swiglu", "forward_head", "backward_head", "backward_norm", "backward_norm_recompute", "backward_ffn", "backward_swiglu", "backward_attention_output", "backward_attention", "backward_rope", "backward_qkv", "backward_embedding", "gradient_zero", "gradient_clip",)
+
+
+def kernel_measurements(log: str, steps: int, layers: int, train: dict) -> dict:
+    profile = record(log, "PERF_KERNEL_JSON ")
+    if (profile.get("initial_step"), profile.get("final_step")) != (0, steps):
+        raise ValueError("kernel profile workload mismatch")
+    kernels = profile.get("kernels")
+    if not isinstance(kernels, dict) or set(kernels) != set(KERNELS):
+        raise ValueError("kernel profile regions mismatch")
+    result = {}
+    for name in KERNELS:
+        row = kernels[name]
+        if not isinstance(row, dict):
+            raise ValueError("invalid kernel region")
+        multiplier = (2 * layers + 1 if name in ("forward_norm", "backward_norm") else
+                      3 * layers if name in ("forward_ffn", "backward_ffn") else
+                      2 * layers if name == "backward_norm_recompute" else
+                      1 if name in ("forward_embedding", "forward_head", "backward_head",
+                                   "backward_embedding", "gradient_zero", "gradient_clip") else layers)
+        if type(row.get("calls")) is not int or row["calls"] != steps * multiplier:
+            raise ValueError(f"kernel call count mismatch: {name}")
+        result["kernel_" + name + "_seconds"] = nonnegative(row, "seconds")
+        result["kernel_" + name + "_calls"] = row["calls"]
+    for stage in ("forward", "backward"):
+        total = sum(result["kernel_" + name + "_seconds"] for name in KERNELS
+                    if name.startswith(stage + "_") or
+                    (stage == "backward" and name.startswith("gradient_")))
+        # Independent wall timers; allow tiny reporting/clock rounding error.
+        if total > train[stage + "_seconds"] + 1e-5:
+            raise ValueError(f"overlapping or invalid {stage} kernel timings")
+        result["kernel_" + stage + "_other_seconds"] = max(0, train[stage + "_seconds"] - total)
+    return result
+
+
 def summarize(log: str, meta: dict, threads: int, steps: int,
               batch: int, sequence: int, process_wall: float) -> dict:
     t = record(log, "PERF_TRAIN_JSON ")
@@ -84,7 +119,10 @@ def summarize(log: str, meta: dict, threads: int, steps: int,
             os_stats["openmp_max_threads"] != threads or os_stats["pointer_bits"] != 64):
         raise ValueError("missing or inconsistent Windows process measurements")
     cpu_seconds = os_stats["user_cpu_seconds"] + os_stats["kernel_cpu_seconds"]
-    return {**t, **e, **os_stats, "threads": threads, "process_wall_seconds": process_wall,
+    kernels = kernel_measurements(log, steps, meta["model"]["layers"], t) if meta.get("kernel_profile") else {}
+    return {**t, **e, **os_stats, **kernels, "threads": threads,
+            "cpu_forward_backend": meta.get("cpu_forward_backend", "unknown"),
+            "cpu_backward_backend": meta.get("cpu_backward_backend", "unknown"), "process_wall_seconds": process_wall,
             "process_cpu_seconds": cpu_seconds,
             "mean_logical_cpus_used": cpu_seconds / process_wall,
             "end_to_end_tokens_per_second": t["target_tokens"] / process_wall,
@@ -101,19 +139,21 @@ def identity(meta: dict) -> tuple:
     values = tuple(meta[k] for k in keys)
     if any(not isinstance(x, str) or not x for x in values):
         raise ValueError("missing benchmark identity")
-    return values + (json.dumps(meta["model"], sort_keys=True),
+    return values + (meta.get("kernel_profile"), meta.get("cpu_forward_backend"),
+                     meta.get("cpu_backward_backend"),
+                     json.dumps(meta["model"], sort_keys=True),
                      json.dumps(settings, sort_keys=True),
                      json.dumps(meta["data"], sort_keys=True))
 
 
-def invoke(command: list[str], directory: Path, timeout: int = 3600) -> tuple[str, float]:
+def invoke(command: list[str], directory: Path, timeout: int = 3600, env=None) -> tuple[str, float]:
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "command.json").write_text(
         json.dumps(command, indent=2), encoding="utf-8")
     started = time.perf_counter()
     with (directory / "engine.log").open("wb") as log:
         proc = subprocess.run(command, cwd=directory, stdout=log,
-                              stderr=subprocess.STDOUT, check=False, timeout=timeout)
+                              stderr=subprocess.STDOUT, check=False, timeout=timeout, env=env)
     elapsed = time.perf_counter() - started
     output = (directory / "engine.log").read_text(encoding="utf-8", errors="replace")
     if proc.returncode:
@@ -129,6 +169,8 @@ def main() -> int:
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--threads", type=int, nargs="+", default=[1, 2, 4, 8, 16])
     p.add_argument("--thread-sweep", help="Comma-separated alternative to --threads, e.g. 1,2,4,8,16")
+    p.add_argument("--profile-kernels", action="store_true", help="Opt-in training kernel timing")
+    p.add_argument("--backend", choices=("auto", "portable", "avx2-forward"), help="Override MINIMA_CPU_BACKEND for this benchmark only")
     p.add_argument("--repeats", type=int, default=3)
     p.add_argument("--timeout", type=int, default=3600, help="Maximum seconds per engine process")
     p.add_argument("--steps", type=int, default=100)
@@ -194,6 +236,9 @@ def main() -> int:
                         ("--source-weights", a.source_weights)):
         if value is not None:
             base.extend((flag, str(value)))
+    child_env = os.environ.copy()
+    if a.backend is not None:
+        child_env["MINIMA_CPU_BACKEND"] = a.backend
     cpu_name = platform.processor()
     if os.name == "nt":
         try:
@@ -213,12 +258,14 @@ def main() -> int:
                 "logical_cpus": os.cpu_count(), "machine_notes": a.machine_notes,
                 "external_limits_claimed": {"cpu_cap_percent": a.cpu_cap_percent, "process_commit_cap_gb": a.process_commit_cap_gb},
                 "thread_counts": a.threads, "repeats": a.repeats,
+                "kernel_profile": a.profile_kernels,
+                "requested_cpu_backend": child_env.get("MINIMA_CPU_BACKEND", "auto"),
                 "steps": a.steps, "base_command": base}
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     try:
         tokenizer_dir = output / "tokenizer"
         _, fit_wall = invoke(base + ["--threads", "1", "--retrain-tokenizer-only",
-                                     *map(str, corpora)], tokenizer_dir, a.timeout)
+                                     *map(str, corpora)], tokenizer_dir, a.timeout, child_env)
         tokenizer = tokenizer_dir / "checkpoints" / "minima.bpe"
         manifest["tokenizer_file_sha256"] = sha256(tokenizer)
         manifest["tokenizer_build_process_seconds"] = fit_wall
@@ -243,8 +290,16 @@ def main() -> int:
                                   "--checkpoint-interval", str(a.steps),
                                   "--checkpoint-retention", "0", "--metrics", "metrics.csv",
                                   *map(str, corpora)]
-                log, elapsed = invoke(command, directory, a.timeout)
+                if a.profile_kernels:
+                    command.insert(1, "--profile-kernels")
+                log, elapsed = invoke(command, directory, a.timeout, child_env)
                 meta = json.loads((directory / "metrics.csv.meta.json").read_text(encoding="utf-8"))
+                if a.profile_kernels and meta.get("kernel_profile") is not True:
+                    raise ValueError("engine did not enable requested kernel profiling")
+                if a.backend is not None and ("cpu_forward_backend" not in meta or "cpu_backward_backend" not in meta):
+                    raise ValueError("engine did not record effective CPU backends")
+                if a.backend == "portable" and (meta["cpu_forward_backend"], meta["cpu_backward_backend"]) != ("portable-blocked", "portable-tiled"):
+                    raise ValueError("requested portable backend was not selected")
                 key = identity(meta)
                 if reference is None:
                     reference = key
@@ -287,6 +342,12 @@ def main() -> int:
                             "median_end_to_end_tokens_per_second": statistics.median(r["end_to_end_tokens_per_second"] for r in group),
                             "median_final_validation_loss": statistics.median(r["final_validation_loss"] for r in group),
                             "median_core_stage_seconds": {k: statistics.median(r[k] for r in group) for k in CORE}})
+        if a.profile_kernels:
+            for row in summary:
+                group = [r for r in rows if r["threads"] == row["threads"]]
+                row["median_kernel_ms_per_step"] = {
+                    k: 1000 * statistics.median(r["kernel_" + k + "_seconds"] for r in group) / a.steps
+                    for k in (*KERNELS, "forward_other", "backward_other")}
         baseline = summary[0]["median_core_tokens_per_second"]
         for row in summary:
             row["core_speedup_vs_lowest_threads"] = row["median_core_tokens_per_second"] / baseline
@@ -298,8 +359,12 @@ def main() -> int:
         if any(r[k] != hardware[k] for r in rows for k in hardware_keys):
             raise ValueError("hardware/build counters changed between trials")
         manifest["hardware"] = hardware
+        manifest["effective_cpu_backends"] = {
+            k: rows[0][k] for k in ("cpu_forward_backend", "cpu_backward_backend")}
         report = {"schema_version": 2, "status": "completed", "baseline_threads": summary[0]["threads"],
                   "results": summary, "hardware": hardware,
+                  "kernel_profile": a.profile_kernels,
+                  "effective_cpu_backends": manifest["effective_cpu_backends"],
                   "fastest_core_threads": max(summary, key=lambda r: r["median_core_tokens_per_second"])["threads"]}
         (output / "summary.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
         lines = ["# Minima CPU scaling benchmark", "",
@@ -318,6 +383,17 @@ def main() -> int:
                   "Average CPU use is process CPU seconds divided by external elapsed time, not system CPU load. "
                   "A short CI run is a correctness smoke test, not sustained target-hardware evidence. "
                   "Losses are sampled nats per token, not independently measured language quality."]
+        lines += ["", f"Effective CPU backends: {manifest['effective_cpu_backends']}."]
+        if a.profile_kernels:
+            lines += ["", "## Training kernel profile (median ms/update)", "",
+                      "Timed regions are non-nested wall time; exclude validation and final diagnostics. "
+                      "Other = enclosing stage minus timed regions. Profiling has overhead; compare like modes."]
+            for row in summary:
+                lines += ["", f"### {row['threads']} threads", "",
+                          "| Region | ms/update |", "|---|---:|"]
+                for name, ms in sorted(row["median_kernel_ms_per_step"].items(),
+                                       key=lambda item: -item[1]):
+                    lines.append(f"| {name} | {ms:.6f} |")
         (output / "report.md").write_text("\n".join(lines)+"\n", encoding="utf-8")
         manifest["status"] = "completed"
         (output / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")

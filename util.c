@@ -72,6 +72,52 @@ double now_seconds(void) {
     return (double)t.QuadPart / (double)freq.QuadPart;
 }
 
+// -------------------- Optional training kernel timing --------------------
+bool minima_kernel_profile_active = false;
+static double kernel_seconds[KP_COUNT];
+static uint64_t kernel_calls[KP_COUNT];
+static const char* const kernel_names[KP_COUNT] = {
+    "forward_embedding",
+    "forward_norm",
+    "forward_qkv",
+    "forward_rope",
+    "forward_attention",
+    "forward_attention_output",
+    "forward_ffn",
+    "forward_swiglu",
+    "forward_head",
+    "backward_head",
+    "backward_norm",
+    "backward_norm_recompute",
+    "backward_ffn",
+    "backward_swiglu",
+    "backward_attention_output",
+    "backward_attention",
+    "backward_rope",
+    "backward_qkv",
+    "backward_embedding",
+    "gradient_zero",
+    "gradient_clip"
+};
+void minima_kernel_profile_reset(void) {
+    minima_kernel_profile_active = false;
+    memset(kernel_seconds, 0, sizeof(kernel_seconds));
+    memset(kernel_calls, 0, sizeof(kernel_calls));
+}
+void minima_kernel_profile_add(KernelProfileRegion region, double started) {
+    kernel_seconds[region] += now_seconds() - started;
+    ++kernel_calls[region];
+}
+void minima_kernel_profile_report(int64_t initial_step, int64_t final_step) {
+    printf("PERF_KERNEL_JSON {\"schema_version\":1,\"initial_step\":%lld,\"final_step\":%lld,\"kernels\":{",
+        (long long)initial_step, (long long)final_step);
+    for (int i=0; i<KP_COUNT; ++i)
+        printf("%s\"%s\":{\"seconds\":%.9g,\"calls\":%llu}",
+            i ? "," : "", kernel_names[i], kernel_seconds[i],
+            (unsigned long long)kernel_calls[i]);
+    printf("}}\n");
+}
+
 // -------------------- Fatal --------------------
 
 void die(const char* fmt, ...) {

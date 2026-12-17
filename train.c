@@ -248,6 +248,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     uint16_t* batch_targets;
 
     const int64_t initial_step = opt->step;
+    minima_kernel_profile_reset();
     if (!options.diagnostics_only && options.steps > 0 &&
         (int64_t)options.steps > opt->schedule_total_steps - opt->step)
         die("requested %d steps exceed the remaining LR schedule horizon (%lld steps remain)",
@@ -371,8 +372,10 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         profile_sampling_seconds += now_seconds() - stage_started;
 
         stage_started = now_seconds();
+        minima_kernel_profile_active = options.profile_kernels;
         float* logits = model_forward(model, &act,
             batch_tokens, options.batch_size, options.sequence_length);
+        minima_kernel_profile_active = false;
         profile_forward_seconds += now_seconds() - stage_started;
         if (!logits) die("model_forward failed");
 
@@ -389,12 +392,16 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         }
 
         stage_started = now_seconds();
-        gradients_zero(grads, model);
+        minima_kernel_profile_active = options.profile_kernels;
+        PROFILE_KERNEL(KP_GRADIENT_ZERO, gradients_zero(grads, model));
         model_backward(model, grads, &act, logits,
             batch_tokens, options.batch_size, options.sequence_length);
         bool gradient_was_clipped = false;
-        const double gradient_norm = gradients_clip_global_norm(grads, model,
-            options.grad_clip_norm, &gradient_was_clipped);
+        double gradient_norm;
+        PROFILE_KERNEL(KP_GRADIENT_CLIP,
+            gradient_norm = gradients_clip_global_norm(grads, model,
+                options.grad_clip_norm, &gradient_was_clipped));
+        minima_kernel_profile_active = false;
         profile_backward_seconds += now_seconds() - stage_started;
         if (!isfinite(gradient_norm)) {
             save_recovery_checkpoint(checkpoint_path, "non-finite gradient norm",
@@ -629,6 +636,8 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         profile_backward_seconds, profile_optimizer_seconds,
         profile_validation_seconds, profile_checkpoint_seconds,
         (double)final_train_loss, (double)final_validation_loss);
+    if (options.profile_kernels)
+        minima_kernel_profile_report(initial_step, final_step);
     printf("  total optimizer steps: %lld\n",(long long)opt->step);
     printf("  checkpoint status: %s (minima.model)\n",
         options.diagnostics_only ? "unchanged" : "saved");

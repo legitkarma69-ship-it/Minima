@@ -42,6 +42,7 @@ typedef struct {
     size_t tokenizer_sample_bytes;
     bool tokenizer_spread;
     bool diagnostics_only;
+    bool profile_kernels; /* optional training-only kernel wall timing */
     bool learning_baseline; /* opt-in, fixed-window before/after measurements */
     CorpusMixMode corpus_mix;
     const TrainSourceSpan* corpus_sources;

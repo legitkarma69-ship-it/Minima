@@ -87,6 +87,7 @@ typedef struct {
     bool tokenizer_spread;
     bool tokenizer_only;
     bool preflight_only;
+    bool profile_kernels;
     bool learning_baseline;
     bool allow_training_change;
     bool use_existing_tokenizer;
@@ -142,6 +143,7 @@ static void print_usage(const char* exe) {
     printf("  --use-existing-tokenizer (fresh model using a previously rebuilt minima.bpe)\n");
     printf("  --allow-training-change (explicitly allow changed data or batch/mix/clipping on resume)\n");
     printf("  --preflight-only (read-only resource estimate; no training or artifact writes)\n");
+    printf("  --profile-kernels (opt-in training-only kernel wall-time report)\n");
     printf("  --learning-baseline (measure fixed-window loss and top-1 accuracy before/after training)\n");
     printf("  --diagnostics-only --help\n");
 }
@@ -300,6 +302,9 @@ static bool write_run_metadata(const char* metrics_path,
         (unsigned long long)training_token_hash,
         (unsigned long long)validation_token_hash);
     META_PRINT("  \"metrics_policy\": \"independent-validation-v1\",\n");
+    META_PRINT("  \"kernel_profile\": %s,\n  \"cpu_forward_backend\": \"%s\",\n  \"cpu_backward_backend\": \"%s\",\n",
+        options->profile_kernels ? "true" : "false", minima_cpu_forward_backend_name(),
+        minima_cpu_backend_name());
     META_PRINT("  \"model\": {\"vocab_size\": %d, \"dim\": %d, \"layers\": %d, \"heads\": %d, \"ffn_dim\": %d, \"max_seq\": %d},\n",
         options->model.vocab_size, options->model.dim, options->model.n_layers,
         options->model.n_heads, options->model.ffn_dim, options->model.max_seq);
@@ -360,7 +365,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     o->optimizer=OPTIMIZER_ADAMW; o->optimizer_explicit=false;
     o->learning_rate_explicit=false;
     o->total_steps=DEFAULT_TOTAL_STEPS; o->total_steps_explicit=false;
-    o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false; o->allow_training_change=false; o->learning_baseline=false;
+    o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false; o->allow_training_change=false; o->learning_baseline=false; o->profile_kernels=false;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
@@ -382,6 +387,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
         else if (strcmp(argv[i], "--allow-training-change") == 0) o->allow_training_change=true;
         else if (strcmp(argv[i], "--preflight-only") == 0) o->preflight_only=true;
         else if (strcmp(argv[i], "--learning-baseline") == 0) o->learning_baseline=true;
+        else if (strcmp(argv[i], "--profile-kernels") == 0) o->profile_kernels=true;
         else if (strcmp(argv[i], "--chat") == 0) o->chat_mode=true;
         else if (strcmp(argv[i], "--evaluation-protocol") == 0) o->evaluation_protocol=true;
         else if (strcmp(argv[i], "--steps") == 0 ||
@@ -555,6 +561,8 @@ static int parse_arguments(int argc, char** argv, bool* resume,
             corpus_paths[path_count++] = argv[i];
         }
     }
+    if (o->profile_kernels && (o->chat_mode || o->tokenizer_only || o->preflight_only || *diagnostics_only))
+        die("--profile-kernels requires training mode");
     if (o->learning_baseline && (o->chat_mode || o->tokenizer_only || o->preflight_only))
         die("--learning-baseline requires training or diagnostics-only mode");
     if (o->allow_training_change && (!*resume || o->chat_mode || *diagnostics_only))
@@ -1520,6 +1528,7 @@ int main(int argc, char** argv) {
         .tokenizer_sample_bytes = options.tokenizer_sample_bytes,
         .tokenizer_spread = options.tokenizer_spread,
         .diagnostics_only = diagnostics_only,
+        .profile_kernels = options.profile_kernels,
         .learning_baseline = options.learning_baseline,
         .corpus_mix = options.corpus_mix,
         .corpus_sources = train_sources,

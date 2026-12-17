@@ -175,7 +175,7 @@ float* model_forward(Model* model, Activations* act,
     const size_t layer_stride = n;
 
     // Token embeddings; position is represented by rotary Q/K features.
-    for (int b = 0; b < batch; b++) {
+    PROFILE_KERNEL(KP_FORWARD_EMBEDDING, for (int b = 0; b < batch; b++) {
         for (int t = 0; t < seq; t++) {
             const uint16_t id = tokens[b * seq + t];
             if (id >= vocab) return NULL;
@@ -185,7 +185,7 @@ float* model_forward(Model* model, Activations* act,
             for (int d = 0; d < dim; d++)
                 dst[d] = tok[d];
         }
-    }
+    });
 
     for (int layer = 0; layer < n_layers; layer++) {
         const size_t layer_offset = (size_t)layer * layer_stride;
@@ -201,51 +201,51 @@ float* model_forward(Model* model, Activations* act,
         memcpy(resid_attn, act->x, n * dim * sizeof(float));
 
         // Attention pre-norm and QKV projection.
-        for (size_t i = 0; i < n; i++)
+        PROFILE_KERNEL(KP_FORWARD_NORM, for (size_t i = 0; i < n; i++)
             rmsnorm(act->x_norm + i * dim, resid_attn + i * dim,
-                model->rms1_scale + (size_t)layer * dim, dim, 1e-5f);
+                model->rms1_scale + (size_t)layer * dim, dim, 1e-5f));
 
         const float* w_qkv = model->attn_qkv +
             (size_t)layer * qkv_dim * dim;
-        matmul(qkv, act->x_norm, w_qkv, (int)n, dim, qkv_dim);
-        rotary_apply_qkv(qkv, batch, seq, n_heads, n_kv_heads,
-            head_dim, qkv_dim, 0, 0);
+        PROFILE_KERNEL(KP_FORWARD_QKV, matmul(qkv, act->x_norm, w_qkv, (int)n, dim, qkv_dim));
+        PROFILE_KERNEL(KP_FORWARD_ROPE, rotary_apply_qkv(qkv, batch, seq, n_heads, n_kv_heads,
+            head_dim, qkv_dim, 0, 0));
 
-        attention(attn_out, qkv, act->attention_scores,
+        PROFILE_KERNEL(KP_FORWARD_ATTENTION, attention(attn_out, qkv, act->attention_scores,
             batch, seq, dim, n_heads, n_kv_heads, head_dim,
-            kv_dim, qkv_dim);
+            kv_dim, qkv_dim));
 
         const float* w_proj = model->attn_proj + (size_t)layer * dim * dim;
-        matmul_add(act->x, attn_out, w_proj, (int)n, dim, dim);
+        PROFILE_KERNEL(KP_FORWARD_ATTENTION_OUTPUT, matmul_add(act->x, attn_out, w_proj, (int)n, dim, dim));
 
         // Save the input to this layer's FFN block (after attention residual).
         memcpy(resid_ffn, act->x, n * dim * sizeof(float));
 
         // FFN pre-norm and SwiGLU.
-        for (size_t i = 0; i < n; i++)
+        PROFILE_KERNEL(KP_FORWARD_NORM, for (size_t i = 0; i < n; i++)
             rmsnorm(act->x_norm + i * dim, resid_ffn + i * dim,
-                model->rms2_scale + (size_t)layer * dim, dim, 1e-5f);
+                model->rms2_scale + (size_t)layer * dim, dim, 1e-5f));
 
         const float* w_up = model->ffn_up + (size_t)layer * ffn_dim * dim;
         const float* w_gate = model->ffn_gate + (size_t)layer * ffn_dim * dim;
         const float* w_down = model->ffn_down + (size_t)layer * dim * ffn_dim;
 
-        matmul(up, act->x_norm, w_up, (int)n, dim, ffn_dim);
-        matmul(gate, act->x_norm, w_gate, (int)n, dim, ffn_dim);
+        PROFILE_KERNEL(KP_FORWARD_FFN, matmul(up, act->x_norm, w_up, (int)n, dim, ffn_dim));
+        PROFILE_KERNEL(KP_FORWARD_FFN, matmul(gate, act->x_norm, w_gate, (int)n, dim, ffn_dim));
 
-        for (size_t i = 0; i < n * (size_t)ffn_dim; i++)
-            ffn_out[i] = silu(gate[i]) * up[i];
+        PROFILE_KERNEL(KP_FORWARD_SWIGLU, for (size_t i = 0; i < n * (size_t)ffn_dim; i++)
+            ffn_out[i] = silu(gate[i]) * up[i]);
 
-        matmul_add(act->x, ffn_out, w_down, (int)n, ffn_dim, dim);
+        PROFILE_KERNEL(KP_FORWARD_FFN, matmul_add(act->x, ffn_out, w_down, (int)n, ffn_dim, dim));
     }
 
     // Final RMSNorm and tied-embedding language-model head.
-    for (size_t i = 0; i < n; i++)
+    PROFILE_KERNEL(KP_FORWARD_NORM, for (size_t i = 0; i < n; i++)
         rmsnorm(act->x_norm + i * dim, act->x + i * dim,
-            model->rms_final_scale, dim, 1e-5f);
+            model->rms_final_scale, dim, 1e-5f));
 
-    matmul(act->logits, act->x_norm, model->tok_emb,
-        (int)n, dim, vocab);
+    PROFILE_KERNEL(KP_FORWARD_HEAD, matmul(act->logits, act->x_norm, model->tok_emb,
+        (int)n, dim, vocab));
 
     return act->logits;
 }
