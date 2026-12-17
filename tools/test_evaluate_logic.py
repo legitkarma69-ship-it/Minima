@@ -24,7 +24,7 @@ class EvaluationHarnessTests(unittest.TestCase):
             snapshot.write_bytes(data)
             active.write_bytes(data[:-1] + b"x")
             model = directory / "minima.model"
-            model.write_bytes(b"MINIMA07" + struct.pack("<I", 7) + bytes(48)
+            model.write_bytes(b"MINIMA08" + struct.pack("<I", 8) + bytes(48)
                               + struct.pack("<Q", fingerprint))
             resolved_model, resolved_tokenizer = evaluate_logic.resolve_checkpoint_pair(
                 directory, directory)

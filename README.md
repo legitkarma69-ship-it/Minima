@@ -144,7 +144,7 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 | A10 | Broaden numerical and concurrency regression coverage. | [~] Existing C/Python tests cover gradients, optimizer rejection, tokenization, sampling and boundaries. Expand optimized/threaded paths, randomized shapes and failure injection. |
 | A11 | Verify Release x64 compiler/linker settings, dependencies and binary footprint. | [~] Engine project explicitly selects MaxSpeed and OpenMP. Measure actual compiler flags, executable size, runtime dependencies and numerical behavior. |
 | A12 | Investigate a narrow platform abstraction and Linux CLI sanitizer build; strengthen Windows CI. | [?] Windows workflow already has read permissions and timeout. POSIX engine, ASan/UBSan, optimized test matrix and reproducible dependency review remain conditional. |
-| A13 | Validate supported x64 build targets and checkpoint migration rules; label incompatible legacy fixtures. | [~] V3 rejection and legacy migration guard exist, V4–V7 readable; new provenance-bound saves use V7. Win32/x86 configurations still appear; verify supported build targets and label legacy artifacts. |
+| A13 | Validate supported x64 build targets and checkpoint migration rules; label incompatible legacy fixtures. | [~] V3 rejection and legacy migration guard exist, V4–V8 readable; new provenance-bound saves use V8. Win32/x86 configurations still appear; verify supported build targets and label legacy artifacts. |
 
 ## 2. Memory, training core, and performance
 
@@ -238,7 +238,7 @@ Earlier model-size milestones remain useful experiment points, not final model t
 | F3 | Prepare an assistant-target SFT path and versioned text message serializer. | [ ] Test canonical roles/turn endings/EOS, assistant-target masking and normalization over valid targets, empty/truncated/packed examples, gradients, objective-specific held-out evaluation and checkpoint-derived fine-tuning forks. Share serialization with chat; verify tiny fixtures before full conversational training |
 | F4 | Preserve independent tokenizer rebuild, Basic defaults and Auto settings workflows. | [~] Existing GUI workflows are implemented/documented; add regression coverage for corpus preservation, tokenizer/checkpoint compatibility and estimate behavior. Auto settings currently estimates a token pass from source bytes using an approximate bytes/token ratio; it does not change architecture, batch or sequence length. |
 | F5 | Extend Auto settings into an explainable Compute Budget Advisor. | [ ] Use measured sustained throughput, hardware/thread/backend sweeps, token statistics, memory/disk preflight and candidate architecture/batch/context costs to estimate safe configurations for a user-selected wall-time/step/token budget. Include a 6-hour/10,000-step/100,000-global-step example, uncertainty and overhead margin; compare quality at matched budgets. Never silently change architecture, batch, context, seed, corpus or defaults; explicit adoption only |
-| F6 | Maintain explicit training state and step/token accounting. | [~] Global optimizer steps, segment throughput/token counts, clipping and LR logs exist. Add microsteps, actual lifetime target counts across changed batch/sequence/objective, equivalent corpus exposure (not unique coverage), comparable global best, and loss improvement per unit time. Legacy unknown counters must remain unknown rather than fabricated |
+| F6 | Maintain explicit training state and step/token accounting. | [~] Global optimizer steps, segment throughput/token counts, clipping and LR logs exist. V8 persists committed target counts and exposure by source. Microsteps, comparable global best and loss improvement per unit time remain. Legacy unknown counters must remain unknown rather than fabricated |
 
 | F7 | Overnight training mode and safe wall-clock stop. | [ ] Extend existing cooperative stop and G7 timeout mechanisms to fresh/resumed sessions. Separate per-session step/time limits from global schedule; define elapsed-time/pause/preprocessing semantics and grace, finish at an optimizer boundary, save model/optimizer/RNG/schedule, preserve partial results and write a morning report. Optional Windows sleep prevention while training; test time/step/stop races, save failure and resume continuity. No promise of a hard deadline during an in-flight update or disk write. |
 | F8 | Multi-stage and curriculum training. | [ ] Version stage datasets, objective/optimizer transitions, accepted checkpoint ancestry, exposure budgets and independent evaluations; support explicit stage forks and measured source-weight experiments. Build the control infrastructure before committing to a full curriculum. |
@@ -254,7 +254,7 @@ Lifecycle: **configure → validate → prepare → train → evaluate → compa
 | G1 | Unique experiment and run IDs; isolated output directories and immutable configuration snapshots. | [~] Each training segment reserves a new metrics CSV/sidecar pair; GUI archives both before fresh and resumed runs. Schema 2 records token-partition fingerprints. Fingerprint-addressed tokenizer snapshots now preserve checkpoint vocabulary identity (Q3); independent run directories and persisted run identities remain. |
 | G2 | Artifact manifests and model library for raw/prepared/tokenized data, tokenizer, checkpoint, inference model, metrics, evaluation and report. | [~] Checkpoint/tokenizer hashes, rotation, configurable paths and immutable tokenizer snapshots exist. Add versioned model/run library, named immutable checkpoints, ancestry, compatible resume/chat/evaluate/export/fork, portable bundles, retention and atomic publication; verify corruption, failed writes, disk exhaustion and interrupted updates |
 | G3 | Reproducible run comparison and sweep planning. | [~] Comparison now ranks only within matching tokenizer, validation-token fingerprint, mixture, evaluation settings and step-grid groups. Unknown/legacy/incompatible runs remain visible but unranked. Compatibility grouping regression tests passed; BPB on a common held-out byte corpus remains. |
-| G4 | Diagnostics Lab and small fixed-data overfit tests. | [~] CLI gradients/KV checks, entropy, frequency loss, clipping logs and fixed-window loss/top-1 exist; G4 AdamW/Lion learning and shifted-validation control passed CI 49707431480. G8 verified; sampled per-layer pre-update weight/post-clip gradient norms, clipping totals, saturation warning and measured update-to-weight ratios verified by Windows CI 50169271955; sampled activation and causal per-head attention statistics implemented (CI pending); per-source validation and top-5/10 remain |
+| G4 | Diagnostics Lab and small fixed-data overfit tests. | [~] CLI gradients/KV checks, entropy, frequency loss, clipping logs and fixed-window loss/top-1 exist; G4 AdamW/Lion learning and shifted-validation control passed CI 49707431480. G8 verified; sampled per-layer pre-update weight/post-clip gradient norms, clipping totals, saturation warning and measured update-to-weight ratios verified by Windows CI 50169271955; sampled activation and causal per-head attention statistics passed Windows CI 50171765807; per-source validation and top-5/10 remain |
 | G5 | Independent evaluation and scorecard tooling. | [~] G5 strict framing, 24 seeded paired probes plus 25-case human core, isolated scorecards and GUI launcher passed Windows CI 49712183343. Record the current trained checkpoint's human-scored held-out baseline; add common-byte BPB, grammar/completion, factual knowledge, semantics, instruction-following, conversation, reliability and rotating unseen tests. Distinguish objective, human and language-model metrics; keep evaluation out of training |
 | G6 | Benchmark and run reports. | [~] Q6 stage records, isolated CPU sweep, G6 OS peak working set/commit, process CPU seconds, hardware/build counters, multisource reports and GUI launcher passed CI (49714014052 and 50140726783). Record effective forward/backward/head backend, compile flags, thermal/power conditions, and sustained target-machine comparisons; avoid ranking incompatible workloads |
 | G7 | Controlled experiment queue and cancellation. | [~] Sequential persistent fresh-training queue, isolated artifacts, cooperative timeout/stop, explicit review and Windows job cleanup passed CI 50140726783. Extend to explicit resume/fork attempts, per-job GUI time budgets, controlled paired sweeps, backend/environment provenance and visual queue editing. No automatic adoption, retries or production overwrite |
@@ -321,7 +321,7 @@ Harness Lab's propose–probe–compare–retain approach is the seed for the br
 |---|---|---|
 | E5.1 | Reorganize GUI workflows around Training, Data/Tokenizer, Experiments, Chat/Generation, Resources, Diagnostics and Settings, using a compact tab layout. | [ ] |
 | E5.2 | Add corpus analysis for sizes, duplicates, encoding, document counts and source contribution statistics. | [~] Engine reports source sizes, train/validation token counts and token frequency. Unified corpus analysis, dedup and document manifests remain C12. |
-| E5.3 | Add model/checkpoint integrity checks, fingerprints, and compatibility validation. | [~] V6/V7 hash the serialized header and payload; V7 also binds training identity. Finite-state checks, matching tokenizer snapshots, architecture validation and compatible previous-archive recovery exist. A broader integrity manifest remains. |
+| E5.3 | Add model/checkpoint integrity checks, fingerprints, and compatibility validation. | [~] V6–V8 hash the serialized header and payload. V7/V8 also bind training identity. Finite-state checks, matching tokenizer snapshots, architecture validation and compatible previous-archive recovery exist. A broader integrity manifest remains. |
 | E5.4 | Record structured benchmark results: commit, dimensions, vocabulary, corpus fingerprint, losses, peak RAM, milliseconds/step, tokens/second and fixed-prompt generations. | [~] Existing run sidecars, metrics and manual workflow outputs provide partial coverage; consolidate under G6. |
 
 ### 5.6 Permanent GUI requirements and remaining work
@@ -1073,7 +1073,7 @@ Extra work is a read-only double-precision scan of weights/gradients only
 on sample steps; scratch is bounded by layer count, no checkpoint changes.
 The G8 integration test compares profiled/diagnostic checkpoint bytes
 against an uninstrumented split and verifies sample cadence and norm
-consistency. CI 50165870767 failed on the MSVC fopen deprecation in the new sidecar path; corrected with fopen_s under MSVC and verified by Windows CI 50169271955. Persistent lifetime counters remain separate work.
+consistency. CI 50165870767 failed on the MSVC fopen deprecation in the new sidecar path; corrected with fopen_s under MSVC and verified by Windows CI 50169271955. See F6 below for target accounting.
 
 ### Phase 5: actual update-to-weight ratios (G4)
 
@@ -1133,4 +1133,28 @@ affects total wall time; keep it disabled for throughput baselines.
 Synthetic checks cover activation variance, non-finite counts, saturation
 tails, grouped heads, uniform/concentrated causal attention and singleton
 rows; G8 checks sidecar cadence, dimensions, numeric invariants, disabled
-sidecars and checkpoint identity. Windows CI pending.
+sidecars and checkpoint identity. Windows CI 50171765807 passed.
+
+### Phase 5 training target accounting (F6)
+
+Training saves use MINIMA08. Its checksummed payload adds 272 bytes before
+the training identity, holding 64-bit counted targets, uncounted prior
+steps and 32 ordered per-source counts. The engine reads V4–V8. Keep the
+previous checkpoint if you need to return to an older engine. Unbound
+saves retain V6. Existing model files are untouched until training saves.
+
+Each committed update credits batch size times sequence length prediction
+targets, including repeated samples. Validation, failed updates and
+preprocessing contribute zero. The metrics CSV adds segment_targets,
+counted_targets, uncounted_steps and lifetime_targets. For a legacy
+checkpoint with prior updates, lifetime_targets stays blank and the
+counted total starts at upgrade. The metadata records the starting count.
+
+A matching resume continues per-source counters. An explicitly accepted
+training identity change resets source exposure while retaining the total
+across identities. This includes batch, sequence, mix or clipping changes.
+The CSV reports identity_targets divided by eligible_train_tokens as
+equivalent_passes. The denominator sums training spans eligible for
+sampling. Final logs give actual targets and equivalent passes for each
+source. Random windows overlap, so one equivalent pass does not guarantee
+full coverage. Windows CI pending.

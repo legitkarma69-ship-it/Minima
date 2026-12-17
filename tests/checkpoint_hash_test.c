@@ -254,7 +254,49 @@ int main(void) {
     CHECK(write_checkpoint_bytes(path, original, (size_t)file_size));
     CHECK(checkpoint_load(path, &model, &opt, &rng, UINT64_C(0)));
 
-    /* V7 binds training inputs inside the checksummed payload. */
+    /* Construct a genuine nonzero-step V7 from the V6 fixture. */
+    const size_t legacy_size=(size_t)file_size+8;
+    unsigned char* legacy=malloc(legacy_size);
+    CHECK(legacy);
+    memcpy(legacy,original,(size_t)file_size-8);
+    memcpy(legacy,"MINIMA07",8);
+    const uint32_t version7=7;
+    const int64_t legacy_step=3;
+    const uint64_t identity=UINT64_C(0x0123456789abcdef);
+    memcpy(legacy+8,&version7,4);
+    memcpy(legacy+44,&legacy_step,8);
+    memcpy(legacy+legacy_size-16,&identity,8);
+    uint64_t checksum=UINT64_C(14695981039346656037);
+    for(size_t i=0;i<legacy_size-8;++i)
+        checksum=(checksum^legacy[i])*UINT64_C(1099511628211);
+    memcpy(legacy+legacy_size-8,&checksum,8);
+    CHECK(write_checkpoint_bytes(path,legacy,legacy_size));
+    free(legacy);
+    CHECK(checkpoint_load(path,&model,&opt,&rng,0));
+    CHECK(opt.step==3 && opt.training_identity==identity);
+    CHECK(opt.accounting.uncounted_steps==3 && opt.accounting.counted_targets==0);
+
+    /* Save a mixed-history V8, verify counters, then damage its trailer. */
+    opt.step=5;
+    opt.accounting.counted_targets=24;
+    opt.accounting.source_targets[0]=8;
+    opt.accounting.source_targets[1]=16;
+    CHECK(checkpoint_save(path,&model,&opt,&rng,0));
+    memset(&opt.accounting,0,sizeof(opt.accounting));
+    CHECK(checkpoint_load(path,&model,&opt,&rng,0));
+    CHECK(opt.accounting.uncounted_steps==3 && opt.accounting.counted_targets==24);
+    CHECK(opt.accounting.source_targets[0]==8 && opt.accounting.source_targets[1]==16);
+    file=fopen(path,"r+b");
+    CHECK(file && fseek(file,-288L,SEEK_END)==0);
+    CHECK(fputc(25,file)!=EOF && fclose(file)==0);
+    CHECK(!checkpoint_load(path,&model,&opt,&rng,0));
+    CHECK(opt.accounting.counted_targets==24 && opt.step==5);
+    opt.accounting.source_targets[0]=9;
+    CHECK(!checkpoint_save(path,&model,&opt,&rng,0));
+    CHECK(write_checkpoint_bytes(path,original,(size_t)file_size));
+    CHECK(checkpoint_load(path,&model,&opt,&rng,0));
+    CHECK(opt.accounting.counted_targets==0 && opt.accounting.source_targets[1]==0);
+    /* V8 binds training inputs inside the checksummed payload. */
     CHECK(opt.training_identity == 0);
     opt.training_identity = UINT64_C(0x0123456789abcdef);
     CHECK(checkpoint_save(path, &model, &opt, &rng, UINT64_C(0)));

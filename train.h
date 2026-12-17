@@ -11,7 +11,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define TRAIN_MAX_SOURCES 32u
+#define TRAIN_MAX_SOURCES ACCOUNTING_SOURCES
 
 typedef enum {
     CORPUS_MIX_PROPORTIONAL = 0,

@@ -67,11 +67,12 @@ def learning_checks(arm: dict, matched: bool) -> None:
 
 
 def state_hash(path: Path) -> str:
-    # V7: only the final 8-byte training identity and 8-byte checksum may
+    # V7/V8: only the final 8-byte training identity and 8-byte checksum may
     # differ when changing exclusively the validation tail. Everything else
     # (header, RNG, weights, optimizer moments, schedule) must be identical.
     data = path.read_bytes()
-    require(len(data) > 132 and data[:8] == b"MINIMA07", "expected V7 checkpoint")
+    require((len(data) > 132 and data[:8] == b"MINIMA07") or
+            (len(data) > 404 and data[:8] == b"MINIMA08"), "expected V7/V8 checkpoint")
     return hashlib.sha256(data[:-16]).hexdigest()
 
 

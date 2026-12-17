@@ -13,14 +13,28 @@
 #define CHECKPOINT_MAGIC_V4 "MINIMA04"
 #define CHECKPOINT_MAGIC_V5 "MINIMA05"
 #define CHECKPOINT_MAGIC_V6 "MINIMA06"
+#define CHECKPOINT_MAGIC_V8 "MINIMA08"
 #define CHECKPOINT_MAGIC_V7 "MINIMA07"
 #define CHECKPOINT_VERSION_V4 4u
 #define CHECKPOINT_VERSION_V5 5u
 #define CHECKPOINT_VERSION_V6 6u
+#define CHECKPOINT_VERSION_V8 8u
 #define CHECKPOINT_VERSION_V7 7u
 #define CHECKPOINT_V6_PAYLOAD_OFFSET 116u
 #define CHECKPOINT_HASH_OFFSET UINT64_C(14695981039346656037)
 #define CHECKPOINT_HASH_PRIME UINT64_C(1099511628211)
+
+static bool accounting_valid(const TrainingAccounting* a, int64_t step) {
+    if(step<0 || a->uncounted_steps>(uint64_t)step) return false;
+    const uint64_t updates=(uint64_t)step-a->uncounted_steps;
+    if(a->counted_targets<updates || (!updates && a->counted_targets)) return false;
+    uint64_t remaining=a->counted_targets;
+    for(size_t i=0;i<ACCOUNTING_SOURCES;++i) {
+        if(a->source_targets[i]>remaining) return false;
+        remaining-=a->source_targets[i];
+    }
+    return true;
+}
 
 static bool write_bytes(FILE* f, const void* data, size_t size, size_t count) {
     return fwrite(data, size, count, f) == count;
@@ -195,6 +209,7 @@ bool checkpoint_save(const char* path, const Model* model, const Optim* opt,
         !isfinite(opt->eps) || opt->eps <= 0.0f ||
         !isfinite(opt->weight_decay) || opt->weight_decay < 0.0f ||
         !isfinite(opt->schedule_base_lr) || opt->schedule_base_lr <= 0.0f ||
+        (opt->training_identity && !accounting_valid(&opt->accounting,opt->step)) ||
         opt->schedule_total_steps < 1 || opt->step < 0 ||
         opt->step > opt->schedule_total_steps || opt->schedule_warmup_steps < 0 ||
         opt->schedule_warmup_steps >= opt->schedule_total_steps ||
@@ -223,8 +238,8 @@ bool checkpoint_save(const char* path, const Model* model, const Optim* opt,
     if (!f) return false;
 
     const bool bound = opt->training_identity != 0;
-    const char* magic = bound ? CHECKPOINT_MAGIC_V7 : CHECKPOINT_MAGIC_V6;
-    uint32_t version = bound ? CHECKPOINT_VERSION_V7 : CHECKPOINT_VERSION_V6;
+    const char* magic = bound ? CHECKPOINT_MAGIC_V8 : CHECKPOINT_MAGIC_V6;
+    uint32_t version = bound ? CHECKPOINT_VERSION_V8 : CHECKPOINT_VERSION_V6;
     uint32_t dims[6] = {
         (uint32_t)model->vocab_size, (uint32_t)model->dim,
         (uint32_t)model->n_layers, (uint32_t)model->n_heads,
@@ -256,6 +271,9 @@ bool checkpoint_save(const char* path, const Model* model, const Optim* opt,
 
     MODEL_ARRAYS(WRITE_MODEL);
     OPT_ARRAYS(WRITE_OPT_MOMENTS);
+    if (bound && (!write_bytes(f,&opt->accounting.counted_targets,sizeof(uint64_t),1) ||
+        !write_bytes(f,&opt->accounting.uncounted_steps,sizeof(uint64_t),1) ||
+        !write_bytes(f,opt->accounting.source_targets,sizeof(uint64_t),ACCOUNTING_SOURCES))) goto fail;
     if (bound && !write_bytes(f, &opt->training_identity, sizeof(uint64_t), 1)) goto fail;
 
     /* Hash the complete serialized header and payload before appending the hash. */
@@ -310,7 +328,8 @@ bool checkpoint_read_tokenizer_hash(const char* path, uint64_t* hash_out) {
         ok = (version == CHECKPOINT_VERSION_V4 && memcmp(magic, CHECKPOINT_MAGIC_V4, 8) == 0) ||
             (version == CHECKPOINT_VERSION_V5 && memcmp(magic, CHECKPOINT_MAGIC_V5, 8) == 0) ||
             (version == CHECKPOINT_VERSION_V6 && memcmp(magic, CHECKPOINT_MAGIC_V6, 8) == 0) ||
-            (version == CHECKPOINT_VERSION_V7 && memcmp(magic, CHECKPOINT_MAGIC_V7, 8) == 0);
+            (version == CHECKPOINT_VERSION_V7 && memcmp(magic, CHECKPOINT_MAGIC_V7, 8) == 0) ||
+            (version == CHECKPOINT_VERSION_V8 && memcmp(magic, CHECKPOINT_MAGIC_V8, 8) == 0);
     }
     if (ok) ok = fseek(f, 60L, SEEK_SET) == 0 &&
         read_bytes(f, &hash, sizeof(hash), 1);
@@ -332,8 +351,9 @@ bool checkpoint_read_optimizer_type(const char* path, OptimizerType* type_out) {
     if (ok && version == CHECKPOINT_VERSION_V4) {
         ok = memcmp(magic, CHECKPOINT_MAGIC_V4, sizeof(magic)) == 0;
     } else if (ok && (version == CHECKPOINT_VERSION_V5 ||
-            version == CHECKPOINT_VERSION_V6 || version == CHECKPOINT_VERSION_V7)) {
-        const char* expected_magic = version == CHECKPOINT_VERSION_V7 ? CHECKPOINT_MAGIC_V7 :
+            version == CHECKPOINT_VERSION_V6 || version == CHECKPOINT_VERSION_V7 || version == CHECKPOINT_VERSION_V8)) {
+        const char* expected_magic = version == CHECKPOINT_VERSION_V8 ? CHECKPOINT_MAGIC_V8 :
+            version == CHECKPOINT_VERSION_V7 ? CHECKPOINT_MAGIC_V7 :
             (version == CHECKPOINT_VERSION_V6 ? CHECKPOINT_MAGIC_V6 : CHECKPOINT_MAGIC_V5);
         ok = memcmp(magic, expected_magic, sizeof(magic)) == 0;
         /* Versions 5 and 6 append the optimizer identifier at byte offset 112. */
@@ -438,7 +458,9 @@ bool checkpoint_load(const char* path, Model* model, Optim* opt,
           (version == CHECKPOINT_VERSION_V6 &&
             memcmp(magic, CHECKPOINT_MAGIC_V6, sizeof(magic)) == 0) ||
           (version == CHECKPOINT_VERSION_V7 &&
-            memcmp(magic, CHECKPOINT_MAGIC_V7, sizeof(magic)) == 0)))
+            memcmp(magic, CHECKPOINT_MAGIC_V7, sizeof(magic)) == 0) ||
+          (version == CHECKPOINT_VERSION_V8 &&
+            memcmp(magic, CHECKPOINT_MAGIC_V8, sizeof(magic)) == 0)))
         goto fail;
 
     if (
@@ -458,7 +480,7 @@ bool checkpoint_load(const char* path, Model* model, Optim* opt,
         !read_bytes(f, &schedule_type, sizeof(int32_t), 1))
         goto fail;
     if ((version == CHECKPOINT_VERSION_V5 ||
-            version == CHECKPOINT_VERSION_V6 || version == CHECKPOINT_VERSION_V7) &&
+            version == CHECKPOINT_VERSION_V6 || version == CHECKPOINT_VERSION_V7 || version == CHECKPOINT_VERSION_V8) &&
         !read_bytes(f, &saved_optimizer_type, sizeof(saved_optimizer_type), 1))
         goto fail;
     if (saved_optimizer_type != (int32_t)opt->type) goto fail;
@@ -487,10 +509,17 @@ bool checkpoint_load(const char* path, Model* model, Optim* opt,
     OPT_ARRAYS(READ_OPT_MOMENTS);
 
     uint64_t training_identity = 0;
-    if (version == CHECKPOINT_VERSION_V7 &&
+    TrainingAccounting accounting={0};
+    accounting.uncounted_steps=(uint64_t)step;
+    if(version==CHECKPOINT_VERSION_V8 &&
+        (!read_bytes(f,&accounting.counted_targets,sizeof(uint64_t),1) ||
+         !read_bytes(f,&accounting.uncounted_steps,sizeof(uint64_t),1) ||
+         !read_bytes(f,accounting.source_targets,sizeof(uint64_t),ACCOUNTING_SOURCES) ||
+         !accounting_valid(&accounting,step))) goto fail;
+    if (version >= CHECKPOINT_VERSION_V7 &&
         (!read_bytes(f, &training_identity, sizeof(training_identity), 1) || !training_identity))
         goto fail;
-    if (version == CHECKPOINT_VERSION_V6 || version == CHECKPOINT_VERSION_V7) {
+    if (version == CHECKPOINT_VERSION_V6 || version == CHECKPOINT_VERSION_V7 || version == CHECKPOINT_VERSION_V8) {
         uint64_t expected_checkpoint_hash = 0;
         const __int64 checkpoint_end = _ftelli64(f);
         if (checkpoint_end < (__int64)CHECKPOINT_V6_PAYLOAD_OFFSET ||
@@ -527,6 +556,7 @@ bool checkpoint_load(const char* path, Model* model, Optim* opt,
     OPT_ARRAYS(COMMIT_OPT_MOMENTS);
     opt->step = step;
     opt->training_identity = training_identity;
+    opt->accounting = accounting;
     rng->state = rng_state ? rng_state : 0x123456789abcdef0ULL;
     opt->lr = lr;
     opt->beta1 = beta1;

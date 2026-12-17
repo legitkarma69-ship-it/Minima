@@ -102,6 +102,18 @@ static void write_forward_diagnostics(FILE* activations, FILE* attention,
     printf(" (%zu non-finite attention rows). See activation and attention CSVs.\n",invalid_rows);
 }
 
+static bool write_accounting(FILE* file, const TrainingAccounting* a,
+    uint64_t initial_targets, uint64_t eligible_tokens) {
+    uint64_t identity_targets=0;
+    for(size_t i=0;i<ACCOUNTING_SOURCES;++i) identity_targets+=a->source_targets[i];
+    return fprintf(file,",%llu,%llu,%llu,",
+            (unsigned long long)(a->counted_targets-initial_targets),
+            (unsigned long long)a->counted_targets,(unsigned long long)a->uncounted_steps)>=0 &&
+        (a->uncounted_steps || fprintf(file,"%llu",(unsigned long long)a->counted_targets)>=0) &&
+        fprintf(file,",%llu,%llu,%.17g\n",(unsigned long long)identity_targets,
+            (unsigned long long)eligible_tokens,(double)identity_targets/(double)eligible_tokens)>=0;
+}
+
 static bool stop_file_exists(const char* path) {
     if (!path || !path[0]) return false;
     FILE* f=fopen(path,"rb"); if(!f)return false; fclose(f); return true;
@@ -336,6 +348,17 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     uint16_t* batch_targets;
 
     const int64_t initial_step = opt->step;
+    const uint64_t initial_targets=opt->accounting.counted_targets;
+    const uint64_t targets_per_update=(uint64_t)options.batch_size*options.sequence_length;
+    if(!options.diagnostics_only && options.steps>0 &&
+        (uint64_t)options.steps>(UINT64_MAX-initial_targets)/targets_per_update)
+        die("training target counter would overflow");
+    uint64_t eligible_tokens=0;
+    for(size_t i=0;i<training_plan.count;++i)
+        eligible_tokens+=(uint64_t)options.corpus_sources[training_plan.choices[i].source_index].train_tokens;
+    if(opt->accounting.uncounted_steps)
+        printf("Lifetime targets unknown (%llu earlier steps uncounted). Tracking from upgrade.\n",
+            (unsigned long long)opt->accounting.uncounted_steps);
     minima_kernel_profile_reset();
     if (!options.diagnostics_only && options.steps > 0 &&
         (int64_t)options.steps > opt->schedule_total_steps - opt->step)
@@ -349,7 +372,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     if (fseek(metrics,0,SEEK_END)!=0) die("could not seek metrics CSV");
     if (ftell(metrics)!=0)
         die("metrics CSV is not empty; use a separate metrics file for each training segment");
-    if (fprintf(metrics,"step,train_loss,validation_loss,learning_rate,train_perplexity,validation_perplexity,elapsed_seconds,validation_step,validation_fresh\n") < 0 ||
+    if (fprintf(metrics,"step,train_loss,validation_loss,learning_rate,train_perplexity,validation_perplexity,elapsed_seconds,validation_step,validation_fresh,segment_targets,counted_targets,uncounted_steps,lifetime_targets,identity_targets,eligible_train_tokens,equivalent_passes\n") < 0 ||
         fflush(metrics) != 0)
         die("could not write metrics CSV header");
     FILE* gradient_metrics=NULL;
@@ -459,10 +482,13 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         /* Sample against a tentative RNG. Publish it only after the optimizer
            has committed the corresponding update. */
         Rng next_rng = *rng;
+        TrainingAccounting next_accounting=opt->accounting;
+        next_accounting.counted_targets+=targets_per_update;
         for (int b = 0; b < options.batch_size; b++) {
             const size_t source_index = source_plan_select(&training_plan,
                 (double)rng_f32(&next_rng));
             const TrainSourceSpan* source = &options.corpus_sources[source_index];
+            next_accounting.source_targets[source_index]+=(uint64_t)options.sequence_length;
             const int max_start = source->train_tokens - options.sequence_length - 1;
             const int start = source->train_start + rng_int(&next_rng, 0, max_start);
             for (int t = 0; t < options.sequence_length; t++) {
@@ -549,6 +575,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             die("optimizer numerical update failed");
         }
         *rng = next_rng;
+        opt->accounting = next_accounting;
         profile_optimizer_seconds += now_seconds() - stage_started;
         if(gradient_was_clipped) ++segment_clipped_steps;
         if(sample_gradients) {
@@ -657,10 +684,11 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
                 gradient_norm_count,tokens_processed,steps_per_second,tokens_per_second,
                 eta_seconds,best_validation_loss,(long long)best_validation_step,
                 validation_due ? "fresh" : "cached",(long long)last_validation_step);
-            if (fprintf(metrics,"%lld,%.7f,%.7f,%.9g,%.7f,%.7f,%.3f,%lld,%d\n",
+            if (fprintf(metrics,"%lld,%.7f,%.7f,%.9g,%.7f,%.7f,%.3f,%lld,%d",
                 (long long)opt->step,(float)average_train_loss,validation_loss,opt->lr,
                 expf((float)average_train_loss),expf(validation_loss),elapsed,
                 (long long)last_validation_step,validation_due ? 1 : 0) < 0 ||
+                !write_accounting(metrics,&opt->accounting,initial_targets,eligible_tokens) ||
                 fflush(metrics) != 0)
                 die("could not write metrics CSV row");
             if(gradient_metrics && options.grad_clip_norm>0.0f &&
@@ -679,6 +707,20 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     }
 
     const int64_t final_step = opt->step;
+    if(!options.diagnostics_only) {
+        printf("Committed training targets: %llu segment, %llu %s.\n",
+            (unsigned long long)(opt->accounting.counted_targets-initial_targets),
+            (unsigned long long)opt->accounting.counted_targets,
+            opt->accounting.uncounted_steps?"since upgrade":"lifetime");
+        for(size_t i=0;i<training_plan.count;++i) {
+            const size_t index=training_plan.choices[i].source_index;
+            const TrainSourceSpan* source=&options.corpus_sources[index];
+            const uint64_t targets=opt->accounting.source_targets[index];
+            printf("  %s: %llu targets, %.6g equivalent passes under current training identity.\n",
+                source->name?source->name:"corpus",(unsigned long long)targets,
+                (double)targets/source->train_tokens);
+        }
+    }
     if(gradient_metrics) {
         printf("Gradient diagnostics summary: segment clipped %lld/%lld; last sampled update %lld (no unsampled values inferred).\n",
             (long long)segment_clipped_steps,(long long)(final_step-initial_step),(long long)last_gradient_sample);
@@ -729,10 +771,12 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             ? (float)(train_loss_sum / train_loss_count) : last_reported_train_loss;
         if (!isfinite(report_train))
             die("final training interval loss is unavailable");
-        if (fprintf(metrics,"%lld,%.7f,%.7f,%.9g,%.7f,%.7f,%.3f,%lld,1\n",
+        if (fprintf(metrics,"%lld,%.7f,%.7f,%.9g,%.7f,%.7f,%.3f,%lld,1",
             (long long)final_step,report_train,final_validation_loss,opt->lr,
             expf(report_train),expf(final_validation_loss),segment_wall_seconds,
-            (long long)final_step) < 0 || fflush(metrics) != 0)
+            (long long)final_step) < 0 ||
+            !write_accounting(metrics,&opt->accounting,initial_targets,eligible_tokens) ||
+            fflush(metrics) != 0)
             die("could not write final metrics CSV row");
         printf("Final validation fresh @ %lld: %.4f\n",
             (long long)final_step,final_validation_loss);

@@ -301,6 +301,9 @@ static bool write_run_metadata(const char* metrics_path,
     write_json_string(file, metrics_path);
     META_PRINT(",\n  \"tokenizer_hash\": \"%016llx\",\n  \"resumed\": %s,\n",
         (unsigned long long)tokenizer_hash, resumed ? "true" : "false");
+    META_PRINT("  \"initial_counted_targets\": %llu,\n  \"uncounted_steps\": %llu,\n",
+        (unsigned long long)optimizer->accounting.counted_targets,
+        (unsigned long long)optimizer->accounting.uncounted_steps);
     META_PRINT("  \"training_identity\": \"%016llx\",\n", (unsigned long long)optimizer->training_identity);
     META_PRINT("  \"training_token_hash\": \"%016llx\",\n  \"validation_token_hash\": \"%016llx\",\n  \"validation_policy\": \"fixed-source-windows-v1\",\n  \"loss_unit\": \"nats_per_target_token\",\n",
         (unsigned long long)training_token_hash,
@@ -1396,6 +1399,8 @@ int main(int argc, char** argv) {
             } else if (!opt.training_identity) {
                 printf("WARNING: legacy checkpoint has unknown training identity; adopting current inputs, prior equivalence cannot be established.\n");
             } else printf("Training identity: verified matching checkpoint inputs.\n");
+            if(opt.training_identity!=requested_identity)
+                memset(opt.accounting.source_targets,0,sizeof(opt.accounting.source_targets));
             opt.training_identity = requested_identity;
         }
         if ((resume_from_previous || (!options.chat_mode && !diagnostics_only)) &&

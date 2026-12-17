@@ -11,6 +11,14 @@ typedef enum {
     OPTIMIZER_LION = 1
 } OptimizerType;
 
+/* V8 serializes exactly 32 source slots in training-identity order. */
+#define ACCOUNTING_SOURCES 32u
+typedef struct {
+    uint64_t counted_targets;
+    uint64_t uncounted_steps;
+    uint64_t source_targets[ACCOUNTING_SOURCES];
+} TrainingAccounting;
+
 typedef struct {
     OptimizerType type;
 
@@ -25,6 +33,7 @@ typedef struct {
     int64_t step;
     /* Zero denotes legacy/unknown provenance; otherwise bound to training inputs. */
     uint64_t training_identity;
+    TrainingAccounting accounting;
 
     /* Persisted schedule configuration, indexed by global optimizer step. */
     float schedule_base_lr;

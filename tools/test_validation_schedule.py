@@ -37,6 +37,14 @@ def read_metrics(path):
     assert rows[-1]["validation_fresh"] == "1"
     meta = json.loads(Path(str(path)+".meta.json").read_text(encoding="utf-8"))
     assert meta["metrics_policy"] == "independent-validation-v1"
+    for row in rows:
+        total=int(row["counted_targets"])
+        assert int(row["uncounted_steps"])==0 and int(row["lifetime_targets"])==total
+        assert int(row["segment_targets"])==total-meta["initial_counted_targets"]
+        assert math.isclose(float(row["equivalent_passes"]),
+                            int(row["identity_targets"])/int(row["eligible_train_tokens"]))
+        if path.name!="changed.csv":
+            assert total==int(row["step"])*8==int(row["identity_targets"])
     return rows, fresh_steps
 
 
@@ -134,6 +142,14 @@ def main():
             assert not (root/("split_a.csv."+suffix)).exists()
             assert not (root/("split_b.csv."+suffix)).exists()
         assert json.loads((root/"split_a.csv.meta.json").read_text())["forward_diagnostics_policy"] is None
+        assert int(rows[-1]["segment_targets"])==48 and int(rows[-1]["lifetime_targets"])==88
+        changed=command("changed",2,1,1,root/"split",True)
+        changed[changed.index("--batch-size")+1]="2"
+        subprocess.run(changed+["--allow-training-change",str(corpus)],cwd=root,check=True,timeout=120)
+        changed_rows,_=read_metrics(root/"changed.csv")
+        assert int(changed_rows[-1]["lifetime_targets"])==120
+        assert int(changed_rows[-1]["identity_targets"])==32
+        assert int(changed_rows[-1]["segment_targets"])==32
         rows, fresh = run("bootstrap", 7, 2, 3, root/"bootstrap")
         assert fresh == [2,3,6,7], fresh
         assert [int(r["step"]) for r in rows if r["validation_fresh"] == "0"] == [4]
