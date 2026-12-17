@@ -1,6 +1,6 @@
 /* Compare both actual backward kernels with nonzero destination buffers.
    Timing is informational: shared CI has no speed requirement. */
-#include "matmul_backward.h"
+#include "cpu_backend.h"
 #include "util.h"
 #include <math.h>
 #include <stdio.h>
@@ -45,11 +45,11 @@ static int run(Shape s, int threads) {
             minima_matmul_backward_reference(a,c,x,w,dy,s.n,s.di,s.dout);
             r = now_seconds() - start;
             start = now_seconds();
-            minima_matmul_backward_tiled(b,d,x,w,dy,s.n,s.di,s.dout);
+            minima_matmul_backward_dispatch(b,d,x,w,dy,s.n,s.di,s.dout);
             t = now_seconds() - start;
         } else {
             start = now_seconds();
-            minima_matmul_backward_tiled(b,d,x,w,dy,s.n,s.di,s.dout);
+            minima_matmul_backward_dispatch(b,d,x,w,dy,s.n,s.di,s.dout);
             t = now_seconds() - start;
             start = now_seconds();
             minima_matmul_backward_reference(a,c,x,w,dy,s.n,s.di,s.dout);
@@ -62,7 +62,7 @@ static int run(Shape s, int threads) {
         if (trial) { ref_seconds += r; tile_seconds += t; }
         /* Repeated call must accumulate correctly into the prior gradients. */
         minima_matmul_backward_reference(a,c,x,w,dy,s.n,s.di,s.dout);
-        minima_matmul_backward_tiled(b,d,x,w,dy,s.n,s.di,s.dout);
+        minima_matmul_backward_dispatch(b,d,x,w,dy,s.n,s.di,s.dout);
         if (!parity(a,b,nx) || !parity(c,d,nw)) goto done;
     }
     printf("%d,%d,%d,%d,%.9g,%.9g,PASS\n",s.n,s.di,s.dout,threads,
@@ -75,16 +75,22 @@ done:
 
 int main(int argc, char** argv) {
     const int threads = argc > 1 ? atoi(argv[1]) : 1;
-    if (argc > 2 || threads < 1 || threads > 256) return 2;
+    if (argc > 3 || threads < 1 || threads > 256) return 2;
 #ifdef _OPENMP
     omp_set_dynamic(0);
     omp_set_num_threads(threads);
 #else
     if (threads != 1) return 2;
 #endif
-    const Shape shapes[] = {{1,1,1},{3,33,17},{32,65,33},
+    const char* backend = minima_cpu_backend_name();
+    const char* mode = argc > 2 ? argv[2] : "auto";
+    if (strcmp(mode,"portable") == 0 && strcmp(backend,"portable-tiled") != 0) return 3;
+    if (strcmp(mode,"auto") == 0 && minima_cpu_avx2_available() &&
+        strcmp(backend,"avx2-mul-add") != 0) return 3;
+    fprintf(stderr,"Backward benchmark backend: %s (AVX2 available: %d)\n",backend,minima_cpu_avx2_available());
+    const Shape shapes[] = {{1,1,1},{3,7,17},{3,8,17},{3,31,17},{3,33,17},{32,65,33},
         {512,128,256},{512,192,384},{512,384,192}};
-    puts("rows,input_width,output_width,threads,reference_mean_ms,tiled_mean_ms,parity");
+    puts("rows,input_width,output_width,threads,reference_mean_ms,candidate_mean_ms,parity");
     for (size_t i = 0; i < sizeof(shapes)/sizeof(shapes[0]); ++i)
         if (run(shapes[i],threads)) return 1;
     return 0;

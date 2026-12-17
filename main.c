@@ -5,6 +5,7 @@
 #include "optim.h"
 #include "forward.h"
 #include "backward.h"
+#include "cpu_backend.h"
 #include "gradcheck.h"
 #include "generate.h"
 #include "corpus.h"
@@ -836,6 +837,7 @@ int main(int argc, char** argv) {
     if (options.threads > 0)
         printf("Warning: this build has no OpenMP support; --threads is ignored.\n");
 #endif
+    printf("CPU backward matrix backend: %s\n", minima_cpu_backend_name());
     if(options.sequence_length>options.model.max_seq)
         die("sequence length cannot exceed model context length");
     const size_t training_tokens=(size_t)options.batch_size*(size_t)options.sequence_length;

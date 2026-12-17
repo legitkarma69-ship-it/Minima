@@ -816,3 +816,26 @@ Previous backward-kernel commit `8041b95` passed Windows x64 CI run
 the three 512-row single-threaded backward shapes improved by approximately
 7.46–9.41x. This is kernel-only evidence, not target-laptop throughput.
 The forward change still needs CI and sustained target-hardware measurements.
+
+### Runtime-selected AVX2 backward matrix backend (B8)
+
+Release x64 now builds an isolated AVX2 translation unit with strict
+floating-point semantics and without whole-program optimization, while
+the dispatcher remains baseline x64. It checks CPUID AVX/OSXSAVE and AVX2
+bits and XGETBV XMM/YMM state before selecting the vector kernel. The
+default is automatic; set the environment variable
+`MINIMA_CPU_BACKEND=portable` before launching Minima to use the tiled C
+backend instead. Unknown nonempty values also select portable. The engine
+logs the selected backward matrix backend on startup. Other build
+configurations retain portable C; `MINIMA_REFERENCE_BACKWARD` still
+selects the scalar reference. The AVX2 path performs eight independent
+FP32 products and adds per vector, with scalar tails and no explicit FMA.
+Forward, tied LM-head backward, optimizer and checkpoint format are unchanged.
+
+The existing backward benchmark now also exercises runtime dispatch,
+forced fallback, short widths, vector boundaries and repeated accumulation.
+Hosted CI validates parity, not speed; AVX2 execution is conditional on
+runner hardware support. Forward optimization commit `7ba42e1` passed
+Windows x64 CI run 50134894302. Target laptop sustained speed and this
+new backend's CI remain to be verified. Explicit FMA and forward SIMD
+are separate future experiments because they can change rounding.

@@ -1,5 +1,5 @@
 #include "backward.h"
-#include "matmul_backward.h"
+#include "cpu_backend.h"
 #include "rotary.h"
 #include "util.h"
 #include <math.h>
@@ -308,11 +308,7 @@ static void rmsnorm_backward_batch(float* dx, float* dscale,
 static void matmul_backward(float* dx, float* dw,
     const float* x, const float* w, const float* dout,
     int n, int d_in, int d_out) {
-#ifdef MINIMA_REFERENCE_BACKWARD
-    minima_matmul_backward_reference(dx, dw, x, w, dout, n, d_in, d_out);
-#else
-    minima_matmul_backward_tiled(dx, dw, x, w, dout, n, d_in, d_out);
-#endif
+    minima_matmul_backward_dispatch(dx, dw, x, w, dout, n, d_in, d_out);
 }
 
 static float sigmoid(float x) {
