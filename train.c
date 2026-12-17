@@ -275,11 +275,15 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         if(!path) die("gradient diagnostics path allocation failed");
         memcpy(path,options.metrics_path,length);
         memcpy(path+length,suffix,sizeof(suffix));
+#ifdef _MSC_VER
+        if(fopen_s(&gradient_metrics,path,"a")!=0) gradient_metrics=NULL;
+#else
         gradient_metrics=fopen(path,"a");
+#endif
         if(!gradient_metrics || fseek(gradient_metrics,0,SEEK_END)!=0 ||
             ftell(gradient_metrics)!=0)
             die("gradient diagnostics CSV must be new or empty: %s",path);
-        if(fprintf(gradient_metrics,"step,group,layer,parameters,weight_l2_pre_update,gradient_l2_post_clip,global_gradient_l2_pre_clip,clipped,clip_limit,segment_clipped_steps,segment_updates\n")<0 ||
+        if(fprintf(gradient_metrics,"step,group,layer,parameters,weight_l2_pre_update,gradient_l2_post_clip,global_gradient_l2_pre_clip,clipped,clip_limit,segment_clipped_steps,segment_updates,update_l2,update_to_weight_ratio\n")<0 ||
             fflush(gradient_metrics)!=0) die("gradient diagnostics header write failed");
         printf("Gradient diagnostics CSV: %s\n",path);
         free(path);
@@ -454,7 +458,8 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         opt->lr = opt->schedule_type == 1 ? opt->schedule_base_lr :
             optim_lr_cosine(opt->schedule_base_lr, scheduled_step,
                 opt->schedule_warmup_steps, opt->schedule_total_steps);
-        if (!optim_step(opt, model, grads)) {
+        OptimUpdateStats update_stats;
+        if (!optim_step_measured(opt, model, grads, sample_gradients?&update_stats:NULL)) {
             opt->lr = previous_lr;
             /* optim_step preflights every tensor, so the previous optimizer
                step remains intact and can be checkpointed safely. */
@@ -481,12 +486,17 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
                 const char* name=i==0?"tied_embedding":i==gradient_sample.count-1?"final_norm":"layer";
                 const int layer=i>0 && i<gradient_sample.count-1?i-1:-1;
                 const double wn=sqrt(group->weight_sq),gn=sqrt(group->gradient_sq);
-                printf("  %s %d: weights L2 %.6g | grads L2 %.6g | %zu parameters\n",
-                    name,layer,wn,gn,group->parameters);
-                if(fprintf(gradient_metrics,"%lld,%s,%d,%zu,%.17g,%.17g,%.17g,%d,%.9g,%lld,%lld\n",
+                const double un=sqrt(update_stats.update_sq[i]);
+                printf("  %s %d: weights L2 %.6g | grads L2 %.6g | update L2 %.6g | %zu parameters",
+                    name,layer,wn,gn,un,group->parameters);
+                if(wn>0.0) printf(" | update/weight %.6g\n",un/wn);
+                else printf(" | update/weight undefined (zero weight norm)\n");
+                if(fprintf(gradient_metrics,"%lld,%s,%d,%zu,%.17g,%.17g,%.17g,%d,%.9g,%lld,%lld,%.17g,",
                     (long long)opt->step,name,layer,group->parameters,wn,gn,gradient_norm,
                     gradient_was_clipped?1:0,options.grad_clip_norm,
-                    (long long)segment_clipped_steps,committed)<0)
+                    (long long)segment_clipped_steps,committed,un)<0 ||
+                    (wn>0.0 && fprintf(gradient_metrics,"%.17g",un/wn)<0) ||
+                    fputc('\n',gradient_metrics)==EOF)
                     die("gradient diagnostics CSV row write failed");
             }
             if(fflush(gradient_metrics)!=0) die("gradient diagnostics CSV flush failed");

@@ -165,7 +165,7 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 |---|---|---|
 | B7 | Establish reproducible Release CPU microbenchmarks and per-kernel profiles. | [~] Isolated CPU sweep, forward/backward/tied-head reference parity benchmarks, repeated trials, binary/corpus hashes and stage timings implemented and CI-verified through `0518b9b`. Training-only kernel timing and backend provenance passed CI 50148534103; attention-specific microbenchmarks and sustained Ryzen measurements remain |
 | B8 | Develop tiled AVX2/FMA matrix kernels with scalar fallback and safe CPU/OS feature detection. | [~] Release x64 runtime CPUID/XGETBV dispatch, isolated AVX2 backward and tied-head backward (automatic), forward SIMD (opt-in), forced portable mode and parity tests passed Windows CI 50140726783. Opt-in FMA verified by Windows CI 50151452290 with actual fused execution; target-machine benefit remains unmeasured |
-| B9 | Optimize remaining hotspots when B7 justifies them. | [~] Tied LM-head backward AVX2, FMA and parallel AdamW/Lion CI-verified; grouped attention forward/backward parallelism passed CI 50156986285; cross-entropy row parallelism passed CI 50158957628; batched RMSNorm passed CI 50163615930; RoPE and SwiGLU parallelism implemented (CI pending). Further kernel tuning requires sustained target-device measurements. Preserve zero skipping, numerical contracts and disjoint gradient ownership; no assumed bottleneck order |
+| B9 | Optimize remaining hotspots when B7 justifies them. | [~] Tied LM-head backward AVX2, FMA and parallel AdamW/Lion CI-verified; grouped attention forward/backward parallelism passed CI 50156986285; cross-entropy row parallelism passed CI 50158957628; batched RMSNorm passed CI 50163615930; RoPE and SwiGLU parallelism passed CI 50164714668. Further kernel tuning requires sustained target-device measurements. Preserve zero skipping, numerical contracts and disjoint gradient ownership; no assumed bottleneck order |
 | B10 | Gradient accumulation and effective batch-size controls. | [ ] Separate microbatch, accumulation steps and optimizer steps; normalize gradients correctly, clip once per update, advance schedules once per update, and test equivalent batches, partial accumulation and resume behavior. |
 | B11 | Make long runs and large inputs bounded and measurable. | [~] 64-bit offsets and disk-backed token-ID mappings exist; loader enforces INT_MAX before corpus allocation and mapping checks available temporary disk capacity (Q4). Bounded streaming and end-to-end larger indexing remain. |
 | B12 | Extend architecture and activation capacity safely. | [ ] Current limits: vocab 32,768, dim 512, layers 16, heads 32, FFN 1,024, context 512, physical batch 16, projected activation/logit limit 192 MiB. Replace fixed limits only with checked sizes, resource-aware preflight, compatible format/version handling, allocation and numerical tests. Activation recomputation is conditional on measured need. |
@@ -254,7 +254,7 @@ Lifecycle: **configure → validate → prepare → train → evaluate → compa
 | G1 | Unique experiment and run IDs; isolated output directories and immutable configuration snapshots. | [~] Each training segment reserves a new metrics CSV/sidecar pair; GUI archives both before fresh and resumed runs. Schema 2 records token-partition fingerprints. Fingerprint-addressed tokenizer snapshots now preserve checkpoint vocabulary identity (Q3); independent run directories and persisted run identities remain. |
 | G2 | Artifact manifests and model library for raw/prepared/tokenized data, tokenizer, checkpoint, inference model, metrics, evaluation and report. | [~] Checkpoint/tokenizer hashes, rotation, configurable paths and immutable tokenizer snapshots exist. Add versioned model/run library, named immutable checkpoints, ancestry, compatible resume/chat/evaluate/export/fork, portable bundles, retention and atomic publication; verify corruption, failed writes, disk exhaustion and interrupted updates |
 | G3 | Reproducible run comparison and sweep planning. | [~] Comparison now ranks only within matching tokenizer, validation-token fingerprint, mixture, evaluation settings and step-grid groups. Unknown/legacy/incompatible runs remain visible but unranked. Compatibility grouping regression tests passed; BPB on a common held-out byte corpus remains. |
-| G4 | Diagnostics Lab and small fixed-data overfit tests. | [~] CLI gradients/KV checks, entropy, frequency loss, clipping logs and fixed-window loss/top-1 exist; G4 AdamW/Lion learning and shifted-validation control passed CI 49707431480. G8 verified; sampled per-layer pre-update weight/post-clip gradient norms, clipping totals and saturation warning implemented (CI pending); update-to-weight ratios, activation statistics, attention entropy, per-source validation and top-5/10 remain |
+| G4 | Diagnostics Lab and small fixed-data overfit tests. | [~] CLI gradients/KV checks, entropy, frequency loss, clipping logs and fixed-window loss/top-1 exist; G4 AdamW/Lion learning and shifted-validation control passed CI 49707431480. G8 verified; sampled per-layer pre-update weight/post-clip gradient norms, clipping totals, saturation warning and measured update-to-weight ratios implemented (CI pending); activation statistics, attention entropy, per-source validation and top-5/10 remain |
 | G5 | Independent evaluation and scorecard tooling. | [~] G5 strict framing, 24 seeded paired probes plus 25-case human core, isolated scorecards and GUI launcher passed Windows CI 49712183343. Record the current trained checkpoint's human-scored held-out baseline; add common-byte BPB, grammar/completion, factual knowledge, semantics, instruction-following, conversation, reliability and rotating unseen tests. Distinguish objective, human and language-model metrics; keep evaluation out of training |
 | G6 | Benchmark and run reports. | [~] Q6 stage records, isolated CPU sweep, G6 OS peak working set/commit, process CPU seconds, hardware/build counters, multisource reports and GUI launcher passed CI (49714014052 and 50140726783). Record effective forward/backward/head backend, compile flags, thermal/power conditions, and sustained target-machine comparisons; avoid ranking incompatible workloads |
 | G7 | Controlled experiment queue and cancellation. | [~] Sequential persistent fresh-training queue, isolated artifacts, cooperative timeout/stop, explicit review and Windows job cleanup passed CI 50140726783. Extend to explicit resume/fork attempts, per-job GUI time budgets, controlled paired sweeps, backend/environment provenance and visual queue editing. No automatic adoption, retries or production overwrite |
@@ -414,7 +414,7 @@ The detailed backlog IDs remain stable. This section records the impact ranking 
 
 Keep the A1–A5 and Windows Release regression gates active throughout; A6/A7, A8–A13 and fault-injection work can preempt any phase if correctness is threatened. R1–R9 remain the readiness criteria, not a requirement to finish every research item. Narrow POSIX portability, activation recomputation, quantization and other conditional work may run independently when justified. No requirement to acquire a large corpus or train a full successor to validate software.
 
-**Current implementation focus:** G8 passed Windows CI 50145343341. Phase 3 profiling and GUI integration passed Windows CI 50148534103; Phase 4 FMA verified by CI 50151452290; optimizer block parallelism passed CI 50154974649; grouped attention passed CI 50156986285; cross-entropy passed CI 50158957628; batched RMSNorm passed CI 50163615930; RoPE/SwiGLU parallelism implemented, verification pending; Phase 5 sampled gradient diagnostics implemented, verification pending. The latest verified code baseline is [`0f6f5ae`](https://github.com/legitkarma69-ship-it/Minima/commit/0f6f5ae8a6f3add64fb9398077efd5712e6a197c), [Windows x64 CI 50163615930](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50163615930), completed successfully December 17, 2026. No target-laptop sustained Release speedup has been established. See the [historical audit ledger](REPOSITORY_AUDIT.md#remediation-follow-up) for the earlier Q1–Q7 baseline; newer evidence here supersedes stale pending-status notes in that ledger.
+**Current implementation focus:** G8 passed Windows CI 50145343341. Phase 3 profiling and GUI integration passed Windows CI 50148534103; Phase 4 FMA verified by CI 50151452290; optimizer block parallelism passed CI 50154974649; grouped attention passed CI 50156986285; cross-entropy passed CI 50158957628; batched RMSNorm passed CI 50163615930; RoPE/SwiGLU passed CI 50164714668; Phase 5 diagnostics build failed CI 50165870767 on MSVC fopen deprecation; fixed file opening and added actual update measurements (new CI pending). The latest verified code baseline is [`25fe208`](https://github.com/legitkarma69-ship-it/Minima/commit/25fe2085e39bdb9a0f8b23e64b69bc0a6fad6a18), [Windows x64 CI 50164714668](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50164714668), completed successfully December 17, 2026. No target-laptop sustained Release speedup has been established. See the [historical audit ledger](REPOSITORY_AUDIT.md#remediation-follow-up) for the earlier Q1–Q7 baseline; newer evidence here supersedes stale pending-status notes in that ledger.
 
 ---
 
@@ -1040,7 +1040,7 @@ approximate exponential functions. Existing GUI worker count applies;
 profiler region names and call counts remain unchanged. Reference tests
 cover 1/2/4 threads, odd widths, nonzero positions, inverse rotations,
 V preservation, threshold/tail sizes and extreme finite gate values.
-CI pending.
+CI 50164714668 passed.
 
 RMSNorm CI 50163615930 passed. On 512 x 128, two-thread forward measured
 0.0408/0.017425 ms (reference/candidate), backward 0.078525/0.084275 ms;
@@ -1073,5 +1073,25 @@ Extra work is a read-only double-precision scan of weights/gradients only
 on sample steps; scratch is bounded by layer count, no checkpoint changes.
 The G8 integration test compares profiled/diagnostic checkpoint bytes
 against an uninstrumented split and verifies sample cadence and norm
-consistency. CI pending. Exact optimizer update ratios and persistent
-lifetime counters remain separate work; post-clip norms are not updates.
+consistency. CI 50165870767 failed on the MSVC fopen deprecation in the new sidecar path; corrected with fopen_s under MSVC. New CI pending. Persistent lifetime counters remain separate work.
+
+### Phase 5: actual update-to-weight ratios (G4)
+
+The same Gradient diagnostics checkbox now records update_l2 and
+update_to_weight_ratio in the companion CSV and Logs. For each group,
+the numerator is sqrt(sum((double(new FP32 weight)-double(old FP32
+weight))^2)), including decoupled decay and the actual stored rounding,
+and the denominator is the pre-update weight L2 norm. A zero denominator
+is reported as undefined (empty CSV field), not infinity or zero.
+The full-model preflight is unchanged; only successful sampled commits
+publish measurements. A sampled commit runs the original scalar update
+loops by layer slice, so group accumulation is deterministic and no
+second copy of the model or optimizer state is needed. Ordinary
+unmeasured commits retain existing parallel blocks. This adds sampling
+overhead and is not suitable for uninstrumented speed comparisons.
+
+The optimizer benchmark checks independently computed before/after
+deltas for AdamW and Lion, exact measured/unmeasured state parity,
+and unchanged report/state on rejected updates. The G8 integration test
+checks CSV consistency and checkpoint byte identity. No checkpoint
+format change. New CI pending.

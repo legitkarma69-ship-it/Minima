@@ -164,8 +164,10 @@ Forward normalization and backward input/scale gradients now use the existing wo
 
 ### RoPE and SwiGLU
 
-Batched rotary encoding and SwiGLU now use the existing worker setting for sufficiently large workloads. Single-token decoding remains serial; G6 reports forward/backward RoPE and SwiGLU regions as before. No new control or checkpoint change. New CI and target-device measurements remain pending.
+Batched rotary encoding and SwiGLU now use the existing worker setting for sufficiently large workloads. Single-token decoding remains serial; G6 reports forward/backward RoPE and SwiGLU regions as before. No new control or checkpoint change. CI 50164714668 passed; target-device measurements remain pending.
 
 ### Gradient diagnostics (Phase 5)
 
 Tools > Gradient diagnostics is an opt-in session checkbox for direct training. Logs show sampled pre-update weight and post-clip gradient L2 norms for each transformer block, tied embedding and final norm, and clipping counts. The associated metrics CSV gains a separate .gradients.csv companion, archived with the existing metrics/metadata on the next run. No changes to model weights, RNG, optimizer or checkpoint format. G6 and queue runs remain uninstrumented. New CI pending.
+
+The same Gradient diagnostics option now includes the actual stored weight update L2 and update/pre-update weight ratio. Zero-weight groups show an undefined ratio. Sampled commits use serial arithmetic to measure exact changes without allocating another model, so disable the checkbox for throughput benchmarks. The Windows diagnostic file-open compile error from CI 50165870767 has been corrected; new CI pending.

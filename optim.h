@@ -74,6 +74,16 @@ bool optim_init_type(Optim* opt, const Model* model, Arena* arena,
    or moments. The update is preflighted before any parameter or moment changes. */
 bool optim_step(Optim* opt, Model* model, const Model* grads);
 
+/* Actual FP32 stored parameter deltas, summed in double precision.
+   Group 0: tied embedding, 1..layers: transformer blocks, layers+1:
+   final normalization. Output is published only on successful commit.
+   Optional measurement uses serial commit on sampled updates only. */
+typedef struct {
+    double update_sq[MODEL_MAX_LAYERS+2];
+} OptimUpdateStats;
+bool optim_step_measured(Optim* opt, Model* model, const Model* grads,
+    OptimUpdateStats* stats);
+
 // Deterministic scalar regression checks for optimizer update semantics.
 bool optim_check_adamw(void);
 bool optim_check_lion(void);

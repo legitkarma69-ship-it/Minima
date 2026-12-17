@@ -79,6 +79,14 @@ def main():
             actual=math.sqrt(sum(float(d["gradient_l2_post_clip"])**2 for d in sample))
             assert math.isclose(actual,expected,rel_tol=2e-6,abs_tol=1e-9), (step,actual,expected)
             assert all(math.isfinite(float(d["weight_l2_pre_update"])) for d in sample)
+            for d in sample:
+                weight=float(d["weight_l2_pre_update"])
+                update=float(d["update_l2"])
+                assert math.isfinite(update) and update>=0
+                if weight>0:
+                    assert math.isclose(float(d["update_to_weight_ratio"]),update/weight,rel_tol=1e-12)
+                else:
+                    assert d["update_to_weight_ratio"]==""
             assert all(int(d["segment_updates"])==step for d in sample)
         assert json.loads((root/"whole.csv.meta.json").read_text())["gradient_diagnostics"] is True
         assert [int(r["step"]) for r in rows] == [3,4,6,8,9,11]

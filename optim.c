@@ -25,7 +25,7 @@ static float* alloc_moment(Arena* arena, size_t count) {
 static bool adamw_update_serial(float* param, float* m, float* v,
     const float* grad, size_t n, float lr, float beta1, float beta2,
     float eps, float weight_decay, float bias1, float bias2,
-    bool commit) {
+    bool commit, double* update_sq) {
     const float decay = 1.0f - lr * weight_decay;
     if (!isfinite(decay) || !isfinite(bias1) || bias1 <= 0.0f ||
         !isfinite(bias2) || bias2 <= 0.0f)
@@ -53,6 +53,10 @@ static bool adamw_update_serial(float* param, float* m, float* v,
             return false;
 
         if (commit) {
+            if (update_sq) {
+                const double delta=(double)next_param-(double)param[i];
+                *update_sq+=delta*delta;
+            }
             m[i] = next_m;
             v[i] = next_v;
             param[i] = next_param;
@@ -65,7 +69,7 @@ static bool adamw_update_serial(float* param, float* m, float* v,
 // one momentum buffer. Weight decay remains decoupled, as in AdamW.
 static bool lion_update_serial(float* param, float* momentum,
     const float* grad, size_t n, float lr, float beta1, float beta2,
-    float weight_decay, bool commit) {
+    float weight_decay, bool commit, double* update_sq) {
     const float decay = 1.0f - lr * weight_decay;
     if (!isfinite(decay)) return false;
 
@@ -87,6 +91,10 @@ static bool lion_update_serial(float* param, float* momentum,
             return false;
 
         if (commit) {
+            if (update_sq) {
+                const double delta=(double)next_param-(double)param[i];
+                *update_sq+=delta*delta;
+            }
             param[i] = next_param;
             momentum[i] = next_momentum;
         }
@@ -117,12 +125,12 @@ static bool adamw_update(float* param,float* m,float* v,const float* grad,size_t
             const size_t off=(size_t)block*OPTIM_BLOCK;
             const size_t remaining=n-off;
             const size_t count=remaining<OPTIM_BLOCK?remaining:OPTIM_BLOCK;
-            if(!adamw_update_serial(param+off,m+off,v+off,grad+off,count,lr,beta1,beta2,eps,weight_decay,bias1,bias2,commit)) failed|=1;
+            if(!adamw_update_serial(param+off,m+off,v+off,grad+off,count,lr,beta1,beta2,eps,weight_decay,bias1,bias2,commit,NULL)) failed|=1;
         }
         return failed==0;
     }
 #endif
-    return adamw_update_serial(param,m,v,grad,n,lr,beta1,beta2,eps,weight_decay,bias1,bias2,commit);
+    return adamw_update_serial(param,m,v,grad,n,lr,beta1,beta2,eps,weight_decay,bias1,bias2,commit,NULL);
 }
 
 static bool lion_update(float* param,float* momentum,const float* grad,size_t n,float lr,float beta1,float beta2,float weight_decay,bool commit) {
@@ -136,12 +144,12 @@ static bool lion_update(float* param,float* momentum,const float* grad,size_t n,
             const size_t off=(size_t)block*OPTIM_BLOCK;
             const size_t remaining=n-off;
             const size_t count=remaining<OPTIM_BLOCK?remaining:OPTIM_BLOCK;
-            if(!lion_update_serial(param+off,momentum+off,grad+off,count,lr,beta1,beta2,weight_decay,commit)) failed|=1;
+            if(!lion_update_serial(param+off,momentum+off,grad+off,count,lr,beta1,beta2,weight_decay,commit,NULL)) failed|=1;
         }
         return failed==0;
     }
 #endif
-    return lion_update_serial(param,momentum,grad,n,lr,beta1,beta2,weight_decay,commit);
+    return lion_update_serial(param,momentum,grad,n,lr,beta1,beta2,weight_decay,commit,NULL);
 }
 
 // Small scalar regression test for bias correction and decoupled decay.
@@ -306,7 +314,15 @@ bool optim_init(Optim* opt, const Model* model, Arena* arena,
         lr, beta1, beta2, eps, weight_decay);
 }
 
-bool optim_step(Optim* opt, Model* model, const Model* grads) {
+/* When requested, commit each measured layer slice using the identical
+   serial parameter arithmetic. Sampled commits deliberately use serial
+   accumulation for a deterministic diagnostic and no weight snapshot.
+   The usual full-tensor parallel preflight is unchanged. */
+bool optim_step_measured(Optim* opt, Model* model, const Model* grads,
+    OptimUpdateStats* stats) {
+    OptimUpdateStats pending={0};
+    if(stats && (!model || model->n_layers<=0 || model->n_layers>MODEL_MAX_LAYERS))
+        return false;
     if (!opt || !model || !grads || opt->step < 0 ||
         opt->step == INT64_MAX || !isfinite(opt->lr) || opt->lr < 0.0f ||
         !isfinite(opt->beta1) || opt->beta1 < 0.0f || opt->beta1 >= 1.0f ||
@@ -339,32 +355,40 @@ bool optim_step(Optim* opt, Model* model, const Model* grads) {
 
     const int64_t next_step = opt->step + 1;
     if (opt->type == OPTIMIZER_LION) {
-#define LION_UPDATE(field, count, decay, commit) \
-        do { if (!lion_update(model->field, opt->m_##field, grads->field, \
-                    (count), opt->lr, opt->beta1, opt->beta2, (decay), \
-                    (commit))) return false; } while (0)
+#define LION_UPDATE(field, count, decay, commit, first_group, group_count) \
+        do { if ((commit) && stats) { \
+            const size_t per_group=(count)/(size_t)(group_count); \
+            for(int group=0;group<(group_count);++group) { \
+                const size_t off=(size_t)group*per_group; \
+                if(!lion_update_serial(model->field+off,opt->m_##field+off,grads->field+off, \
+                    per_group,opt->lr,opt->beta1,opt->beta2,(decay),true, \
+                    &pending.update_sq[(first_group)+group])) return false; \
+            } \
+        } else if (!lion_update(model->field,opt->m_##field,grads->field, \
+            (count),opt->lr,opt->beta1,opt->beta2,(decay),(commit))) return false; } while(0)
         /* Validate every tensor before changing any model or optimizer data. */
-        LION_UPDATE(tok_emb, tok_n, opt->weight_decay, false);
-        LION_UPDATE(attn_qkv, qkv_n, opt->weight_decay, false);
-        LION_UPDATE(attn_proj, proj_n, opt->weight_decay, false);
-        LION_UPDATE(ffn_up, up_n, opt->weight_decay, false);
-        LION_UPDATE(ffn_gate, up_n, opt->weight_decay, false);
-        LION_UPDATE(ffn_down, down_n, opt->weight_decay, false);
-        LION_UPDATE(rms1_scale, rms_n, 0.0f, false);
-        LION_UPDATE(rms2_scale, rms_n, 0.0f, false);
-        LION_UPDATE(rms_final_scale, (size_t)model->dim, 0.0f, false);
+        LION_UPDATE(tok_emb, tok_n, opt->weight_decay, false, 0, 1);
+        LION_UPDATE(attn_qkv, qkv_n, opt->weight_decay, false, 1, model->n_layers);
+        LION_UPDATE(attn_proj, proj_n, opt->weight_decay, false, 1, model->n_layers);
+        LION_UPDATE(ffn_up, up_n, opt->weight_decay, false, 1, model->n_layers);
+        LION_UPDATE(ffn_gate, up_n, opt->weight_decay, false, 1, model->n_layers);
+        LION_UPDATE(ffn_down, down_n, opt->weight_decay, false, 1, model->n_layers);
+        LION_UPDATE(rms1_scale, rms_n, 0.0f, false, 1, model->n_layers);
+        LION_UPDATE(rms2_scale, rms_n, 0.0f, false, 1, model->n_layers);
+        LION_UPDATE(rms_final_scale, (size_t)model->dim, 0.0f, false, model->n_layers+1, 1);
         /* The second pass is now guaranteed to reproduce the validated values. */
-        LION_UPDATE(tok_emb, tok_n, opt->weight_decay, true);
-        LION_UPDATE(attn_qkv, qkv_n, opt->weight_decay, true);
-        LION_UPDATE(attn_proj, proj_n, opt->weight_decay, true);
-        LION_UPDATE(ffn_up, up_n, opt->weight_decay, true);
-        LION_UPDATE(ffn_gate, up_n, opt->weight_decay, true);
-        LION_UPDATE(ffn_down, down_n, opt->weight_decay, true);
-        LION_UPDATE(rms1_scale, rms_n, 0.0f, true);
-        LION_UPDATE(rms2_scale, rms_n, 0.0f, true);
-        LION_UPDATE(rms_final_scale, (size_t)model->dim, 0.0f, true);
+        LION_UPDATE(tok_emb, tok_n, opt->weight_decay, true, 0, 1);
+        LION_UPDATE(attn_qkv, qkv_n, opt->weight_decay, true, 1, model->n_layers);
+        LION_UPDATE(attn_proj, proj_n, opt->weight_decay, true, 1, model->n_layers);
+        LION_UPDATE(ffn_up, up_n, opt->weight_decay, true, 1, model->n_layers);
+        LION_UPDATE(ffn_gate, up_n, opt->weight_decay, true, 1, model->n_layers);
+        LION_UPDATE(ffn_down, down_n, opt->weight_decay, true, 1, model->n_layers);
+        LION_UPDATE(rms1_scale, rms_n, 0.0f, true, 1, model->n_layers);
+        LION_UPDATE(rms2_scale, rms_n, 0.0f, true, 1, model->n_layers);
+        LION_UPDATE(rms_final_scale, (size_t)model->dim, 0.0f, true, model->n_layers+1, 1);
 #undef LION_UPDATE
         opt->step = next_step;
+        if(stats) *stats=pending;
         return true;
     }
 
@@ -386,34 +410,46 @@ bool optim_step(Optim* opt, Model* model, const Model* grads) {
 
     const float bias1 = 1.0f - powf(opt->beta1, (float)next_step);
     const float bias2 = 1.0f - powf(opt->beta2, (float)next_step);
-#define ADAMW_UPDATE(field, count, decay, commit) \
-    do { if (!adamw_update(model->field, opt->m_##field, opt->v_##field, \
-                grads->field, (count), opt->lr, opt->beta1, opt->beta2, \
-                opt->eps, (decay), bias1, bias2, (commit))) return false; } while (0)
+#define ADAMW_UPDATE(field, count, decay, commit, first_group, group_count) \
+    do { if ((commit) && stats) { \
+        const size_t per_group=(count)/(size_t)(group_count); \
+        for(int group=0;group<(group_count);++group) { \
+            const size_t off=(size_t)group*per_group; \
+            if(!adamw_update_serial(model->field+off,opt->m_##field+off,opt->v_##field+off, \
+                grads->field+off,per_group,opt->lr,opt->beta1,opt->beta2,opt->eps, \
+                (decay),bias1,bias2,true,&pending.update_sq[(first_group)+group])) return false; \
+        } \
+    } else if (!adamw_update(model->field,opt->m_##field,opt->v_##field,grads->field, \
+        (count),opt->lr,opt->beta1,opt->beta2,opt->eps,(decay),bias1,bias2,(commit))) return false; } while(0)
     /* Preflight the complete optimizer step without mutating any state. */
-    ADAMW_UPDATE(tok_emb, tok_n, opt->weight_decay, false);
-    ADAMW_UPDATE(attn_qkv, qkv_n, opt->weight_decay, false);
-    ADAMW_UPDATE(attn_proj, proj_n, opt->weight_decay, false);
-    ADAMW_UPDATE(ffn_up, up_n, opt->weight_decay, false);
-    ADAMW_UPDATE(ffn_gate, up_n, opt->weight_decay, false);
-    ADAMW_UPDATE(ffn_down, down_n, opt->weight_decay, false);
-    ADAMW_UPDATE(rms1_scale, rms_n, 0.0f, false);
-    ADAMW_UPDATE(rms2_scale, rms_n, 0.0f, false);
-    ADAMW_UPDATE(rms_final_scale, (size_t)model->dim, 0.0f, false);
+    ADAMW_UPDATE(tok_emb, tok_n, opt->weight_decay, false, 0, 1);
+    ADAMW_UPDATE(attn_qkv, qkv_n, opt->weight_decay, false, 1, model->n_layers);
+    ADAMW_UPDATE(attn_proj, proj_n, opt->weight_decay, false, 1, model->n_layers);
+    ADAMW_UPDATE(ffn_up, up_n, opt->weight_decay, false, 1, model->n_layers);
+    ADAMW_UPDATE(ffn_gate, up_n, opt->weight_decay, false, 1, model->n_layers);
+    ADAMW_UPDATE(ffn_down, down_n, opt->weight_decay, false, 1, model->n_layers);
+    ADAMW_UPDATE(rms1_scale, rms_n, 0.0f, false, 1, model->n_layers);
+    ADAMW_UPDATE(rms2_scale, rms_n, 0.0f, false, 1, model->n_layers);
+    ADAMW_UPDATE(rms_final_scale, (size_t)model->dim, 0.0f, false, model->n_layers+1, 1);
     /* Commit only after every parameter and moment has passed validation. */
-    ADAMW_UPDATE(tok_emb, tok_n, opt->weight_decay, true);
-    ADAMW_UPDATE(attn_qkv, qkv_n, opt->weight_decay, true);
-    ADAMW_UPDATE(attn_proj, proj_n, opt->weight_decay, true);
-    ADAMW_UPDATE(ffn_up, up_n, opt->weight_decay, true);
-    ADAMW_UPDATE(ffn_gate, up_n, opt->weight_decay, true);
-    ADAMW_UPDATE(ffn_down, down_n, opt->weight_decay, true);
-    ADAMW_UPDATE(rms1_scale, rms_n, 0.0f, true);
-    ADAMW_UPDATE(rms2_scale, rms_n, 0.0f, true);
-    ADAMW_UPDATE(rms_final_scale, (size_t)model->dim, 0.0f, true);
+    ADAMW_UPDATE(tok_emb, tok_n, opt->weight_decay, true, 0, 1);
+    ADAMW_UPDATE(attn_qkv, qkv_n, opt->weight_decay, true, 1, model->n_layers);
+    ADAMW_UPDATE(attn_proj, proj_n, opt->weight_decay, true, 1, model->n_layers);
+    ADAMW_UPDATE(ffn_up, up_n, opt->weight_decay, true, 1, model->n_layers);
+    ADAMW_UPDATE(ffn_gate, up_n, opt->weight_decay, true, 1, model->n_layers);
+    ADAMW_UPDATE(ffn_down, down_n, opt->weight_decay, true, 1, model->n_layers);
+    ADAMW_UPDATE(rms1_scale, rms_n, 0.0f, true, 1, model->n_layers);
+    ADAMW_UPDATE(rms2_scale, rms_n, 0.0f, true, 1, model->n_layers);
+    ADAMW_UPDATE(rms_final_scale, (size_t)model->dim, 0.0f, true, model->n_layers+1, 1);
 #undef ADAMW_UPDATE
 
     opt->step = next_step;
+    if(stats) *stats=pending;
     return true;
+}
+
+bool optim_step(Optim* opt, Model* model, const Model* grads) {
+    return optim_step_measured(opt,model,grads,NULL);
 }
 
 // Simple cosine decay with linear warmup
