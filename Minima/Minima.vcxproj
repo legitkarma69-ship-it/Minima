@@ -159,6 +159,8 @@
     <ClInclude Include="..\diagnostics.h" />
     <ClInclude Include="..\checkpoint.h" />
     <ClInclude Include="..\forward.h" />
+    <ClInclude Include="..\matmul_forward.h" />
+    <ClInclude Include="..\matmul_backward.h" />
     <ClInclude Include="..\gradcheck.h" />
     <ClInclude Include="..\generate.h" />
     <ClInclude Include="..\model.h" />

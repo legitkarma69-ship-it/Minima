@@ -798,3 +798,21 @@ warmup; CI requires parity, not a speed threshold. Numerical equivalence is
 tolerance-based. Windows CI and sustained target-laptop throughput must be
 verified before claiming a measured speedup. No checkpoint format, optimizer
 settings, or training data changes are required.
+
+### Forward matrix kernel (B5/B7)
+
+The forward projection and residual-add projection now process four position
+rows per weight traversal for batches with at least 32 rows. Short inputs
+and odd row tails use the scalar implementation. Dot product reduction order
+is retained; no new memory allocation or checkpoint format is introduced.
+Define `MINIMA_REFERENCE_FORWARD` when compiling to restore the old scalar
+path. The existing matmul benchmark now reports the scalar median next to
+the production median, tests the shared residual-add path, and exercises
+odd widths, short inputs and partial row blocks. Existing double-precision
+parity tests and Windows gradient/KV-cache checks remain required.
+
+Previous backward-kernel commit `8041b95` passed Windows x64 CI run
+50133323266, including the new parity benchmark. On that hosted runner,
+the three 512-row single-threaded backward shapes improved by approximately
+7.46–9.41x. This is kernel-only evidence, not target-laptop throughput.
+The forward change still needs CI and sustained target-hardware measurements.

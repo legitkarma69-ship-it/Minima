@@ -1,4 +1,5 @@
 #include "forward.h"
+#include "matmul_forward.h"
 #include "rotary.h"
 #include "util.h"
 #include <math.h>
@@ -23,36 +24,12 @@ void rmsnorm(float* out, const float* x, const float* scale,
 
 void matmul(float* out, const float* x, const float* w,
     int n, int d_in, int d_out) {
-    // x: [n, d_in], w: [d_out, d_in], out: [n, d_out]
-    /* Each output row is independent; keep the inner accumulation order fixed. */
-    int i;
-    #pragma omp parallel for schedule(static) if(n >= 32)
-    for (i = 0; i < n; i++) {
-        for (int j = 0; j < d_out; j++) {
-            float sum = 0.0f;
-            const float* row = w + (size_t)j * d_in;
-            const float* xi = x + (size_t)i * d_in;
-            for (int k = 0; k < d_in; k++)
-                sum += xi[k] * row[k];
-            out[(size_t)i * d_out + j] = sum;
-        }
-    }
+    minima_matmul_forward(out, x, w, n, d_in, d_out, 0);
 }
 
 static void matmul_add(float* out, const float* x, const float* w,
     int n, int d_in, int d_out) {
-    int i;
-    #pragma omp parallel for schedule(static) if(n >= 32)
-    for (i = 0; i < n; i++) {
-        for (int j = 0; j < d_out; j++) {
-            float sum = 0.0f;
-            const float* row = w + (size_t)j * d_in;
-            const float* xi = x + (size_t)i * d_in;
-            for (int k = 0; k < d_in; k++)
-                sum += xi[k] * row[k];
-            out[(size_t)i * d_out + j] += sum;
-        }
-    }
+    minima_matmul_forward(out, x, w, n, d_in, d_out, 1);
 }
 
 float silu(float x) {
