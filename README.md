@@ -254,7 +254,7 @@ Lifecycle: **configure → validate → prepare → train → evaluate → compa
 | G1 | Unique experiment and run IDs; isolated output directories and immutable configuration snapshots. | [~] Each training segment reserves a new metrics CSV/sidecar pair; GUI archives both before fresh and resumed runs. Schema 2 records token-partition fingerprints. Fingerprint-addressed tokenizer snapshots now preserve checkpoint vocabulary identity (Q3); independent run directories and persisted run identities remain. |
 | G2 | Artifact manifests and model library for raw/prepared/tokenized data, tokenizer, checkpoint, inference model, metrics, evaluation and report. | [~] Checkpoint/tokenizer hashes, rotation, configurable paths and immutable tokenizer snapshots exist. Add versioned model/run library, named immutable checkpoints, ancestry, compatible resume/chat/evaluate/export/fork, portable bundles, retention and atomic publication; verify corruption, failed writes, disk exhaustion and interrupted updates |
 | G3 | Reproducible run comparison and sweep planning. | [~] Comparison now ranks only within matching tokenizer, validation-token fingerprint, mixture, evaluation settings and step-grid groups. Unknown/legacy/incompatible runs remain visible but unranked. Compatibility grouping regression tests passed; BPB on a common held-out byte corpus remains. |
-| G4 | Diagnostics Lab and small fixed-data overfit tests. | [~] CLI gradients/KV checks, entropy, frequency loss, clipping logs and fixed-window loss/top-1 exist; G4 AdamW/Lion learning and shifted-validation control passed CI 49707431480. G8 verified; sampled per-layer pre-update weight/post-clip gradient norms, clipping totals, saturation warning and measured update-to-weight ratios implemented (CI pending); activation statistics, attention entropy, per-source validation and top-5/10 remain |
+| G4 | Diagnostics Lab and small fixed-data overfit tests. | [~] CLI gradients/KV checks, entropy, frequency loss, clipping logs and fixed-window loss/top-1 exist; G4 AdamW/Lion learning and shifted-validation control passed CI 49707431480. G8 verified; sampled per-layer pre-update weight/post-clip gradient norms, clipping totals, saturation warning and measured update-to-weight ratios verified by Windows CI 50169271955; sampled activation and causal per-head attention statistics implemented (CI pending); per-source validation and top-5/10 remain |
 | G5 | Independent evaluation and scorecard tooling. | [~] G5 strict framing, 24 seeded paired probes plus 25-case human core, isolated scorecards and GUI launcher passed Windows CI 49712183343. Record the current trained checkpoint's human-scored held-out baseline; add common-byte BPB, grammar/completion, factual knowledge, semantics, instruction-following, conversation, reliability and rotating unseen tests. Distinguish objective, human and language-model metrics; keep evaluation out of training |
 | G6 | Benchmark and run reports. | [~] Q6 stage records, isolated CPU sweep, G6 OS peak working set/commit, process CPU seconds, hardware/build counters, multisource reports and GUI launcher passed CI (49714014052 and 50140726783). Record effective forward/backward/head backend, compile flags, thermal/power conditions, and sustained target-machine comparisons; avoid ranking incompatible workloads |
 | G7 | Controlled experiment queue and cancellation. | [~] Sequential persistent fresh-training queue, isolated artifacts, cooperative timeout/stop, explicit review and Windows job cleanup passed CI 50140726783. Extend to explicit resume/fork attempts, per-job GUI time budgets, controlled paired sweeps, backend/environment provenance and visual queue editing. No automatic adoption, retries or production overwrite |
@@ -1073,7 +1073,7 @@ Extra work is a read-only double-precision scan of weights/gradients only
 on sample steps; scratch is bounded by layer count, no checkpoint changes.
 The G8 integration test compares profiled/diagnostic checkpoint bytes
 against an uninstrumented split and verifies sample cadence and norm
-consistency. CI 50165870767 failed on the MSVC fopen deprecation in the new sidecar path; corrected with fopen_s under MSVC. New CI pending. Persistent lifetime counters remain separate work.
+consistency. CI 50165870767 failed on the MSVC fopen deprecation in the new sidecar path; corrected with fopen_s under MSVC and verified by Windows CI 50169271955. Persistent lifetime counters remain separate work.
 
 ### Phase 5: actual update-to-weight ratios (G4)
 
@@ -1094,4 +1094,43 @@ The optimizer benchmark checks independently computed before/after
 deltas for AdamW and Lion, exact measured/unmeasured state parity,
 and unchanged report/state on rejected updates. The G8 integration test
 checks CSV consistency and checkpoint byte identity. No checkpoint
-format change. New CI pending.
+format change. Windows CI 50169271955 passed.
+
+
+### Phase 5: sampled activation statistics and attention entropy (G4)
+
+The existing opt-in Gradient diagnostics checkbox and `--gradient-diagnostics`
+also write `<metrics path>.activations.csv` and `<metrics path>.attention.csv`.
+They share the gradient sample cadence, name the committed optimizer step,
+and describe the training forward pass that produced that update (before
+the update). The GUI archives all three diagnostic companions with metrics
+and metadata; the metadata policy is `cached-forward-v1`.
+
+Activation rows contain layer/tensor names, element and finite counts,
+finite-only mean, population variance, RMS and maximum absolute magnitude.
+Counts of finite elements with absolute value <= 1e-6, value <= -8 or value
+>= 8 help inspect near-zero activations and the two tails of the SwiGLU
+gate input. They are descriptive thresholds, not failure criteria. Caches
+cover the layer input, rotary QKV, attention output, residual after
+attention, FFN up/gate, SwiGLU output and residual after FFN. Reused
+normalization and logits scratch are excluded.
+
+Attention rows contain each query head (zero-based), all and finite causal
+query-row counts, count of nonsingleton finite rows, mean entropy in nats,
+mean normalized entropy (H/log(number of visible keys), excluding
+singletons), and mean peak key probability. Probabilities are reconstructed
+in double precision from the retained rotary Q/K cache with the actual
+grouped KV mapping; they are a numerical reference, not a bit-exact capture
+of FP32 softmax. Undefined finite-only means are empty fields, not zeros.
+Low entropy means concentration, not necessarily a defect; high entropy
+means diffuse attention, not necessarily useful learning.
+
+No extra forward pass, RNG use, trainable tensors, checkpoint fields or
+quadratic attention matrix. This opt-in work scans retained activations
+and reconstructs causal probabilities in sequence-sized scratch, outside
+the timed core stages. It can still be expensive on long contexts and
+affects total wall time; keep it disabled for throughput baselines.
+Synthetic checks cover activation variance, non-finite counts, saturation
+tails, grouped heads, uniform/concentrated causal attention and singleton
+rows; G8 checks sidecar cadence, dimensions, numeric invariants, disabled
+sidecars and checkpoint identity. Windows CI pending.

@@ -175,6 +175,7 @@
     <ClInclude Include="..\rmsnorm_kernels.h" />
     <ClInclude Include="..\swiglu_kernels.h" />
     <ClInclude Include="..\gradient_diagnostics.h" />
+    <ClInclude Include="..\activation_diagnostics.h" />
     <ClInclude Include="..\matmul_avx2_kernels.h" />
     <ClInclude Include="..\lm_head_backward.h" />
     <ClInclude Include="..\gradcheck.h" />

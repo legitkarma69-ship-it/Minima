@@ -1243,27 +1243,27 @@ static BOOL archive_existing_metrics(void) {
     wchar_t* extension = wcsrchr(stem, L'.');
     if (extension) *extension = 0;
 
-    wchar_t metadata_source[MAX_PATH * 2], metadata_destination[MAX_PATH * 2];
-    if (_snwprintf_s(metadata_source, _countof(metadata_source), _TRUNCATE,
-            L"%s.meta.json", g_metrics_path) < 0)
-        return FALSE;
-    const DWORD metadata_attributes = GetFileAttributesW(metadata_source);
-    BOOL have_metadata = metadata_attributes != INVALID_FILE_ATTRIBUTES &&
-        !(metadata_attributes & FILE_ATTRIBUTE_DIRECTORY);
-    if (metadata_attributes == INVALID_FILE_ATTRIBUTES) {
-        const DWORD error = GetLastError();
-        if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
-            return FALSE;
+    static const wchar_t* const companion_suffixes[] = {
+        L".meta.json", L".gradients.csv", L".activations.csv", L".attention.csv"
+    };
+    wchar_t sources[_countof(companion_suffixes)][MAX_PATH*2];
+    wchar_t destinations[_countof(companion_suffixes)][MAX_PATH*2];
+    BOOL present[_countof(companion_suffixes)] = {0};
+    BOOL any=have_csv;
+    for(size_t i=0;i<_countof(companion_suffixes);++i) {
+        if(_snwprintf_s(sources[i],_countof(sources[i]),_TRUNCATE,
+                L"%s%s",g_metrics_path,companion_suffixes[i])<0) return FALSE;
+        const DWORD a=GetFileAttributesW(sources[i]);
+        if(a==INVALID_FILE_ATTRIBUTES) {
+            const DWORD error=GetLastError();
+            if(error!=ERROR_FILE_NOT_FOUND && error!=ERROR_PATH_NOT_FOUND) return FALSE;
+        } else {
+            if(a&FILE_ATTRIBUTE_DIRECTORY) return FALSE;
+            present[i]=TRUE;
+            any=TRUE;
+        }
     }
-
-    wchar_t gradient_source[MAX_PATH*2],gradient_destination[MAX_PATH*2];
-    if(_snwprintf_s(gradient_source,_countof(gradient_source),_TRUNCATE,L"%s.gradients.csv",g_metrics_path)<0) return FALSE;
-    const DWORD gradient_attributes=GetFileAttributesW(gradient_source);
-    const BOOL have_gradient=gradient_attributes!=INVALID_FILE_ATTRIBUTES;
-    if(have_gradient && (gradient_attributes&FILE_ATTRIBUTE_DIRECTORY)) return FALSE;
-    if(!have_gradient && GetLastError()!=ERROR_FILE_NOT_FOUND && GetLastError()!=ERROR_PATH_NOT_FOUND) return FALSE;
-    if (!have_csv && !have_metadata && !have_gradient) return TRUE;
-    if (metadata_attributes!=INVALID_FILE_ATTRIBUTES && !have_metadata) return FALSE;
+    if(!any) return TRUE;
     SYSTEMTIME now;
     GetLocalTime(&now);
     for (unsigned int attempt = 0; attempt < 100; ++attempt) {
@@ -1275,30 +1275,34 @@ static BOOL archive_existing_metrics(void) {
                 L"%s_%04u%02u%02u_%02u%02u%02u%s.csv", stem,
                 now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
                 now.wSecond, suffix) < 0)
-            return FALSE;        const DWORD archive_attributes = GetFileAttributesW(archive_path);
+            return FALSE;
+        const DWORD archive_attributes = GetFileAttributesW(archive_path);
         if (archive_attributes != INVALID_FILE_ATTRIBUTES) continue;
 
-        if(have_gradient) {
-            if(_snwprintf_s(gradient_destination,_countof(gradient_destination),_TRUNCATE,L"%s.gradients.csv",archive_path)<0) return FALSE;
-            if(GetFileAttributesW(gradient_destination)!=INVALID_FILE_ATTRIBUTES) continue;
+        BOOL collision=FALSE;
+        for(size_t i=0;i<_countof(companion_suffixes);++i) {
+            if(_snwprintf_s(destinations[i],_countof(destinations[i]),_TRUNCATE,
+                    L"%s%s",archive_path,companion_suffixes[i])<0) return FALSE;
+            if(GetFileAttributesW(destinations[i])!=INVALID_FILE_ATTRIBUTES) {
+                collision=TRUE;
+                break;
+            }
+            const DWORD error=GetLastError();
+            if(error!=ERROR_FILE_NOT_FOUND && error!=ERROR_PATH_NOT_FOUND) return FALSE;
         }
-        if (have_metadata) {
-            if (_snwprintf_s(metadata_destination, _countof(metadata_destination),
-                    _TRUNCATE, L"%s.meta.json", archive_path) < 0)
-                return FALSE;
-            if (GetFileAttributesW(metadata_destination) != INVALID_FILE_ATTRIBUTES)
-                continue;
-            if (!MoveFileExW(metadata_source, metadata_destination, MOVEFILE_WRITE_THROUGH))
-                return FALSE;
+        if(collision) continue;
+        size_t moved=0;
+        for(;moved<_countof(companion_suffixes);++moved) {
+            if(present[moved] && !MoveFileExW(sources[moved],destinations[moved],MOVEFILE_WRITE_THROUGH))
+                break;
         }
-        if(have_gradient && !MoveFileExW(gradient_source,gradient_destination,MOVEFILE_WRITE_THROUGH)) {
-            if(have_metadata) MoveFileExW(metadata_destination,metadata_source,MOVEFILE_WRITE_THROUGH);
-            return FALSE;
-        }
-        if (have_csv && !MoveFileExW(g_metrics_path, archive_path, MOVEFILE_WRITE_THROUGH)) {
-            if(have_gradient) MoveFileExW(gradient_destination,gradient_source,MOVEFILE_WRITE_THROUGH);
-            if (have_metadata)
-                MoveFileExW(metadata_destination, metadata_source, MOVEFILE_REPLACE_EXISTING);
+        if(moved!=_countof(companion_suffixes) ||
+                (have_csv && !MoveFileExW(g_metrics_path,archive_path,MOVEFILE_WRITE_THROUGH))) {
+            while(moved>0) {
+                --moved;
+                if(present[moved] && !MoveFileExW(destinations[moved],sources[moved],MOVEFILE_WRITE_THROUGH))
+                    append_log(L"WARNING: Could not roll back archived metrics companion. Check archive files before retrying.\r\n");
+            }
             return FALSE;
         }
         wchar_t message[MAX_PATH + 64];
@@ -2653,7 +2657,7 @@ static void create_controls(HWND hwnd) {
         add_tooltip(GetDlgItem(hwnd,IDC_MODEL_PRESET),L"Choose a candidate model size. Nothing changes until Apply preset is confirmed. These are starting points, not measured speed or quality guarantees.");
         add_tooltip(GetDlgItem(hwnd,IDC_BASIC_DEFAULTS),L"Apply the selected fresh-training configuration. Keeps corpus and artifact paths; disables Resume. Choose a separate checkpoint folder before training a different model.");
         add_tooltip(GetDlgItem(hwnd,IDC_CPU_BACKEND_SELECT),L"Session-only selection for direct engine runs and G6 benchmark. auto uses backward AVX2 where supported; portable forces C; avx2-forward and avx2-fma are experimental and change rounding; unsupported hardware falls back.");
-        add_tooltip(GetDlgItem(hwnd,IDC_GRADIENT_DIAGNOSTICS),L"Sample per-layer weight norms before update and gradient norms after clipping; see Logs and metrics.csv.gradients.csv. Training only, off by default.");
+        add_tooltip(GetDlgItem(hwnd,IDC_GRADIENT_DIAGNOSTICS),L"Sample weight, gradient, update, activation and attention statistics. See Logs and the .gradients.csv, .activations.csv and .attention.csv companions. Training only, off by default.");
         add_tooltip(GetDlgItem(hwnd,IDC_PROFILE_KERNELS),L"Opt-in kernel timings for ordinary training and G6. Adds timing overhead; turn off for uninstrumented throughput. Does not affect chat, preflight, diagnostics or queue jobs.");
         add_tooltip(GetDlgItem(hwnd, IDC_SAVE_NOW), L"Request a checkpoint at the next optimizer update.");
         add_tooltip(g_chat_input, L"Type a message and press Enter to start chat and send it. While chatting, Enter sends each message. Use the dropdown for sample prompts.");

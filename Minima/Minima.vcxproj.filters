@@ -42,6 +42,7 @@
     <ClInclude Include="..\rmsnorm_kernels.h"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="..\swiglu_kernels.h"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="..\gradient_diagnostics.h"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="..\activation_diagnostics.h"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="..\matmul_avx2_kernels.h"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="..\lm_head_backward.h"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="..\matmul_forward.h"><Filter>Header Files</Filter></ClInclude>

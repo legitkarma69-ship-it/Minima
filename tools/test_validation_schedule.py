@@ -88,14 +88,52 @@ def main():
                 else:
                     assert d["update_to_weight_ratio"]==""
             assert all(int(d["segment_updates"])==step for d in sample)
-        assert json.loads((root/"whole.csv.meta.json").read_text())["gradient_diagnostics"] is True
+        meta=json.loads((root/"whole.csv.meta.json").read_text())
+        assert meta["gradient_diagnostics"] is True
+        assert meta["forward_diagnostics_policy"] == "cached-forward-v1"
+        with (root/"whole.csv.activations.csv").open(newline="", encoding="utf-8") as stream:
+            activations=list(csv.DictReader(stream))
+        with (root/"whole.csv.attention.csv").open(newline="", encoding="utf-8") as stream:
+            attention=list(csv.DictReader(stream))
+        tensor_sizes={"residual_input":256,"qkv_rotated":512,"attention_output":256,
+                      "residual_after_attention":256,"ffn_up":512,"ffn_gate":512,
+                      "swiglu":512,"residual_after_ffn":256}
+        sampled_steps=[1,3,4,6,8,9,11]
+        assert len(activations)==len(sampled_steps)*len(tensor_sizes)
+        assert len(attention)==len(sampled_steps)*4
+        assert sorted({int(d["step"]) for d in activations})==sampled_steps
+        assert sorted({int(d["step"]) for d in attention})==sampled_steps
+        for step in sampled_steps:
+            a=[d for d in activations if int(d["step"])==step]
+            e=[d for d in attention if int(d["step"])==step]
+            assert [d["tensor"] for d in a]==list(tensor_sizes)
+            for d in a:
+                n=tensor_sizes[d["tensor"]]
+                assert int(d["layer"])==0 and int(d["elements"])==int(d["finite"])==n
+                mean,var,rms,max_abs=(float(d[k]) for k in ("mean","variance","rms","max_abs"))
+                assert all(map(math.isfinite,(mean,var,rms,max_abs)))
+                assert var>=0 and 0<=rms<=max_abs+1e-12
+                assert math.isclose(var+mean**2,rms**2,rel_tol=1e-10,abs_tol=1e-12)
+                assert 0<=int(d["near_zero"])<=n
+                assert 0<=int(d["le_minus8"])+int(d["ge_plus8"])<=n
+            assert [(int(d["layer"]),int(d["head"])) for d in e]==[(0,h) for h in range(4)]
+            for d in e:
+                assert int(d["rows"])==int(d["finite_rows"])==8
+                assert int(d["normalized_rows"])==7
+                assert 0<=float(d["mean_entropy_nats"])<=sum(math.log(i) for i in range(1,9))/8+1e-12
+                assert 0<=float(d["mean_normalized_entropy"])<=1+1e-12
+                assert sum(1/i for i in range(1,9))/8-1e-12<=float(d["mean_peak_probability"])<=1
+
         assert [int(r["step"]) for r in rows] == [3,4,6,8,9,11]
         rows, fresh = run("split_a", 5, 4, 3, root/"split")
         assert fresh == [3,5], fresh
         rows, fresh = run("split_b", 6, 4, 3, root/"split", True)
         assert fresh == [6,9,11], fresh
         assert (root/"whole"/"minima.model").read_bytes() == (root/"split"/"minima.model").read_bytes()
-        assert not (root/"split_a.csv.gradients.csv").exists()
+        for suffix in ("gradients.csv","activations.csv","attention.csv"):
+            assert not (root/("split_a.csv."+suffix)).exists()
+            assert not (root/("split_b.csv."+suffix)).exists()
+        assert json.loads((root/"split_a.csv.meta.json").read_text())["forward_diagnostics_policy"] is None
         rows, fresh = run("bootstrap", 7, 2, 3, root/"bootstrap")
         assert fresh == [2,3,6,7], fresh
         assert [int(r["step"]) for r in rows if r["validation_fresh"] == "0"] == [4]

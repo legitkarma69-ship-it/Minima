@@ -168,6 +168,16 @@ Batched rotary encoding and SwiGLU now use the existing worker setting for suffi
 
 ### Gradient diagnostics (Phase 5)
 
-Tools > Gradient diagnostics is an opt-in session checkbox for direct training. Logs show sampled pre-update weight and post-clip gradient L2 norms for each transformer block, tied embedding and final norm, and clipping counts. The associated metrics CSV gains a separate .gradients.csv companion, archived with the existing metrics/metadata on the next run. No changes to model weights, RNG, optimizer or checkpoint format. G6 and queue runs remain uninstrumented. New CI pending.
+Tools > Gradient diagnostics is an opt-in session checkbox for direct training. Logs show sampled pre-update weight and post-clip gradient L2 norms for each transformer block, tied embedding and final norm, and clipping counts. The associated metrics CSV gains a separate .gradients.csv companion, archived with the existing metrics/metadata on the next run. No changes to model weights, RNG, optimizer or checkpoint format. G6 and queue runs remain uninstrumented. Windows CI 50169271955 passed.
 
-The same Gradient diagnostics option now includes the actual stored weight update L2 and update/pre-update weight ratio. Zero-weight groups show an undefined ratio. Sampled commits use serial arithmetic to measure exact changes without allocating another model, so disable the checkbox for throughput benchmarks. The Windows diagnostic file-open compile error from CI 50165870767 has been corrected; new CI pending.
+The same Gradient diagnostics option now includes the actual stored weight update L2 and update/pre-update weight ratio. Zero-weight groups show an undefined ratio. Sampled commits use serial arithmetic to measure exact changes without allocating another model, so disable the checkbox for throughput benchmarks. The Windows diagnostic file-open compile error from CI 50165870767 has been corrected and verified by Windows CI 50169271955.
+
+
+The same checkbox additionally samples cached activations (mean, variance,
+RMS, extreme magnitude, near-zero and gate-tail counts) and per-query-head
+causal attention entropy. The `.activations.csv` and `.attention.csv`
+companions are archived alongside metrics, metadata and gradient diagnostics.
+Normalized entropy excludes single-key queries; attention probabilities
+are reconstructed in double precision, not taken from an FP32 probability
+cache. Sampled diagnostics add wall time, particularly at long sequence
+lengths. No checkpoint format change. Windows CI pending.

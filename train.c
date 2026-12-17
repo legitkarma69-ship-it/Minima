@@ -3,6 +3,7 @@
 #include "checkpoint.h"
 #include "forward.h"
 #include "gradient_diagnostics.h"
+#include "activation_diagnostics.h"
 #include <stdlib.h>
 
 #include <math.h>
@@ -15,6 +16,91 @@
 #define _WIN32_WINNT 0x0600
 #endif
 #include <windows.h>
+
+static FILE* open_diagnostic_csv(const char* metrics_path, const char* suffix,
+    const char* header) {
+    const size_t length=strlen(metrics_path), suffix_length=strlen(suffix)+1;
+    if(length>SIZE_MAX-suffix_length) die("diagnostics path too long");
+    char* path=malloc(length+suffix_length);
+    if(!path) die("diagnostics path allocation failed");
+    memcpy(path,metrics_path,length);
+    memcpy(path+length,suffix,suffix_length);
+    FILE* file=NULL;
+#ifdef _MSC_VER
+    if(fopen_s(&file,path,"a")!=0) file=NULL;
+#else
+    file=fopen(path,"a");
+#endif
+    if(!file || fseek(file,0,SEEK_END)!=0 || ftell(file)!=0)
+        die("diagnostics CSV must be new or empty: %s",path);
+    if(fprintf(file,"%s\n",header)<0 || fflush(file)!=0)
+        die("diagnostics CSV header write failed: %s",path);
+    printf("Training diagnostics CSV: %s\n",path);
+    free(path);
+    return file;
+}
+
+static void write_activation_row(FILE* file, long long step, int layer,
+    const char* tensor, const float* values, size_t count) {
+    const ActivationStats s=minima_activation_stats(values,count);
+    if(fprintf(file,"%lld,%d,%s,%zu,%zu,",step,layer,tensor,s.count,s.finite)<0)
+        die("activation diagnostics CSV row write failed");
+    if(s.finite) {
+        const double variance=fmax(0.0,s.m2/(double)s.finite);
+        if(fprintf(file,"%.17g,%.17g,%.17g,%.17g",s.mean,variance,
+            sqrt(s.sum_sq/(double)s.finite),s.max_abs)<0)
+            die("activation diagnostics CSV row write failed");
+    } else if(fputs(",,,",file)==EOF) die("activation diagnostics CSV row write failed");
+    if(fprintf(file,",%zu,%zu,%zu\n",s.near_zero,s.le_minus8,s.ge_plus8)<0)
+        die("activation diagnostics CSV row write failed");
+}
+
+static void write_forward_diagnostics(FILE* activations, FILE* attention,
+    const Model* model, const Activations* act, int batch, int seq, long long step) {
+    const size_t n=(size_t)batch*seq;
+    const size_t dim=n*model->dim, ffn=n*model->ffn_dim, qkv=n*model->qkv_dim;
+    double entropy_sum=0.0;
+    size_t normalized_rows=0, invalid_rows=0;
+    for(int layer=0;layer<model->n_layers;++layer) {
+        const size_t l=(size_t)layer;
+        /* Backward retains these forward caches; x_norm and logits are
+           overwritten workspaces and deliberately excluded. */
+#define WRITE_TENSOR(name,field,size) write_activation_row(activations,step,layer,name,act->field+l*(size),(size))
+        WRITE_TENSOR("residual_input",resid_attn,dim);
+        WRITE_TENSOR("qkv_rotated",qkv,qkv);
+        WRITE_TENSOR("attention_output",attn_out,dim);
+        WRITE_TENSOR("residual_after_attention",resid_ffn,dim);
+        WRITE_TENSOR("ffn_up",up_buf,ffn);
+        WRITE_TENSOR("ffn_gate",gate_buf,ffn);
+        WRITE_TENSOR("swiglu",ffn_buf,ffn);
+#undef WRITE_TENSOR
+        write_activation_row(activations,step,layer,"residual_after_ffn",
+            layer+1<model->n_layers?act->resid_attn+(l+1)*dim:act->x,dim);
+        for(int head=0;head<model->n_heads;++head) {
+            const AttentionEntropyStats s=minima_attention_entropy(
+                act->qkv+l*qkv,model,batch,seq,head);
+            if(fprintf(attention,"%lld,%d,%d,%zu,%zu,%zu,",step,layer,head,
+                s.rows,s.finite_rows,s.normalized_rows)<0 ||
+                (s.finite_rows && fprintf(attention,"%.17g",s.entropy_sum/s.finite_rows)<0) ||
+                fputc(',',attention)==EOF ||
+                (s.normalized_rows && fprintf(attention,"%.17g",s.normalized_sum/s.normalized_rows)<0) ||
+                fputc(',',attention)==EOF ||
+                (s.finite_rows && fprintf(attention,"%.17g",s.peak_sum/s.finite_rows)<0) ||
+                fputc('\n',attention)==EOF)
+                die("attention diagnostics CSV row write failed");
+            entropy_sum+=s.normalized_sum;
+            normalized_rows+=s.normalized_rows;
+            invalid_rows+=s.rows-s.finite_rows;
+        }
+    }
+    if(fflush(activations)!=0 || fflush(attention)!=0)
+        die("forward diagnostics CSV flush failed");
+    printf("Forward diagnostics @ %lld: %d layers, %d query heads/layer; ",
+        step,model->n_layers,model->n_heads);
+    if(normalized_rows) printf("mean normalized attention entropy %.6g",entropy_sum/normalized_rows);
+    else printf("normalized attention entropy undefined");
+    printf(" (%zu non-finite attention rows). See activation and attention CSVs.\n",invalid_rows);
+}
 
 static bool stop_file_exists(const char* path) {
     if (!path || !path[0]) return false;
@@ -267,26 +353,15 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         fflush(metrics) != 0)
         die("could not write metrics CSV header");
     FILE* gradient_metrics=NULL;
+    FILE* activation_metrics=NULL;
+    FILE* attention_metrics=NULL;
     if (options.gradient_diagnostics && !options.diagnostics_only) {
-        const size_t length=strlen(options.metrics_path);
-        static const char suffix[]=".gradients.csv";
-        if (length>SIZE_MAX-sizeof(suffix)) die("gradient diagnostics path too long");
-        char* path=malloc(length+sizeof(suffix));
-        if(!path) die("gradient diagnostics path allocation failed");
-        memcpy(path,options.metrics_path,length);
-        memcpy(path+length,suffix,sizeof(suffix));
-#ifdef _MSC_VER
-        if(fopen_s(&gradient_metrics,path,"a")!=0) gradient_metrics=NULL;
-#else
-        gradient_metrics=fopen(path,"a");
-#endif
-        if(!gradient_metrics || fseek(gradient_metrics,0,SEEK_END)!=0 ||
-            ftell(gradient_metrics)!=0)
-            die("gradient diagnostics CSV must be new or empty: %s",path);
-        if(fprintf(gradient_metrics,"step,group,layer,parameters,weight_l2_pre_update,gradient_l2_post_clip,global_gradient_l2_pre_clip,clipped,clip_limit,segment_clipped_steps,segment_updates,update_l2,update_to_weight_ratio\n")<0 ||
-            fflush(gradient_metrics)!=0) die("gradient diagnostics header write failed");
-        printf("Gradient diagnostics CSV: %s\n",path);
-        free(path);
+        gradient_metrics=open_diagnostic_csv(options.metrics_path,".gradients.csv",
+            "step,group,layer,parameters,weight_l2_pre_update,gradient_l2_post_clip,global_gradient_l2_pre_clip,clipped,clip_limit,segment_clipped_steps,segment_updates,update_l2,update_to_weight_ratio");
+        activation_metrics=open_diagnostic_csv(options.metrics_path,".activations.csv",
+            "step,layer,tensor,elements,finite,mean,variance,rms,max_abs,near_zero,le_minus8,ge_plus8");
+        attention_metrics=open_diagnostic_csv(options.metrics_path,".attention.csv",
+            "step,layer,head,rows,finite_rows,normalized_rows,mean_entropy_nats,mean_normalized_entropy,mean_peak_probability");
     }
     /* Use the same high-resolution monotonic clock as the stage profiler.
        GetTickCount64 can report zero elapsed time for short CPU benchmarks. */
@@ -500,6 +575,8 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
                     die("gradient diagnostics CSV row write failed");
             }
             if(fflush(gradient_metrics)!=0) die("gradient diagnostics CSV flush failed");
+            write_forward_diagnostics(activation_metrics,attention_metrics,model,&act,
+                options.batch_size,options.sequence_length,(long long)opt->step);
         }
         stage_started = now_seconds();
         const bool manual_save_requested=consume_file_signal(options.save_file);
@@ -605,7 +682,11 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     if(gradient_metrics) {
         printf("Gradient diagnostics summary: segment clipped %lld/%lld; last sampled update %lld (no unsampled values inferred).\n",
             (long long)segment_clipped_steps,(long long)(final_step-initial_step),(long long)last_gradient_sample);
-        if(fclose(gradient_metrics)!=0) die("could not close gradient diagnostics CSV");
+        const int gradient_close=fclose(gradient_metrics);
+        const int activation_close=fclose(activation_metrics);
+        const int attention_close=fclose(attention_metrics);
+        if(gradient_close!=0 || activation_close!=0 || attention_close!=0)
+            die("could not close training diagnostics CSVs");
     }
     if (!options.diagnostics_only && (final_step == initial_step || final_step % options.checkpoint_interval != 0)) {
         stage_started = now_seconds();

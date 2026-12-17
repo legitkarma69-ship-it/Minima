@@ -146,7 +146,7 @@ static void print_usage(const char* exe) {
     printf("  --allow-training-change (explicitly allow changed data or batch/mix/clipping on resume)\n");
     printf("  --preflight-only (read-only resource estimate; no training or artifact writes)\n");
     printf("  --cpu-backend auto|portable|avx2-forward|avx2-fma (override inherited backend for this process)\n");
-    printf("  --gradient-diagnostics (sampled per-layer weight/gradient norms and clipping CSV)\n");
+    printf("  --gradient-diagnostics (sampled gradient, update, activation and attention diagnostic CSVs)\n");
     printf("  --profile-kernels (opt-in training-only kernel wall-time report)\n");
     printf("  --learning-baseline (measure fixed-window loss and top-1 accuracy before/after training)\n");
     printf("  --diagnostics-only --help\n");
@@ -307,6 +307,7 @@ static bool write_run_metadata(const char* metrics_path,
         (unsigned long long)validation_token_hash);
     META_PRINT("  \"metrics_policy\": \"independent-validation-v1\",\n");
     META_PRINT("  \"gradient_diagnostics\": %s,\n",options->gradient_diagnostics?"true":"false");
+    META_PRINT("  \"forward_diagnostics_policy\": %s,\n",options->gradient_diagnostics?"\"cached-forward-v1\"":"null");
     META_PRINT("  \"kernel_profile\": %s,\n  \"cpu_forward_backend\": \"%s\",\n  \"cpu_backward_backend\": \"%s\",\n",
         options->profile_kernels ? "true" : "false", minima_cpu_forward_backend_name(),
         minima_cpu_backend_name());
