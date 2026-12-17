@@ -87,6 +87,7 @@ typedef struct {
     bool tokenizer_spread;
     bool tokenizer_only;
     bool preflight_only;
+    const char* cpu_backend;
     bool profile_kernels;
     bool learning_baseline;
     bool allow_training_change;
@@ -143,6 +144,7 @@ static void print_usage(const char* exe) {
     printf("  --use-existing-tokenizer (fresh model using a previously rebuilt minima.bpe)\n");
     printf("  --allow-training-change (explicitly allow changed data or batch/mix/clipping on resume)\n");
     printf("  --preflight-only (read-only resource estimate; no training or artifact writes)\n");
+    printf("  --cpu-backend auto|portable|avx2-forward (override inherited backend for this process)\n");
     printf("  --profile-kernels (opt-in training-only kernel wall-time report)\n");
     printf("  --learning-baseline (measure fixed-window loss and top-1 accuracy before/after training)\n");
     printf("  --diagnostics-only --help\n");
@@ -365,7 +367,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     o->optimizer=OPTIMIZER_ADAMW; o->optimizer_explicit=false;
     o->learning_rate_explicit=false;
     o->total_steps=DEFAULT_TOTAL_STEPS; o->total_steps_explicit=false;
-    o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false; o->allow_training_change=false; o->learning_baseline=false; o->profile_kernels=false;
+    o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false; o->allow_training_change=false; o->learning_baseline=false; o->profile_kernels=false; o->cpu_backend=NULL;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
@@ -388,6 +390,11 @@ static int parse_arguments(int argc, char** argv, bool* resume,
         else if (strcmp(argv[i], "--preflight-only") == 0) o->preflight_only=true;
         else if (strcmp(argv[i], "--learning-baseline") == 0) o->learning_baseline=true;
         else if (strcmp(argv[i], "--profile-kernels") == 0) o->profile_kernels=true;
+        else if (strcmp(argv[i], "--cpu-backend") == 0) {
+            if (++i >= argc || (strcmp(argv[i],"auto") && strcmp(argv[i],"portable") &&
+                strcmp(argv[i],"avx2-forward"))) die("--cpu-backend requires auto, portable or avx2-forward");
+            o->cpu_backend=argv[i];
+        }
         else if (strcmp(argv[i], "--chat") == 0) o->chat_mode=true;
         else if (strcmp(argv[i], "--evaluation-protocol") == 0) o->evaluation_protocol=true;
         else if (strcmp(argv[i], "--steps") == 0 ||
@@ -819,6 +826,8 @@ int main(int argc, char** argv) {
     TrainOptions options;
     const int user_path_count = parse_arguments(argc, argv,
         &resume, &diagnostics_only, &steps_to_run, user_paths, &options);
+    if (options.cpu_backend && !SetEnvironmentVariableA("MINIMA_CPU_BACKEND", options.cpu_backend))
+        die("could not set process CPU backend selection");
     char model_path[4096], tokenizer_path[4096], best_model_path[4096];
     char previous_model_path[4096];
     ensure_checkpoint_storage(options.checkpoint_dir,

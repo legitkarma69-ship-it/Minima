@@ -919,3 +919,7 @@ milliseconds/update by kernel in summary.json/report.md. CI checks the
 profile counts and full workload; the G8 segmented identity test compares
 profiled and unprofiled runs. No changes to checkpoint format or model
 math. CI pending; no sustained Ryzen benchmark has been performed.
+
+### GUI consolidation and profiling access
+
+The Training preset dropdown consolidates Basic defaults and Reliable/4096 into six explicit fresh-model candidates: Minimum, Fast / Reliable, Basic defaults (4096), Balanced, Advanced and Advanced+. Apply requires confirmation and preserves selected corpus/artifact paths; no model is overwritten by selecting or applying. The current experimental model retains its existing configuration unless explicitly changed. See [GUI documentation](MinimaGUI/README.md#model-presets-and-cpu-profiling) for dimensions. Tools exposes CPU backend and kernel profiling for direct training/G6 benchmarks; session defaults auto/off. G6 remains isolated and requires the existing Python launcher. A Windows SDK macro collision in the profiling build (CI 50146885637) is addressed by namespacing the timing macro. New build/GUI regression verification pending; target-laptop visual and performance evidence remains open.

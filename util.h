@@ -55,7 +55,7 @@ extern bool minima_kernel_profile_active;
 void minima_kernel_profile_reset(void);
 void minima_kernel_profile_add(KernelProfileRegion region, double started);
 void minima_kernel_profile_report(int64_t initial_step, int64_t final_step);
-#define PROFILE_KERNEL(region, ...) do { \
+#define MINIMA_PROFILE_KERNEL(region, ...) do { \
     if (minima_kernel_profile_active) { \
         const double profile_kernel_started_ = now_seconds(); \
         __VA_ARGS__; \

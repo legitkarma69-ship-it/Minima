@@ -685,8 +685,9 @@ static void set_running(BOOL running) {
     EnableWindow(GetDlgItem(g_window,IDC_REBUILD_TOKENIZER),!running);
     EnableWindow(GetDlgItem(g_window,IDC_AUTO_SETTINGS),!running);
     EnableWindow(GetDlgItem(g_window,IDC_BASIC_DEFAULTS),!running);
-    EnableWindow(GetDlgItem(g_window,IDC_RELIABLE_DEFAULTS),!running);
-    EnableWindow(GetDlgItem(g_window,IDC_VOCAB4096_DEFAULTS),!running);
+    EnableWindow(GetDlgItem(g_window,IDC_MODEL_PRESET),!running);
+    EnableWindow(GetDlgItem(g_window,IDC_CPU_BACKEND_SELECT),!running);
+    EnableWindow(GetDlgItem(g_window,IDC_PROFILE_KERNELS),!running);
     EnableWindow(GetDlgItem(g_window,IDC_PREFLIGHT),!running);
     EnableWindow(GetDlgItem(g_window,IDC_DIAGNOSTICS),!running);
     EnableWindow(GetDlgItem(g_window,IDC_TOOLS_CANCEL),running && (g_tokenizer_rebuild_mode || g_preflight_mode || g_diagnostics_mode || g_learning_lab_mode || g_g6_mode || g_evaluation_mode));
@@ -1469,6 +1470,8 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
         if(resume)wcscat_s(command,_countof(command),L" --resume");
         if(preflight)wcscat_s(command,_countof(command),L" --preflight-only");
         if(diagnostics)wcscat_s(command,_countof(command),L" --diagnostics-only");
+        if(training && SendDlgItemMessageW(g_window,IDC_PROFILE_KERNELS,BM_GETCHECK,0,0)==BST_CHECKED)
+            wcscat_s(command,_countof(command),L" --profile-kernels");
         if(!preflight && SendDlgItemMessageW(g_window,IDC_LEARNING_BASELINE,BM_GETCHECK,0,0)==BST_CHECKED)
             wcscat_s(command,_countof(command),L" --learning-baseline");
         if(allow_change)wcscat_s(command,_countof(command),L" --allow-training-change");
@@ -1524,6 +1527,8 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
             if (!append_argument(command,_countof(command),L"--metrics") || !append_argument(command,_countof(command),metrics)) return;
         }
     }
+    if (!tokenizer_only && !append_combo_option(command,_countof(command),L"--cpu-backend",
+        GetDlgItem(g_window,IDC_CPU_BACKEND_SELECT))) return;
     if ((chat_mode || tokenizer_only) &&
         !append_option(command,_countof(command),L"--threads",g_threads)) return;
     if (chat_mode && !append_option(command,_countof(command),L"--seed",g_seed)) return;
@@ -1748,7 +1753,7 @@ static void start_python_experiment(wchar_t* command, size_t capacity,
     }
     g_cpu_warning_limit = cpu_warning_percent;
     g_ram_warning_limit_gb = ram_warning_gb;
-    if ((kind==0 || benchmark) &&
+    if (kind==0 &&
         !append_option(command, capacity, L"--memory-budget-gb", g_arena_budget)) {
         MessageBoxW(g_window, L"Could not add the arena memory budget to the process command.", L"Resource limits", MB_ICONERROR);
         return;
@@ -1915,6 +1920,8 @@ static void start_g6_utility(BOOL evidence) {
            !append_option(command,_countof(command),L"--thread-sweep",GetDlgItem(g_window,IDC_BENCHMARK_THREADS)) ||
            !append_option(command,_countof(command),L"--steps",GetDlgItem(g_window,IDC_BENCHMARK_STEPS)) ||
            !append_option(command,_countof(command),L"--repeats",GetDlgItem(g_window,IDC_BENCHMARK_REPEATS)) ||
+           !append_combo_option(command,_countof(command),L"--backend",GetDlgItem(g_window,IDC_CPU_BACKEND_SELECT)) ||
+           !append_option(command,_countof(command),L"--memory-budget-gb",g_arena_budget) ||
            !append_option(command,_countof(command),L"--vocab",g_vocab) ||
            !append_option(command,_countof(command),L"--dim",g_dim) ||
            !append_option(command,_countof(command),L"--layers",g_layers) ||
@@ -1934,6 +1941,8 @@ static void start_g6_utility(BOOL evidence) {
            !append_combo_option(command,_countof(command),L"--optimizer",g_optimizer) ||
            !append_combo_option(command,_countof(command),L"--corpus-mix",g_corpus_mix) ||
            !append_combo_option(command,_countof(command),L"--tokenizer-sampling",g_tokenizer_sampling)) goto invalid;
+        if(SendDlgItemMessageW(g_window,IDC_PROFILE_KERNELS,BM_GETCHECK,0,0)==BST_CHECKED &&
+           !append_argument(command,_countof(command),L"--profile-kernels")) goto invalid;
         if(GetWindowTextLengthW(g_source_weights)>0 &&
            !append_option(command,_countof(command),L"--source-weights",g_source_weights)) goto invalid;
         if(!append_argument(command,_countof(command),L"--corpus")) goto invalid;
@@ -2473,6 +2482,13 @@ static void create_controls(HWND hwnd) {
     CreateWindowW(L"BUTTON",L"Run G4 Learning Lab",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LEARNING_LAB,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Open learning reports",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LEARNING_REPORTS,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Open behavior reports",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_BEHAVIOR_REPORTS,NULL,NULL);
+    CreateWindowW(L"STATIC",L"CPU backend",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_CPU_BACKEND_LABEL,NULL,NULL);
+    HWND backend=CreateWindowW(L"COMBOBOX",L"",WS_CHILD|WS_TABSTOP|CBS_DROPDOWNLIST|WS_VSCROLL,0,0,1,126,hwnd,(HMENU)(INT_PTR)IDC_CPU_BACKEND_SELECT,NULL,NULL);
+    SendMessageW(backend,CB_ADDSTRING,0,(LPARAM)L"auto");
+    SendMessageW(backend,CB_ADDSTRING,0,(LPARAM)L"portable");
+    SendMessageW(backend,CB_ADDSTRING,0,(LPARAM)L"avx2-forward");
+    SendMessageW(backend,CB_SETCURSEL,0,0);
+    CreateWindowW(L"BUTTON",L"Profile training kernels (training / benchmark)",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_PROFILE_KERNELS,NULL,NULL);
     CreateWindowW(L"STATIC",L"Thread sweep",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_BENCHMARK_THREADS_LABEL,NULL,NULL);
     CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"1,2,4,8,16",WS_CHILD|WS_TABSTOP|ES_AUTOHSCROLL,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_BENCHMARK_THREADS,NULL,NULL);
     CreateWindowW(L"STATIC",L"Trial steps",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_BENCHMARK_STEPS_LABEL,NULL,NULL);
@@ -2614,9 +2630,10 @@ static void create_controls(HWND hwnd) {
         add_tooltip(g_chat_test, L"Run one response using the current Generation tab settings. These settings do not change an already-running normal chat session; restart Chat to apply them to normal replies.");
         add_tooltip(GetDlgItem(hwnd, IDC_REBUILD_TOKENIZER), L"Rebuild minima.bpe without training model weights. The next fresh run can reuse it.");
         add_tooltip(GetDlgItem(hwnd, IDC_AUTO_SETTINGS), L"Estimate training and tokenizer settings from the selected corpus size.");
-        add_tooltip(GetDlgItem(hwnd, IDC_BASIC_DEFAULTS), L"Restore the standard model and training settings without changing the selected corpus files.");
-        add_tooltip(GetDlgItem(hwnd, IDC_RELIABLE_DEFAULTS), L"Apply a conservative fresh-run configuration: approximately 557,696 parameters, 2,048 vocabulary entries, short training sequences, and safe resource limits. Keeps the selected corpus.");
-        add_tooltip(GetDlgItem(hwnd, IDC_VOCAB4096_DEFAULTS), L"Apply a fresh-run configuration with 4,096 vocabulary entries and approximately 819,840 parameters. Keeps the selected corpus and disables Resume.");
+        add_tooltip(GetDlgItem(hwnd,IDC_MODEL_PRESET),L"Choose a candidate model size. Nothing changes until Apply preset is confirmed. These are starting points, not measured speed or quality guarantees.");
+        add_tooltip(GetDlgItem(hwnd,IDC_BASIC_DEFAULTS),L"Apply the selected fresh-training configuration. Keeps corpus and artifact paths; disables Resume. Choose a separate checkpoint folder before training a different model.");
+        add_tooltip(GetDlgItem(hwnd,IDC_CPU_BACKEND_SELECT),L"Session-only selection for direct engine runs and G6 benchmark. auto uses backward AVX2 where supported; portable forces C; avx2-forward is experimental and changes rounding.");
+        add_tooltip(GetDlgItem(hwnd,IDC_PROFILE_KERNELS),L"Opt-in kernel timings for ordinary training and G6. Adds timing overhead; turn off for uninstrumented throughput. Does not affect chat, preflight, diagnostics or queue jobs.");
         add_tooltip(GetDlgItem(hwnd, IDC_SAVE_NOW), L"Request a checkpoint at the next optimizer update.");
         add_tooltip(g_chat_input, L"Type a message and press Enter to start chat and send it. While chatting, Enter sends each message. Use the dropdown for sample prompts.");
         add_tooltip(GetDlgItem(hwnd, IDC_CHAT_START), L"Start the checkpoint chat. You can also type a message below and press Enter.");
@@ -2632,7 +2649,7 @@ static void create_controls(HWND hwnd) {
     /* Make every interactive control reachable through normal keyboard tab navigation. */
     HWND tab_controls[] = {
         g_corpus, GetDlgItem(hwnd,IDC_ADD), GetDlgItem(hwnd,IDC_REMOVE),
-        GetDlgItem(hwnd,IDC_BASIC_DEFAULTS),GetDlgItem(hwnd,IDC_RELIABLE_DEFAULTS),GetDlgItem(hwnd,IDC_VOCAB4096_DEFAULTS),
+        GetDlgItem(hwnd,IDC_MODEL_PRESET),GetDlgItem(hwnd,IDC_BASIC_DEFAULTS),
         g_vocab,g_dim,g_layers,g_heads,g_ffn,g_max_seq,g_steps,g_resume,
         g_batch_size,g_sequence_length,g_lr,g_warmup,g_log_interval,
         g_validation_interval,g_validation_batches,g_checkpoint_interval,
@@ -2646,6 +2663,7 @@ static void create_controls(HWND hwnd) {
         g_main_tabs,g_clear_chat,g_clear_logs,g_compare_runs_button,g_lab_prompt,
         GetDlgItem(hwnd,IDC_PREFLIGHT),GetDlgItem(hwnd,IDC_DIAGNOSTICS),GetDlgItem(hwnd,IDC_TOOLS_CANCEL),GetDlgItem(hwnd,IDC_ALLOW_CHANGE),GetDlgItem(hwnd,IDC_REUSE_TOKENIZER),g_checkpoint_directory,g_metrics_file,
         GetDlgItem(hwnd,IDC_LEARNING_BASELINE),GetDlgItem(hwnd,IDC_LEARNING_LAB),GetDlgItem(hwnd,IDC_LEARNING_REPORTS),GetDlgItem(hwnd,IDC_BEHAVIOR_REPORTS),
+        GetDlgItem(hwnd,IDC_CPU_BACKEND_SELECT),GetDlgItem(hwnd,IDC_PROFILE_KERNELS),
         GetDlgItem(hwnd,IDC_BENCHMARK_THREADS),GetDlgItem(hwnd,IDC_BENCHMARK_STEPS),GetDlgItem(hwnd,IDC_BENCHMARK_REPEATS),GetDlgItem(hwnd,IDC_BENCHMARK_RUN),GetDlgItem(hwnd,IDC_BENCHMARK_REPORTS),GetDlgItem(hwnd,IDC_EVIDENCE_REPORT),
         GetDlgItem(hwnd,IDC_QUEUE_LABEL_EDIT),GetDlgItem(hwnd,IDC_QUEUE_ADD),GetDlgItem(hwnd,IDC_QUEUE_RUN),GetDlgItem(hwnd,IDC_QUEUE_STATUS),GetDlgItem(hwnd,IDC_QUEUE_FOLDER),GetDlgItem(hwnd,IDC_QUEUE_ID),GetDlgItem(hwnd,IDC_QUEUE_ACCEPT),GetDlgItem(hwnd,IDC_QUEUE_REJECT)
     };
@@ -2704,51 +2722,49 @@ static void action_stop_training(HWND hwnd) { (void)hwnd; stop_engine(); }
 static void action_start_chat(HWND hwnd) { (void)hwnd; start_engine(TRUE,FALSE); }
 static void action_rebuild_tokenizer(HWND hwnd) { (void)hwnd; rebuild_tokenizer(); }
 static void action_auto_settings(HWND hwnd) { (void)hwnd; apply_auto_settings(); }
+/* Architecture presets are explicit fresh-run candidates, not hardware
+   performance promises. Keep the historical Basic/2048 configurations. */
+typedef struct {
+    const wchar_t *name,*vocab,*dim,*layers,*heads,*ffn,*context,*batch,*sequence,*params;
+} ModelPreset;
+static const ModelPreset model_presets[] = {
+    {L"Minimum",L"1024",L"64",L"2",L"4",L"128",L"64",L"2",L"64",L"139,584"},
+    {L"Fast / Reliable",L"2048",L"128",L"2",L"4",L"256",L"128",L"4",L"128",L"557,696"},
+    {L"Basic defaults (4096)",L"4096",L"128",L"2",L"4",L"256",L"128",L"4",L"128",L"819,840"},
+    {L"Balanced",L"4096",L"128",L"4",L"4",L"384",L"128",L"4",L"128",L"1,311,872"},
+    {L"Advanced",L"4096",L"128",L"6",L"4",L"384",L"128",L"4",L"128",L"1,705,600"},
+    {L"Advanced+",L"4096",L"192",L"4",L"6",L"384",L"128",L"4",L"128",L"2,115,264"}
+};
 static void action_basic_defaults(HWND hwnd) {
-    if (!InterlockedCompareExchange(&g_running,0,0) &&
-        (g_gui_self_test || MessageBoxW(hwnd,L"Restore all model, training, tokenizer, and generation settings to their basic defaults? The selected corpus files will be kept.",
-            L"Basic defaults",MB_YESNO|MB_ICONQUESTION)==IDYES)) {
-        g_applying_resource_profile=TRUE;
-        minima_settings_reset_defaults(&g_settings_context);
-        g_applying_resource_profile=FALSE;
-        SendDlgItemMessageW(hwnd,IDC_REUSE_TOKENIZER,BM_SETCHECK,BST_UNCHECKED,0);
-        append_log(L"Basic defaults restored. Selected corpus files were left unchanged.\r\n");
+    if (InterlockedCompareExchange(&g_running,0,0)) return;
+    HWND combo=GetDlgItem(hwnd,IDC_MODEL_PRESET);
+    int selection=(int)SendMessageW(combo,CB_GETCURSEL,0,0);
+    if (selection<1 || selection>(int)_countof(model_presets)) {
+        if (!g_gui_self_test) MessageBoxW(hwnd,L"Choose a model preset first.",L"Model presets",MB_OK|MB_ICONINFORMATION);
+        return;
     }
-}
-
-static void apply_reliable_training_preset(HWND hwnd, int vocab_size) {
-    if (InterlockedCompareExchange(&g_running, 0, 0)) return;
-    const BOOL larger_vocab = vocab_size == 4096;
-    const wchar_t* model_vocab = larger_vocab ? L"4096" : L"2048";
-    const wchar_t* model_layers = L"2";
-
-    wchar_t prompt[512];
-    _snwprintf_s(prompt, _countof(prompt), _TRUNCATE,
-        L"Apply the %s preset? This configures a fresh model with %s vocabulary entries, dim 128, %s layer(s), 4 heads, FFN 256, batch 4 and sequence 128. Resume will be disabled; the selected corpus files will be kept. The existing checkpoint will not be deleted, but it will not be resumed.",
-        larger_vocab ? L"4,096 vocabulary" : L"reliable 2,048 vocabulary",
-        model_vocab, model_layers);
-    if (!g_gui_self_test && MessageBoxW(hwnd, prompt, L"Minima training preset",
-        MB_YESNO | MB_ICONQUESTION) != IDYES) return;
-
+    const ModelPreset* p=&model_presets[selection-1];
+    wchar_t prompt[768];
+    _snwprintf_s(prompt,_countof(prompt),_TRUNCATE,
+        L"Apply %s (~%s parameters)? Vocab %s, dim %s, layers %s, heads %s, FFN %s, context %s, batch %s, sequence %s. This resets model/training/tokenizer/generation settings, disables Resume and keeps corpus and artifact paths. No checkpoint is changed by applying. Choose a separate checkpoint folder before starting a different model. Runtime is not yet benchmarked.",
+        p->name,p->params,p->vocab,p->dim,p->layers,p->heads,p->ffn,p->context,p->batch,p->sequence);
+    if (!g_gui_self_test && MessageBoxW(hwnd,prompt,L"Apply model preset",MB_YESNO|MB_ICONQUESTION)!=IDYES) return;
     g_applying_resource_profile=TRUE;
     minima_settings_reset_defaults(&g_settings_context);
-    SetWindowTextW(g_vocab,model_vocab);
+    SetWindowTextW(g_vocab,p->vocab); SetWindowTextW(g_dim,p->dim);
+    SetWindowTextW(g_layers,p->layers); SetWindowTextW(g_heads,p->heads);
+    SetWindowTextW(g_ffn,p->ffn); SetWindowTextW(g_max_seq,p->context);
+    SetWindowTextW(g_batch_size,p->batch); SetWindowTextW(g_sequence_length,p->sequence);
     g_applying_resource_profile=FALSE;
     SendDlgItemMessageW(hwnd,IDC_REUSE_TOKENIZER,BM_SETCHECK,BST_UNCHECKED,0);
     g_fresh_used_saved_tokenizer=FALSE;
     update_fresh_only_controls();
     minima_settings_save(&g_settings_context);
-
-    wchar_t summary[320];
-    _snwprintf_s(summary, _countof(summary), _TRUNCATE,
-        L"%s preset applied: %s vocabulary, dim=128, layers=%s, heads=4, FFN=256, batch=4, seq=128, 2,000-step opening segment (continue with 8,000 steps). Resume disabled; corpus selection preserved. Rebuild tokenizer is optional: a fresh Start training run builds it automatically.\r\n",
-        larger_vocab ? L"4,096" : L"Reliable",
-        model_vocab, model_layers);
-    append_log(summary);
+    SendMessageW(combo,CB_SETCURSEL,0,0);
+    append_log(L"Applied model preset: "); append_log(p->name);
+    append_log(L". Corpus and artifact paths preserved; Resume disabled. Benchmark before long training.\r\n");
 }
 
-static void action_reliable_defaults(HWND hwnd) { apply_reliable_training_preset(hwnd, 2048); }
-static void action_vocab4096_defaults(HWND hwnd) { apply_reliable_training_preset(hwnd, 4096); }
 static void action_advanced_toggle(HWND hwnd) {
     set_advanced_expanded(hwnd,
         SendMessageW(g_group_advanced, BM_GETCHECK, 0, 0) == BST_CHECKED);
@@ -2769,7 +2785,6 @@ static const GuiActionHandlers g_action_handlers = {
     action_add_corpus, action_remove_corpus, action_resume_changed,
     action_start_training, action_stop_training, action_start_chat,
     action_rebuild_tokenizer, action_auto_settings, action_basic_defaults,
-    action_reliable_defaults, action_vocab4096_defaults,
     action_advanced_toggle, action_chat_send, action_chat_test,
     action_chat_stop, action_save_checkpoint, action_clear_chat, action_clear_logs, action_run_evaluation
 };
@@ -3018,6 +3033,10 @@ static BOOL test_option(const wchar_t* name,const wchar_t* value) {
 static void test_click(HWND hwnd,int id) {
     SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(id,BN_CLICKED),(LPARAM)GetDlgItem(hwnd,id));
 }
+static void test_preset(HWND hwnd,int selection) {
+    SendDlgItemMessageW(hwnd,IDC_MODEL_PRESET,CB_SETCURSEL,selection,0);
+    test_click(hwnd,IDC_BASIC_DEFAULTS);
+}
 static int gui_self_test(HWND hwnd) {
 #define REQUIRE_GUI(x) do { if (!(x)) return __LINE__; } while(0)
     REQUIRE_GUI(TabCtrl_GetItemCount(g_main_tabs)==6);
@@ -3025,22 +3044,26 @@ static int gui_self_test(HWND hwnd) {
     for(int i=0;i<g_tab_control_count;++i) REQUIRE_GUI(IsWindow(g_tab_controls[i]));
     SendMessageW(g_corpus,LB_RESETCONTENT,0,0);
     SendMessageW(g_corpus,LB_ADDSTRING,0,(LPARAM)L"C:\\test data\\sample.txt");
-    const int presets[]={IDC_BASIC_DEFAULTS,IDC_RELIABLE_DEFAULTS,IDC_VOCAB4096_DEFAULTS};
-    const wchar_t* vocab[]={L"4096",L"2048",L"4096"};
-    for(int i=0;i<3;++i) {
+    REQUIRE_GUI(SendDlgItemMessageW(hwnd,IDC_MODEL_PRESET,CB_GETCOUNT,0,0)==7);
+    for(int i=0;i<(int)_countof(model_presets);++i) {
+        const ModelPreset* p=&model_presets[i];
         SetWindowTextW(g_lr,L"0.01");
         SetWindowTextW(g_dim,L"512");
         SendMessageW(g_resume,BM_SETCHECK,BST_CHECKED,0);
-        test_click(hwnd,presets[i]);
-        REQUIRE_GUI(test_field_equals(g_vocab,vocab[i]));
-        REQUIRE_GUI(test_field_equals(g_dim,L"128") && test_field_equals(g_layers,L"2"));
+        SendDlgItemMessageW(hwnd,IDC_MODEL_PRESET,CB_SETCURSEL,i+1,0);
+        REQUIRE_GUI(test_field_equals(g_dim,L"512")); /* selection alone is inert */
+        test_preset(hwnd,i+1);
+        REQUIRE_GUI(test_field_equals(g_vocab,p->vocab) && test_field_equals(g_dim,p->dim));
+        REQUIRE_GUI(test_field_equals(g_layers,p->layers) && test_field_equals(g_heads,p->heads));
+        REQUIRE_GUI(test_field_equals(g_ffn,p->ffn) && test_field_equals(g_max_seq,p->context));
+        REQUIRE_GUI(test_field_equals(g_batch_size,p->batch) && test_field_equals(g_sequence_length,p->sequence));
         REQUIRE_GUI(test_field_equals(g_lr,L"0.0003") && test_field_equals(g_steps,L"2000"));
         REQUIRE_GUI(test_field_equals(g_total_steps,L"100000") && test_field_equals(g_threads,L"8"));
         REQUIRE_GUI(test_field_equals(g_resource_profile,L"Training"));
         REQUIRE_GUI(SendMessageW(g_resume,BM_GETCHECK,0,0)==BST_UNCHECKED);
         REQUIRE_GUI(SendMessageW(g_corpus,LB_GETCOUNT,0,0)==1);
         g_test_command[0]=0;test_click(hwnd,IDC_START);
-        REQUIRE_GUI(test_option(L"--vocab-size",vocab[i]) && test_option(L"--dim",L"128"));
+        REQUIRE_GUI(test_option(L"--vocab-size",p->vocab) && test_option(L"--dim",p->dim));
         REQUIRE_GUI(test_option(L"--metrics",g_default_metrics_path));
     }
     const wchar_t* profiles[]={L"Eco",L"Balanced",L"Performance",L"Training",L"Chat"};
@@ -3057,7 +3080,7 @@ static int gui_self_test(HWND hwnd) {
     minima_settings_load(&g_settings_context);
     minima_settings_load(&g_settings_context);
     REQUIRE_GUI(SendMessageW(g_corpus,LB_GETCOUNT,0,0)==1);
-    test_click(hwnd,IDC_BASIC_DEFAULTS);
+    test_preset(hwnd,3);
     for(int page=0;page<6;++page) {
         gui_layout_select_main_page(hwnd,page);
         if(page==1) set_advanced_expanded(hwnd,TRUE);
@@ -3066,6 +3089,8 @@ static int gui_self_test(HWND hwnd) {
         REQUIRE_GUI(((GetWindowLongPtrW(GetDlgItem(hwnd,IDC_PREFLIGHT),GWL_STYLE)&WS_VISIBLE)!=0)==(page==5));
         REQUIRE_GUI(((GetWindowLongPtrW(g_grad_clip,GWL_STYLE)&WS_VISIBLE)!=0)==(page==1));
         REQUIRE_GUI(((GetWindowLongPtrW(g_corpus,GWL_STYLE)&WS_VISIBLE)!=0)==(page==0));
+        REQUIRE_GUI(((GetWindowLongPtrW(GetDlgItem(hwnd,IDC_MODEL_PRESET),GWL_STYLE)&WS_VISIBLE)!=0)==(page==0));
+        REQUIRE_GUI(((GetWindowLongPtrW(GetDlgItem(hwnd,IDC_PROFILE_KERNELS),GWL_STYLE)&WS_VISIBLE)!=0)==(page==5));
     }
     SetWindowTextW(g_checkpoint_directory,L"runs\\gui test\\checkpoints");
     SetWindowTextW(g_metrics_file,L"runs\\gui test\\metrics.csv");
@@ -3081,20 +3106,27 @@ static int gui_self_test(HWND hwnd) {
     SetWindowTextW(g_checkpoint_directory,L"");
     SetWindowTextW(g_metrics_file,L"");
     SendDlgItemMessageW(hwnd,IDC_LEARNING_BASELINE,BM_SETCHECK,BST_CHECKED,0);
+    SendDlgItemMessageW(hwnd,IDC_PROFILE_KERNELS,BM_SETCHECK,BST_CHECKED,0);
+    SendDlgItemMessageW(hwnd,IDC_CPU_BACKEND_SELECT,CB_SETCURSEL,2,0);
     g_test_command[0]=0;test_click(hwnd,IDC_START);
-    REQUIRE_GUI(test_option(L"--learning-baseline",NULL));
+    REQUIRE_GUI(test_option(L"--learning-baseline",NULL) && test_option(L"--profile-kernels",NULL) &&
+        test_option(L"--cpu-backend",L"avx2-forward"));
     g_test_command[0]=0; test_click(hwnd,IDC_PREFLIGHT);
     REQUIRE_GUI(test_option(L"--preflight-only",NULL) && !test_option(L"--metrics",NULL) &&
-        !test_option(L"--learning-baseline",NULL));
+        !test_option(L"--learning-baseline",NULL) && !test_option(L"--profile-kernels",NULL));
     g_test_command[0]=0; test_click(hwnd,IDC_DIAGNOSTICS);
     REQUIRE_GUI(test_option(L"--diagnostics-only",NULL) && test_option(L"--resume",NULL));
-    REQUIRE_GUI(!test_option(L"--stop-file",NULL) && test_option(L"--learning-baseline",NULL));
+    REQUIRE_GUI(!test_option(L"--stop-file",NULL) && test_option(L"--learning-baseline",NULL) &&
+        !test_option(L"--profile-kernels",NULL));
     g_test_command[0]=0;test_click(hwnd,IDC_RUN_EVAL);
     REQUIRE_GUI(test_option(L"--checkpoint-dir",NULL) && test_option(L"--output",NULL) && test_option(L"--exe",g_engine_path));
     g_test_command[0]=0;test_click(hwnd,IDC_BENCHMARK_RUN);
     REQUIRE_GUI(test_option(L"--thread-sweep",L"1,2,4,8,16") && test_option(L"--steps",L"100") &&
         test_option(L"--repeats",L"3") && test_option(L"--corpus",L"C:\\test data\\sample.txt") &&
-        !test_option(L"--checkpoint-dir",NULL));
+        !test_option(L"--checkpoint-dir",NULL) && test_option(L"--backend",L"avx2-forward") &&
+        test_option(L"--profile-kernels",NULL) && test_option(L"--memory-budget-gb",L"8"));
+    SendDlgItemMessageW(hwnd,IDC_PROFILE_KERNELS,BM_SETCHECK,BST_UNCHECKED,0);
+    SendDlgItemMessageW(hwnd,IDC_CPU_BACKEND_SELECT,CB_SETCURSEL,0,0);
     g_test_command[0]=0;test_click(hwnd,IDC_EVIDENCE_REPORT);
     REQUIRE_GUI(test_option(L"--runs-root",NULL) && test_option(L"--output",NULL));
     SendDlgItemMessageW(hwnd,IDC_RESUME,BM_SETCHECK,BST_UNCHECKED,0);test_click(hwnd,IDC_RESUME);
@@ -3120,7 +3152,7 @@ static int gui_self_test(HWND hwnd) {
     SendDlgItemMessageW(hwnd,IDC_ALLOW_CHANGE,BM_SETCHECK,BST_CHECKED,0);
     g_test_command[0]=0;test_click(hwnd,IDC_START);
     REQUIRE_GUI(test_option(L"--allow-training-change",NULL) && test_option(L"--resume",NULL));
-    test_click(hwnd,IDC_BASIC_DEFAULTS);
+    test_preset(hwnd,3);
     SendDlgItemMessageW(hwnd,IDC_REUSE_TOKENIZER,BM_SETCHECK,BST_CHECKED,0);
     g_test_command[0]=0;test_click(hwnd,IDC_START);
     REQUIRE_GUI(test_option(L"--use-existing-tokenizer",NULL));
@@ -3128,7 +3160,7 @@ static int gui_self_test(HWND hwnd) {
     g_test_command[0]=0;test_click(hwnd,IDC_CHAT_START);
     REQUIRE_GUI(test_option(L"--stop-sequence",L"two words \"quoted\""));
     REQUIRE_GUI(test_option(L"--sequence-length",L"8") && test_option(L"--threads",L"8"));
-    test_click(hwnd,IDC_BASIC_DEFAULTS);
+    test_preset(hwnd,3);
     g_preflight_mode=TRUE;set_running(TRUE);
     REQUIRE_GUI(!IsWindowEnabled(GetDlgItem(hwnd,IDC_START)) &&
         !IsWindowEnabled(GetDlgItem(hwnd,IDC_SAVE_NOW)) &&

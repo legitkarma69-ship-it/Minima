@@ -393,12 +393,12 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
 
         stage_started = now_seconds();
         minima_kernel_profile_active = options.profile_kernels;
-        PROFILE_KERNEL(KP_GRADIENT_ZERO, gradients_zero(grads, model));
+        MINIMA_PROFILE_KERNEL(KP_GRADIENT_ZERO, gradients_zero(grads, model));
         model_backward(model, grads, &act, logits,
             batch_tokens, options.batch_size, options.sequence_length);
         bool gradient_was_clipped = false;
         double gradient_norm;
-        PROFILE_KERNEL(KP_GRADIENT_CLIP,
+        MINIMA_PROFILE_KERNEL(KP_GRADIENT_CLIP,
             gradient_norm = gradients_clip_global_norm(grads, model,
                 options.grad_clip_norm, &gradient_was_clipped));
         minima_kernel_profile_active = false;
