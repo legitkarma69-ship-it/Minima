@@ -41,7 +41,7 @@ void minima_graph_refresh(void) {
     FILE* file = _wfopen(g_metrics_path, L"rt");
     if (!file) return;
 
-    char line[512];
+    char line[8192];
     if (!fgets(line, sizeof(line), file)) { fclose(file); return; }
     const int marked = strstr(line, ",validation_step,validation_fresh") != NULL;
     if (fseek(file, 0, SEEK_END) == 0) {

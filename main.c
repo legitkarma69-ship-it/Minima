@@ -1555,6 +1555,7 @@ int main(int argc, char** argv) {
         .corpus_mix = options.corpus_mix,
         .corpus_sources = train_sources,
         .corpus_source_count = train_source_count,
+        .token_lengths = tok.token_len,
         .activation_bytes = activation_bytes,
         .metrics_path = options.metrics_path,
         .stop_file = options.stop_file,

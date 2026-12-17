@@ -1,4 +1,5 @@
 #include "train.h"
+#include "tokenizer.h"
 
 #include "checkpoint.h"
 #include "forward.h"
@@ -110,7 +111,7 @@ static bool write_accounting(FILE* file, const TrainingAccounting* a,
             (unsigned long long)(a->counted_targets-initial_targets),
             (unsigned long long)a->counted_targets,(unsigned long long)a->uncounted_steps)>=0 &&
         (a->uncounted_steps || fprintf(file,"%llu",(unsigned long long)a->counted_targets)>=0) &&
-        fprintf(file,",%llu,%llu,%.17g\n",(unsigned long long)identity_targets,
+        fprintf(file,",%llu,%llu,%.17g",(unsigned long long)identity_targets,
             (unsigned long long)eligible_tokens,(double)identity_targets/(double)eligible_tokens)>=0;
 }
 
@@ -218,10 +219,60 @@ static size_t source_plan_select(const SourcePlan* plan, double point) {
 }
 
 
+typedef struct {
+    uint64_t targets, hits1, hits5, hits10, bytes;
+    double text_loss;
+    uint64_t count[TRAIN_MAX_SOURCES];
+    double loss[TRAIN_MAX_SOURCES];
+} ValidationStats;
+
+typedef struct {
+    bool measured;
+    double seconds, loss;
+} ValidationClock;
+
+static bool validation_header(FILE* file, size_t sources) {
+    if(fputs(",active_seconds,validation_loss_drop_per_hour,validation_top1,validation_top5,"
+             "validation_top10,validation_text_bytes,validation_bpb",file)==EOF) return false;
+    for(size_t i=0;i<sources;++i)
+        if(fprintf(file,",source_%zu_targets,source_%zu_loss",i,i)<0) return false;
+    return fputc('\n',file)!=EOF;
+}
+
+static bool validation_row(FILE* file, ValidationClock* clock_state,
+    const ValidationStats* stats, size_t sources, double seconds, double loss) {
+    if(fprintf(file,",%.17g,",seconds)<0) return false;
+    if(!stats) {
+        if(fputs(",,,,,",file)==EOF) return false;
+        for(size_t i=0;i<sources;++i) if(fputs(",,",file)==EOF) return false;
+        return fputc('\n',file)!=EOF;
+    }
+    const double elapsed=seconds-clock_state->seconds;
+    if(clock_state->measured && elapsed>0.0) {
+        const double rate=(clock_state->loss-loss)*3600.0/elapsed;
+        if(fprintf(file,"%.17g",rate)<0) return false;
+        printf("Validation loss drop per active hour: %.6g\n",rate);
+    }
+    *clock_state=(ValidationClock){true,seconds,loss};
+    const double n=(double)stats->targets;
+    if(n<=0 || fprintf(file,",%.17g,%.17g,%.17g,%llu,",stats->hits1/n,stats->hits5/n,
+        stats->hits10/n,(unsigned long long)stats->bytes)<0) return false;
+    if(stats->bytes && fprintf(file,"%.17g",stats->text_loss/(log(2.0)*stats->bytes))<0)
+        return false;
+    for(size_t i=0;i<sources;++i) {
+        if(fprintf(file,",%llu,",(unsigned long long)stats->count[i])<0) return false;
+        if(stats->count[i] && fprintf(file,"%.17g",stats->loss[i]/stats->count[i])<0)
+            return false;
+    }
+    return fputc('\n',file)!=EOF;
+}
+
 static float evaluate_loss(Model* model, Arena* temp,
     const uint16_t* all_ids, const TrainSourceSpan* sources,
     size_t source_count, CorpusMixMode mix, bool validation_set,
-    int validation_batches, int batch_size, int seq_len, double* accuracy) {
+    int validation_batches, int batch_size, int seq_len, double* accuracy,
+    ValidationStats* stats, const int* lengths) {
+    if(stats) memset(stats,0,sizeof(*stats));
 
     if (accuracy) *accuracy = NAN;
     if (!model || !temp || !all_ids ||
@@ -286,21 +337,47 @@ static float evaluate_loss(Model* model, Arena* temp,
         float* logits = model_forward(model, &act,
             batch_tokens, batch_size, seq_len);
         if (!logits) return NAN;
-        if (accuracy) {
-            const size_t rows = (size_t)batch_size * (size_t)seq_len;
-            for (size_t row = 0; row < rows; ++row) {
-                const float* scores = logits + row * (size_t)model->vocab_size;
-                int best = 0;
-                for (int id = 1; id < model->vocab_size; ++id)
-                    if (scores[id] > scores[best]) best = id;
-                if (best == (int)batch_targets[row]) ++correct;
+        if (accuracy || stats) {
+            const size_t rows=(size_t)batch_size*seq_len;
+            for(size_t row=0;row<rows;++row) {
+                const float* scores=logits+row*model->vocab_size;
+                const int target=batch_targets[row];
+                if(target>=model->vocab_size) return NAN;
+                int rank=1;
+                /* Resolve equal scores by lower token ID, as in the top-1 argmax. */
+                for(int id=0;id<model->vocab_size && rank<=10;++id)
+                    if(scores[id]>scores[target] ||
+                        (scores[id]==scores[target] && id<target)) ++rank;
+                if(rank==1) ++correct;
+                if(stats) {
+                    ++stats->targets;
+                    if(rank==1) ++stats->hits1;
+                    if(rank<=5) ++stats->hits5;
+                    if(rank<=10) ++stats->hits10;
+                }
             }
         }
 
         /* Cross-entropy reads a complete row before overwriting it with its
            gradient, so the forward logits buffer is safe to reuse in place. */
-        const float loss = loss_cross_entropy(logits, batch_targets,
-            logits, batch_size, seq_len, model->vocab_size);
+        /* Validation has no backward pass. dx has at least one float per row. */
+        const float loss = loss_cross_entropy_rows(logits, batch_targets,
+            logits, batch_size, seq_len, model->vocab_size, stats?act.dx:NULL);
+        if(stats) {
+            for(int b=0;b<batch_size;++b) {
+                const size_t index=sample_sources[(size_t)eval_batch*batch_size+b];
+                for(int t=0;t<seq_len;++t) {
+                    const int row=b*seq_len+t;
+                    const int id=batch_targets[row];
+                    ++stats->count[index];
+                    stats->loss[index]+=act.dx[row];
+                    if(lengths && id>=TOK_SPECIAL_COUNT && lengths[id]>0) {
+                        stats->bytes+=(uint64_t)lengths[id];
+                        stats->text_loss+=act.dx[row];
+                    }
+                }
+            }
+        }
         if (!isfinite(loss)) return NAN;
         loss_sum += loss;
     }
@@ -372,7 +449,8 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     if (fseek(metrics,0,SEEK_END)!=0) die("could not seek metrics CSV");
     if (ftell(metrics)!=0)
         die("metrics CSV is not empty; use a separate metrics file for each training segment");
-    if (fprintf(metrics,"step,train_loss,validation_loss,learning_rate,train_perplexity,validation_perplexity,elapsed_seconds,validation_step,validation_fresh,segment_targets,counted_targets,uncounted_steps,lifetime_targets,identity_targets,eligible_train_tokens,equivalent_passes\n") < 0 ||
+    if (fprintf(metrics,"step,train_loss,validation_loss,learning_rate,train_perplexity,validation_perplexity,elapsed_seconds,validation_step,validation_fresh,segment_targets,counted_targets,uncounted_steps,lifetime_targets,identity_targets,eligible_train_tokens,equivalent_passes") < 0 ||
+        !validation_header(metrics,options.corpus_source_count) ||
         fflush(metrics) != 0)
         die("could not write metrics CSV header");
     FILE* gradient_metrics=NULL;
@@ -388,16 +466,19 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     }
     /* Use the same high-resolution monotonic clock as the stage profiler.
        GetTickCount64 can report zero elapsed time for short CPU benchmarks. */
+    ValidationClock validation_clock={0};
+    ValidationStats validation_stats;
     if (options.learning_baseline) {
         double train_accuracy, validation_accuracy;
         const float train_loss = evaluate_loss(model, temp, all_ids,
             options.corpus_sources, options.corpus_source_count, options.corpus_mix,
             false, options.validation_batches, options.batch_size,
-            options.sequence_length, &train_accuracy);
+            options.sequence_length, &train_accuracy,NULL,NULL);
         const float validation_loss = evaluate_loss(model, temp, all_ids,
             options.corpus_sources, options.corpus_source_count, options.corpus_mix,
             true, options.validation_batches, options.batch_size,
-            options.sequence_length, &validation_accuracy);
+            options.sequence_length, &validation_accuracy,NULL,NULL);
+        validation_clock=(ValidationClock){true,0.0,validation_loss};
         if (!isfinite(train_loss) || !isfinite(validation_loss) ||
             !isfinite(train_accuracy) || !isfinite(validation_accuracy))
             die("initial learning baseline evaluation failed");
@@ -634,7 +715,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
                 last_validation_loss=evaluate_loss(model,temp,all_ids,
                     options.corpus_sources,options.corpus_source_count,
                     options.corpus_mix,true,options.validation_batches,
-                    options.batch_size,options.sequence_length,NULL);
+                    options.batch_size,options.sequence_length,NULL,&validation_stats,options.token_lengths);
                 profile_validation_seconds += now_seconds() - stage_started;
                 if (!isfinite(last_validation_loss)) {
                     save_recovery_checkpoint(checkpoint_path,
@@ -689,6 +770,8 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
                 expf((float)average_train_loss),expf(validation_loss),elapsed,
                 (long long)last_validation_step,validation_due ? 1 : 0) < 0 ||
                 !write_accounting(metrics,&opt->accounting,initial_targets,eligible_tokens) ||
+                !validation_row(metrics,&validation_clock,validation_due?&validation_stats:NULL,
+                    options.corpus_source_count,active_seconds,validation_loss) ||
                 fflush(metrics) != 0)
                 die("could not write metrics CSV row");
             if(gradient_metrics && options.grad_clip_norm>0.0f &&
@@ -749,7 +832,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     const float final_train_loss = evaluate_loss(model, temp, all_ids,
         options.corpus_sources, options.corpus_source_count, options.corpus_mix,
         false, options.validation_batches, options.batch_size,
-        options.sequence_length, options.learning_baseline ? &final_train_accuracy : NULL);
+        options.sequence_length, options.learning_baseline ? &final_train_accuracy : NULL,NULL,NULL);
     /* A normal final update already evaluated exactly these windows. Only
        repeat validation when accuracy was requested or the final step was
        not evaluated (e.g. a stop observed between updates or while paused). */
@@ -758,7 +841,8 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         ? evaluate_loss(model, temp, all_ids,
             options.corpus_sources, options.corpus_source_count, options.corpus_mix,
             true, options.validation_batches, options.batch_size,
-            options.sequence_length, options.learning_baseline ? &final_validation_accuracy : NULL)
+            options.sequence_length, options.learning_baseline ? &final_validation_accuracy : NULL,
+            final_needs_validation?&validation_stats:NULL,options.token_lengths)
         : last_validation_loss;
     profile_validation_seconds += now_seconds() - stage_started;
     if (!isfinite(final_train_loss) || !isfinite(final_validation_loss))
@@ -776,6 +860,8 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             expf(report_train),expf(final_validation_loss),segment_wall_seconds,
             (long long)final_step) < 0 ||
             !write_accounting(metrics,&opt->accounting,initial_targets,eligible_tokens) ||
+            !validation_row(metrics,&validation_clock,&validation_stats,options.corpus_source_count,
+                fmax(0.0,segment_wall_seconds-segment_pause_seconds),final_validation_loss) ||
             fflush(metrics) != 0)
             die("could not write final metrics CSV row");
         printf("Final validation fresh @ %lld: %.4f\n",

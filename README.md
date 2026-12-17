@@ -238,7 +238,7 @@ Earlier model-size milestones remain useful experiment points, not final model t
 | F3 | Prepare an assistant-target SFT path and versioned text message serializer. | [ ] Test canonical roles/turn endings/EOS, assistant-target masking and normalization over valid targets, empty/truncated/packed examples, gradients, objective-specific held-out evaluation and checkpoint-derived fine-tuning forks. Share serialization with chat; verify tiny fixtures before full conversational training |
 | F4 | Preserve independent tokenizer rebuild, Basic defaults and Auto settings workflows. | [~] Existing GUI workflows are implemented/documented; add regression coverage for corpus preservation, tokenizer/checkpoint compatibility and estimate behavior. Auto settings currently estimates a token pass from source bytes using an approximate bytes/token ratio; it does not change architecture, batch or sequence length. |
 | F5 | Extend Auto settings into an explainable Compute Budget Advisor. | [ ] Use measured sustained throughput, hardware/thread/backend sweeps, token statistics, memory/disk preflight and candidate architecture/batch/context costs to estimate safe configurations for a user-selected wall-time/step/token budget. Include a 6-hour/10,000-step/100,000-global-step example, uncertainty and overhead margin; compare quality at matched budgets. Never silently change architecture, batch, context, seed, corpus or defaults; explicit adoption only |
-| F6 | Maintain explicit training state and step/token accounting. | [~] Global optimizer steps, segment throughput/token counts, clipping and LR logs exist. V8 persists committed target counts and exposure by source. Microsteps, comparable global best and loss improvement per unit time remain. Legacy unknown counters must remain unknown rather than fabricated |
+| F6 | Maintain explicit training state and step/token accounting. | [~] Global optimizer steps, segment throughput/token counts, clipping and LR logs exist. V8 persists committed target counts and exposure by source. Active-hour validation loss drop implemented. Microsteps and comparable global best remain. Legacy unknown counters must remain unknown rather than fabricated |
 
 | F7 | Overnight training mode and safe wall-clock stop. | [ ] Extend existing cooperative stop and G7 timeout mechanisms to fresh/resumed sessions. Separate per-session step/time limits from global schedule; define elapsed-time/pause/preprocessing semantics and grace, finish at an optimizer boundary, save model/optimizer/RNG/schedule, preserve partial results and write a morning report. Optional Windows sleep prevention while training; test time/step/stop races, save failure and resume continuity. No promise of a hard deadline during an in-flight update or disk write. |
 | F8 | Multi-stage and curriculum training. | [ ] Version stage datasets, objective/optimizer transitions, accepted checkpoint ancestry, exposure budgets and independent evaluations; support explicit stage forks and measured source-weight experiments. Build the control infrastructure before committing to a full curriculum. |
@@ -254,7 +254,7 @@ Lifecycle: **configure → validate → prepare → train → evaluate → compa
 | G1 | Unique experiment and run IDs; isolated output directories and immutable configuration snapshots. | [~] Each training segment reserves a new metrics CSV/sidecar pair; GUI archives both before fresh and resumed runs. Schema 2 records token-partition fingerprints. Fingerprint-addressed tokenizer snapshots now preserve checkpoint vocabulary identity (Q3); independent run directories and persisted run identities remain. |
 | G2 | Artifact manifests and model library for raw/prepared/tokenized data, tokenizer, checkpoint, inference model, metrics, evaluation and report. | [~] Checkpoint/tokenizer hashes, rotation, configurable paths and immutable tokenizer snapshots exist. Add versioned model/run library, named immutable checkpoints, ancestry, compatible resume/chat/evaluate/export/fork, portable bundles, retention and atomic publication; verify corruption, failed writes, disk exhaustion and interrupted updates |
 | G3 | Reproducible run comparison and sweep planning. | [~] Comparison now ranks only within matching tokenizer, validation-token fingerprint, mixture, evaluation settings and step-grid groups. Unknown/legacy/incompatible runs remain visible but unranked. Compatibility grouping regression tests passed; BPB on a common held-out byte corpus remains. |
-| G4 | Diagnostics Lab and small fixed-data overfit tests. | [~] CLI gradients/KV checks, entropy, frequency loss, clipping logs and fixed-window loss/top-1 exist; G4 AdamW/Lion learning and shifted-validation control passed CI 49707431480. G8 verified; sampled per-layer pre-update weight/post-clip gradient norms, clipping totals, saturation warning and measured update-to-weight ratios verified by Windows CI 50169271955; sampled activation and causal per-head attention statistics passed Windows CI 50171765807; per-source validation and top-5/10 remain |
+| G4 | Diagnostics Lab and small fixed-data overfit tests. | [~] CLI gradients/KV checks, entropy, frequency loss, clipping logs and fixed-window loss/top-1 exist; G4 AdamW/Lion learning and shifted-validation control passed CI 49707431480. G8 verified; sampled per-layer pre-update weight/post-clip gradient norms, clipping totals, saturation warning and measured update-to-weight ratios verified by Windows CI 50169271955; sampled activation and causal per-head attention statistics passed Windows CI 50171765807; per-source validation and top-5/10 implemented, CI pending |
 | G5 | Independent evaluation and scorecard tooling. | [~] G5 strict framing, 24 seeded paired probes plus 25-case human core, isolated scorecards and GUI launcher passed Windows CI 49712183343. Record the current trained checkpoint's human-scored held-out baseline; add common-byte BPB, grammar/completion, factual knowledge, semantics, instruction-following, conversation, reliability and rotating unseen tests. Distinguish objective, human and language-model metrics; keep evaluation out of training |
 | G6 | Benchmark and run reports. | [~] Q6 stage records, isolated CPU sweep, G6 OS peak working set/commit, process CPU seconds, hardware/build counters, multisource reports and GUI launcher passed CI (49714014052 and 50140726783). Record effective forward/backward/head backend, compile flags, thermal/power conditions, and sustained target-machine comparisons; avoid ranking incompatible workloads |
 | G7 | Controlled experiment queue and cancellation. | [~] Sequential persistent fresh-training queue, isolated artifacts, cooperative timeout/stop, explicit review and Windows job cleanup passed CI 50140726783. Extend to explicit resume/fork attempts, per-job GUI time budgets, controlled paired sweeps, backend/environment provenance and visual queue editing. No automatic adoption, retries or production overwrite |
@@ -1157,4 +1157,26 @@ The CSV reports identity_targets divided by eligible_train_tokens as
 equivalent_passes. The denominator sums training spans eligible for
 sampling. Final logs give actual targets and equivalent passes for each
 source. Random windows overlap, so one equivalent pass does not guarantee
-full coverage. Windows CI pending.
+full coverage. Windows CI 50173446501 passed.
+
+
+### Fixed-window validation metrics (G4/F6)
+
+Fresh validation rows append top-1/5/10 hit fractions (ties favor lower
+token IDs), text target byte count, bits per byte and per-source target
+counts and mean loss in nats. Source indexes start at zero in metadata
+order. An unsampled source has zero targets and blank loss. Increase
+validation batches to cover small sources. Cached rows leave these fields
+blank. The engine reuses the validation pass and its gradient scratch.
+
+Validation BPB divides the summed negative log probability of text targets
+by log(2) and their decoded byte count. Reserved targets contribute to
+token metrics only. Zero text bytes leave BPB blank. Repeated windows
+count repeatedly. Comparing different tokenizers still requires identical
+held-out bytes and context policy, which these token windows cannot guarantee.
+
+Active seconds exclude cooperative pauses. Validation loss drop per hour
+uses successive fresh losses within this segment, including the optional
+learning baseline at time zero. Positive values indicate improvement.
+An absent prior measurement or zero time difference leaves the field blank.
+Short intervals can produce noisy rates. No changes to checkpoint layout.

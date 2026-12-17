@@ -34,6 +34,9 @@ double gradients_clip_global_norm(Gradients* g, const Model* model,
 // overlap between the two buffers is not supported.
 float loss_cross_entropy(const float* logits, const uint16_t* targets,
     float* dlogits, int batch, int seq, int vocab);
+/* Optional separate batch*seq row losses for validation reductions. */
+float loss_cross_entropy_rows(const float* logits, const uint16_t* targets,
+    float* dlogits, int batch, int seq, int vocab, float* losses);
 
 // Full backward pass.
 // Must be called after model_forward with the same activations.

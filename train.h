@@ -48,6 +48,7 @@ typedef struct {
     CorpusMixMode corpus_mix;
     const TrainSourceSpan* corpus_sources;
     size_t corpus_source_count;
+    const int* token_lengths; /* tokenizer byte lengths in vocabulary order */
     size_t activation_bytes;
     const char* metrics_path;
     const char* checkpoint_path;

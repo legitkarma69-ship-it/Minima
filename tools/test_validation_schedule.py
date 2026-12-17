@@ -37,7 +37,28 @@ def read_metrics(path):
     assert rows[-1]["validation_fresh"] == "1"
     meta = json.loads(Path(str(path)+".meta.json").read_text(encoding="utf-8"))
     assert meta["metrics_policy"] == "independent-validation-v1"
+    previous_fresh=None
     for row in rows:
+        assert None not in row and None not in row.values()
+        active=float(row["active_seconds"])
+        assert 0<=active<=float(row["elapsed_seconds"])+0.001
+        fields=("validation_top1","validation_top5","validation_top10","validation_text_bytes",
+                "validation_bpb","source_0_targets","source_0_loss","validation_loss_drop_per_hour")
+        if row["validation_fresh"]=="0":
+            assert all(row[key]=="" for key in fields)
+        else:
+            assert 0<=float(row["validation_top1"])<=float(row["validation_top5"])<=float(row["validation_top10"])<=1
+            assert int(row["validation_text_bytes"])>0 and float(row["validation_bpb"])>=0
+            cfg=meta["training"]
+            assert int(row["source_0_targets"])==cfg["batch_size"]*cfg["sequence_length"]*cfg["validation_batches"]
+            assert math.isclose(float(row["source_0_loss"]),float(row["validation_loss"]),rel_tol=2e-6)
+            rate=row["validation_loss_drop_per_hour"]
+            if previous_fresh and active>previous_fresh[0]:
+                drop=float(rate)*(active-previous_fresh[0])/3600
+                assert abs(drop-(previous_fresh[1]-float(row["validation_loss"])))<2e-7
+            else:
+                assert rate==""
+            previous_fresh=(active,float(row["validation_loss"]))
         total=int(row["counted_targets"])
         assert int(row["uncounted_steps"])==0 and int(row["lifetime_targets"])==total
         assert int(row["segment_targets"])==total-meta["initial_counted_targets"]

@@ -250,6 +250,11 @@ static float cross_entropy_row(const float* row, float* drow,
 
 float loss_cross_entropy(const float* logits, const uint16_t* targets,
     float* dlogits, int batch, int seq, int vocab) {
+    return loss_cross_entropy_rows(logits,targets,dlogits,batch,seq,vocab,NULL);
+}
+
+float loss_cross_entropy_rows(const float* logits, const uint16_t* targets,
+    float* dlogits, int batch, int seq, int vocab, float* losses) {
     if (!logits || !targets || !dlogits || batch<=0 || seq<=0 ||
         vocab<=0 || batch>INT_MAX/seq) return NAN;
     const int count=batch*seq;
@@ -281,15 +286,21 @@ float loss_cross_entropy(const float* logits, const uint16_t* targets,
                 row_losses[i]=cross_entropy_row(logits+(size_t)index*vocab,
                     dlogits+(size_t)index*vocab,targets[index],vocab,inv_count);
             }
-            for (int j=0;j<rows;++j) loss+=row_losses[j];
+            for (int j=0;j<rows;++j) {
+                if(losses) losses[base+j]=row_losses[j];
+                loss+=row_losses[j];
+            }
             base+=rows;
         }
         return loss*inv_count;
     }
 #endif
-    for (int i=0;i<count;++i)
-        loss+=cross_entropy_row(logits+(size_t)i*vocab,
+    for (int i=0;i<count;++i) {
+        const float value=cross_entropy_row(logits+(size_t)i*vocab,
             dlogits+(size_t)i*vocab,targets[i],vocab,inv_count);
+        if(losses) losses[i]=value;
+        loss+=value;
+    }
     return loss*inv_count;
 }
 
