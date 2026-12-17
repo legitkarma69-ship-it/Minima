@@ -147,3 +147,5 @@ backends appear in logs and reports. Auto remains unchanged. Use isolated
 benchmarks before changing the backend of a long training run. The
 previous GUI/profiler integration passed Windows CI 50148534103; the new
 FMA controls and kernels still require CI verification.
+
+AdamW and Lion parallelize large tensors using the existing worker-thread setting; no new toggle is needed. G6 reports optimizer stage timing. CI and target-device performance evidence for this change remain pending.

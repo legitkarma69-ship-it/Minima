@@ -4,6 +4,9 @@
 #include <string.h>
 #include <stdio.h>
 #include <limits.h>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 // ------------------------------------------------------------------
 // Internal: allocate a moment buffer of `count` floats and zero it
@@ -19,7 +22,7 @@ static float* alloc_moment(Arena* arena, size_t count) {
 // ------------------------------------------------------------------
 // Core AdamW update for a single contiguous parameter block
 // ------------------------------------------------------------------
-static bool adamw_update(float* param, float* m, float* v,
+static bool adamw_update_serial(float* param, float* m, float* v,
     const float* grad, size_t n, float lr, float beta1, float beta2,
     float eps, float weight_decay, float bias1, float bias2,
     bool commit) {
@@ -60,7 +63,7 @@ static bool adamw_update(float* param, float* m, float* v,
 
 // Lion uses the sign of a blended momentum/gradient update and keeps only
 // one momentum buffer. Weight decay remains decoupled, as in AdamW.
-static bool lion_update(float* param, float* momentum,
+static bool lion_update_serial(float* param, float* momentum,
     const float* grad, size_t n, float lr, float beta1, float beta2,
     float weight_decay, bool commit) {
     const float decay = 1.0f - lr * weight_decay;
@@ -89,6 +92,56 @@ static bool lion_update(float* param, float* momentum,
         }
     }
     return true;
+}
+
+/* Disjoint parameter blocks preserve the scalar arithmetic and the
+   whole-model preflight/commit barrier in optim_step. */
+#ifdef _OPENMP
+enum { OPTIM_BLOCK=16384, OPTIM_PARALLEL_MIN=65536 };
+static int optimizer_workers(size_t n,int* blocks_out) {
+    if(n<OPTIM_PARALLEL_MIN || (n-1)/OPTIM_BLOCK>=INT_MAX || omp_in_parallel()) return 1;
+    *blocks_out=(int)((n-1)/OPTIM_BLOCK+1);
+    const int workers=omp_get_max_threads();
+    return workers<*blocks_out?workers:*blocks_out;
+}
+#endif
+
+static bool adamw_update(float* param,float* m,float* v,const float* grad,size_t n,float lr,float beta1,float beta2,float eps,float weight_decay,float bias1,float bias2,bool commit) {
+#ifdef _OPENMP
+    int blocks=0;
+    const int workers=optimizer_workers(n,&blocks);
+    if(workers>1) {
+        int failed=0, block;
+        #pragma omp parallel for schedule(static) num_threads(workers) reduction(|:failed)
+        for(block=0;block<blocks;++block) {
+            const size_t off=(size_t)block*OPTIM_BLOCK;
+            const size_t remaining=n-off;
+            const size_t count=remaining<OPTIM_BLOCK?remaining:OPTIM_BLOCK;
+            if(!adamw_update_serial(param+off,m+off,v+off,grad+off,count,lr,beta1,beta2,eps,weight_decay,bias1,bias2,commit)) failed|=1;
+        }
+        return failed==0;
+    }
+#endif
+    return adamw_update_serial(param,m,v,grad,n,lr,beta1,beta2,eps,weight_decay,bias1,bias2,commit);
+}
+
+static bool lion_update(float* param,float* momentum,const float* grad,size_t n,float lr,float beta1,float beta2,float weight_decay,bool commit) {
+#ifdef _OPENMP
+    int blocks=0;
+    const int workers=optimizer_workers(n,&blocks);
+    if(workers>1) {
+        int failed=0, block;
+        #pragma omp parallel for schedule(static) num_threads(workers) reduction(|:failed)
+        for(block=0;block<blocks;++block) {
+            const size_t off=(size_t)block*OPTIM_BLOCK;
+            const size_t remaining=n-off;
+            const size_t count=remaining<OPTIM_BLOCK?remaining:OPTIM_BLOCK;
+            if(!lion_update_serial(param+off,momentum+off,grad+off,count,lr,beta1,beta2,weight_decay,commit)) failed|=1;
+        }
+        return failed==0;
+    }
+#endif
+    return lion_update_serial(param,momentum,grad,n,lr,beta1,beta2,weight_decay,commit);
 }
 
 // Small scalar regression test for bias correction and decoupled decay.
