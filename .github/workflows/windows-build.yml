@@ -644,6 +644,17 @@ jobs:
           $env:MINIMA_CPU_BACKEND = "portable"
           & .\matmul_dispatch_benchmark.exe 2 portable
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $command = 'call "' + $vcvars + '" >nul && cl /nologo /O2 /fp:precise /openmp /W4 /TC /I. /DMINIMA_ENABLE_AVX2_BACKEND tests\matmul_benchmark.c forward.c model.c arena.c util.c cpu_backend.c /Fe:matmul_forward_dispatch_benchmark.exe /link matmul_avx2_ci.obj'
+          & cmd.exe /d /s /c $command
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:MINIMA_CPU_BACKEND = "avx2-forward"
+          foreach ($threads in @(1, 2)) {
+            & .\matmul_forward_dispatch_benchmark.exe $threads 3 avx2-forward
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $env:MINIMA_CPU_BACKEND = "portable"
+          & .\matmul_forward_dispatch_benchmark.exe 2 3 portable
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Remove-Item Env:MINIMA_CPU_BACKEND
 
       - name: Smoke-test isolated CPU scaling benchmark

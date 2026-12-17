@@ -1,6 +1,7 @@
 /* Production matmul versus a double-precision reference, using fixed inputs. */
 #include "forward.h"
-#include "matmul_forward.h"
+#include "cpu_backend.h"
+#include <string.h>
 #include "util.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -94,7 +95,9 @@ static int check_edges(void) {
     const Shape shapes[] = {
         {"single",1,1,1},{"small",3,33,17},{"threshold_before",31,9,7},
         {"threshold",32,65,33},{"tail1",33,17,11},
-        {"tail2",34,7,9},{"tail3",35,19,13},{"large",129,128,256}
+        {"tail2",34,7,9},{"tail3",35,19,13},{"large",129,128,256},
+        {"vector_tail1",33,33,17},{"vector_tail2",34,39,19},
+        {"vector_tail3",35,65,21},{"single_vector",1,33,17}
     };
     Rng rng;
     rng_seed(&rng,4321);
@@ -112,7 +115,7 @@ static int check_edges(void) {
                 for (size_t i=0;i<ny;++i) a[i]=b[i]=rng_f32(&rng)-0.5f;
                 for (int pass=0;pass<2;++pass) {
                     minima_matmul_forward_reference(a,x,w,q.n,q.d_in,q.d_out,add);
-                    if (add) minima_matmul_forward(b,x,w,q.n,q.d_in,q.d_out,1);
+                    if (add) minima_matmul_forward_dispatch(b,x,w,q.n,q.d_in,q.d_out,1);
                     else matmul(b,x,w,q.n,q.d_in,q.d_out);
                     for (size_t i=0;i<ny;++i)
                         if (!isfinite(a[i]) || !isfinite(b[i]) ||
@@ -129,7 +132,7 @@ static int check_edges(void) {
 int main(int argc, char** argv) {
     const int threads = argc > 1 ? atoi(argv[1]) : 1;
     const int repeats = argc > 2 ? atoi(argv[2]) : 5;
-    if (argc > 3 || threads < 1 || threads > 256 || repeats < 1 || repeats > 1000) {
+    if (argc > 4 || threads < 1 || threads > 256 || repeats < 1 || repeats > 1000) {
         fprintf(stderr, "Usage: matmul_benchmark [threads=1] [repeats=5]\n");
         return 2;
     }
@@ -139,6 +142,14 @@ int main(int argc, char** argv) {
 #else
     if (threads != 1) return 2;
 #endif
+    const char* backend=minima_cpu_forward_backend_name();
+    if (argc > 3 && strcmp(argv[3],"avx2-forward")==0 &&
+        minima_cpu_avx2_available() && strcmp(backend,"avx2-experimental")!=0)
+        return 3;
+    if (argc > 3 && strcmp(argv[3],"portable")==0 &&
+        strcmp(backend,"portable-blocked")!=0) return 3;
+    fprintf(stderr,"Forward benchmark backend: %s (AVX2 available: %d)\n",
+        backend,minima_cpu_avx2_available());
     if (!check_edges()) return 1;
     const Shape shapes[] = {
         {"decode_projection", 1, 128, 30000},

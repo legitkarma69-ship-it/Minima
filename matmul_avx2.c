@@ -1,7 +1,7 @@
 /* Compile this translation unit alone with /arch:AVX2 /fp:strict /GL-.
    The baseline dispatcher verifies hardware and OS vector-state support
-   before calling it. No horizontal reductions or explicit FMA: each lane
-   retains its original summation order and separate final accumulation. */
+   before calling it. Backward lanes retain their original summation order;
+   experimental forward uses lane reductions. No explicit FMA. */
 #include <immintrin.h>
 #include <stddef.h>
 
@@ -53,4 +53,60 @@ void minima_matmul_backward_avx2(float* dx, float* dw,
     for (j = 0; j < d_out; ++j)
         reduce_row(dw+(size_t)j*d_in, dout+j, (size_t)d_out,
             x, d_in, n);
+}
+
+/* Horizontal addition is deliberately isolated from the default forward
+   implementation: lane-wise sums need not round identically to scalar. */
+static float sum_lanes(__m256 v) {
+    float lanes[8];
+    _mm256_storeu_ps(lanes, v);
+    return ((lanes[0]+lanes[1])+(lanes[2]+lanes[3]))+
+           ((lanes[4]+lanes[5])+(lanes[6]+lanes[7]));
+}
+
+static void forward_rows(float* out, const float* x, const float* w,
+    int count, int d_in, int d_out, int add) {
+    for (int j = 0; j < d_out; ++j) {
+        const float* row = w + (size_t)j*d_in;
+        __m256 a = _mm256_setzero_ps(), b = a, c = a, d = a;
+        int k = 0;
+        if (count == 4) {
+            const float* x1=x+d_in, *x2=x1+d_in, *x3=x2+d_in;
+            for (; k <= d_in-8; k+=8) {
+                const __m256 v = _mm256_loadu_ps(row+k);
+                a = _mm256_add_ps(a,_mm256_mul_ps(_mm256_loadu_ps(x+k),v));
+                b = _mm256_add_ps(b,_mm256_mul_ps(_mm256_loadu_ps(x1+k),v));
+                c = _mm256_add_ps(c,_mm256_mul_ps(_mm256_loadu_ps(x2+k),v));
+                d = _mm256_add_ps(d,_mm256_mul_ps(_mm256_loadu_ps(x3+k),v));
+            }
+            float s[4]={sum_lanes(a),sum_lanes(b),sum_lanes(c),sum_lanes(d)};
+            for (int r=0;r<4;++r) {
+                const float* xr=x+(size_t)r*d_in;
+                for (int q=k;q<d_in;++q) s[r]+=xr[q]*row[q];
+                float* dst=out+(size_t)r*d_out+j;
+                if (add) *dst+=s[r]; else *dst=s[r];
+            }
+        } else {
+            /* Single position (also used for partial block tails). */
+            for (; k <= d_in-8; k+=8)
+                a = _mm256_add_ps(a,_mm256_mul_ps(
+                    _mm256_loadu_ps(x+k),_mm256_loadu_ps(row+k)));
+            float sum=sum_lanes(a);
+            for (; k<d_in;++k) sum+=x[k]*row[k];
+            if (add) out[j]+=sum; else out[j]=sum;
+        }
+    }
+}
+
+void minima_matmul_forward_avx2(float* out, const float* x,
+    const float* w, int n, int d_in, int d_out, int add) {
+    const int blocks=n/4;
+    int block;
+    #pragma omp parallel for schedule(static) if(n >= 32)
+    for (block=0;block<blocks;++block) {
+        const size_t r=(size_t)block*4;
+        forward_rows(out+r*d_out,x+r*d_in,w,4,d_in,d_out,add);
+    }
+    for (int r=blocks*4;r<n;++r)
+        forward_rows(out+(size_t)r*d_out,x+(size_t)r*d_in,w,1,d_in,d_out,add);
 }

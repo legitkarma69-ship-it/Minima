@@ -8,6 +8,7 @@
 static INIT_ONCE cpu_once = INIT_ONCE_STATIC_INIT;
 static int cpu_has_avx2;
 static int cpu_use_avx2;
+static int cpu_use_avx2_forward;
 
 static int detect_avx2(void) {
     int r[4];
@@ -31,8 +32,11 @@ static BOOL CALLBACK initialize_cpu(PINIT_ONCE once, PVOID parameter,
         mode, (DWORD)sizeof(mode));
     cpu_has_avx2 = detect_avx2();
     /* Unknown or oversized values also select the conservative fallback. */
+    cpu_use_avx2_forward = cpu_has_avx2 && len > 0 &&
+        len < sizeof(mode) && strcmp(mode, "avx2-forward") == 0;
     cpu_use_avx2 = cpu_has_avx2 &&
-        (len == 0 || (len < sizeof(mode) && strcmp(mode, "auto") == 0));
+        (len == 0 || cpu_use_avx2_forward ||
+         (len < sizeof(mode) && strcmp(mode, "auto") == 0));
     return TRUE;
 }
 
@@ -44,4 +48,9 @@ int minima_cpu_avx2_available(void) {
 int minima_cpu_use_avx2(void) {
     if (!InitOnceExecuteOnce(&cpu_once, initialize_cpu, NULL, NULL)) return 0;
     return cpu_use_avx2;
+}
+
+int minima_cpu_use_avx2_forward(void) {
+    if (!InitOnceExecuteOnce(&cpu_once, initialize_cpu, NULL, NULL)) return 0;
+    return cpu_use_avx2_forward;
 }

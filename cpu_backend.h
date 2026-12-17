@@ -2,17 +2,22 @@
 #define MINIMA_CPU_BACKEND_H
 
 #include "matmul_backward.h"
+#include "matmul_forward.h"
 
 /* Only builds that link the isolated AVX2 translation unit opt in. */
 #ifdef MINIMA_ENABLE_AVX2_BACKEND
 int minima_cpu_avx2_available(void);
 int minima_cpu_use_avx2(void);
+int minima_cpu_use_avx2_forward(void);
+void minima_matmul_forward_avx2(float* out, const float* x,
+    const float* w, int n, int d_in, int d_out, int add);
 void minima_matmul_backward_avx2(float* dx, float* dw,
     const float* x, const float* w, const float* dout,
     int n, int d_in, int d_out);
 #else
 static inline int minima_cpu_avx2_available(void) { return 0; }
 static inline int minima_cpu_use_avx2(void) { return 0; }
+static inline int minima_cpu_use_avx2_forward(void) { return 0; }
 #endif
 
 static inline const char* minima_cpu_backend_name(void) {
@@ -37,5 +42,24 @@ static inline void minima_matmul_backward_dispatch(float* dx, float* dw,
 #endif
     minima_matmul_backward_tiled(dx, dw, x, w, dout, n, d_in, d_out);
 #endif
+}
+/* Forward vector reduction changes addition order; opt in explicitly. */
+static inline const char* minima_cpu_forward_backend_name(void) {
+#ifdef MINIMA_REFERENCE_FORWARD
+    return "scalar-reference";
+#else
+    return minima_cpu_use_avx2_forward() ? "avx2-experimental" : "portable-blocked";
+#endif
+}
+
+static inline void minima_matmul_forward_dispatch(float* out, const float* x,
+    const float* w, int n, int d_in, int d_out, int add) {
+#if defined(MINIMA_ENABLE_AVX2_BACKEND) && !defined(MINIMA_REFERENCE_FORWARD)
+    if (d_in >= 32 && minima_cpu_use_avx2_forward()) {
+        minima_matmul_forward_avx2(out, x, w, n, d_in, d_out, add);
+        return;
+    }
+#endif
+    minima_matmul_forward(out, x, w, n, d_in, d_out, add);
 }
 #endif

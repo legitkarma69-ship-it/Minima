@@ -838,6 +838,7 @@ int main(int argc, char** argv) {
         printf("Warning: this build has no OpenMP support; --threads is ignored.\n");
 #endif
     printf("CPU backward matrix backend: %s\n", minima_cpu_backend_name());
+    printf("CPU forward matrix backend: %s\n", minima_cpu_forward_backend_name());
     if(options.sequence_length>options.model.max_seq)
         die("sequence length cannot exceed model context length");
     const size_t training_tokens=(size_t)options.batch_size*(size_t)options.sequence_length;

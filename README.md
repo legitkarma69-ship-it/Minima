@@ -839,3 +839,33 @@ runner hardware support. Forward optimization commit `7ba42e1` passed
 Windows x64 CI run 50134894302. Target laptop sustained speed and this
 new backend's CI remain to be verified. Explicit FMA and forward SIMD
 are separate future experiments because they can change rounding.
+
+### Experimental AVX2 forward projections (B8)
+
+Forward SIMD uses four position rows per shared weight traversal, vector
+multiply/add, balanced horizontal lane reduction and scalar input/row tails.
+It also covers residual additions and single-position projections. Unlike the
+backward AVX2 kernel, it changes the dot-product addition order. It is
+therefore **opt-in**, not a replacement for the verified portable default.
+
+In PowerShell, before starting Release x64 Minima:
+
+```powershell
+$env:MINIMA_CPU_BACKEND = "avx2-forward"
+# Launch Minima.exe or MinimaGUI.exe from this environment.
+# To restore default backward AVX2 + portable forward:
+Remove-Item Env:MINIMA_CPU_BACKEND
+```
+
+The existing hardware/OS gate also protects forward SIMD. Startup logs show
+both forward and backward selections; unsupported hardware retains portable
+kernels. Widths below 32 use the portable forward path. No FMA is enabled.
+The CI benchmark checks the selected path against the independent double
+reference and verifies accumulation, short and irregular shapes, row/input
+tails, multiple thread counts and forced fallback. It does not establish
+bitwise compatibility between backends or long-run training equivalence.
+
+CI run 50136888806 built the Release engine but failed at the dedicated
+dispatch benchmark because MSVC /TC treated the compiled object as C source.
+Commit `ae48046` passes that object to the linker explicitly. Full dispatch
+verification and target-machine speed remain pending.

@@ -1,5 +1,5 @@
 #include "forward.h"
-#include "matmul_forward.h"
+#include "cpu_backend.h"
 #include "rotary.h"
 #include "util.h"
 #include <math.h>
@@ -24,12 +24,12 @@ void rmsnorm(float* out, const float* x, const float* scale,
 
 void matmul(float* out, const float* x, const float* w,
     int n, int d_in, int d_out) {
-    minima_matmul_forward(out, x, w, n, d_in, d_out, 0);
+    minima_matmul_forward_dispatch(out, x, w, n, d_in, d_out, 0);
 }
 
 static void matmul_add(float* out, const float* x, const float* w,
     int n, int d_in, int d_out) {
-    minima_matmul_forward(out, x, w, n, d_in, d_out, 1);
+    minima_matmul_forward_dispatch(out, x, w, n, d_in, d_out, 1);
 }
 
 float silu(float x) {
