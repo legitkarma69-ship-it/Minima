@@ -3,6 +3,7 @@
 
 #include "matmul_backward.h"
 #include "matmul_forward.h"
+#include "lm_head_backward.h"
 
 /* Only builds that link the isolated AVX2 translation unit opt in. */
 #ifdef MINIMA_ENABLE_AVX2_BACKEND
@@ -11,6 +12,9 @@ int minima_cpu_use_avx2(void);
 int minima_cpu_use_avx2_forward(void);
 void minima_matmul_forward_avx2(float* out, const float* x,
     const float* w, int n, int d_in, int d_out, int add);
+void minima_lm_head_backward_avx2(float* dx, float* dw,
+    const float* normalized, const float* embedding, const float* dlogits,
+    int n, int dim, int vocab);
 void minima_matmul_backward_avx2(float* dx, float* dw,
     const float* x, const float* w, const float* dout,
     int n, int d_in, int d_out);
@@ -61,5 +65,16 @@ static inline void minima_matmul_forward_dispatch(float* out, const float* x,
     }
 #endif
     minima_matmul_forward(out, x, w, n, d_in, d_out, add);
+}
+static inline void minima_lm_head_backward_dispatch(float* dx, float* dw,
+    const float* normalized, const float* embedding, const float* dlogits,
+    int n, int dim, int vocab) {
+#if defined(MINIMA_ENABLE_AVX2_BACKEND) && !defined(MINIMA_REFERENCE_BACKWARD)
+    if (dim >= 8 && minima_cpu_use_avx2()) {
+        minima_lm_head_backward_avx2(dx,dw,normalized,embedding,dlogits,n,dim,vocab);
+        return;
+    }
+#endif
+    minima_lm_head_backward_portable(dx,dw,normalized,embedding,dlogits,n,dim,vocab);
 }
 #endif

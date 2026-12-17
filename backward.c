@@ -448,53 +448,9 @@ void model_backward(Model* model, Gradients* grads, Activations* act,
     float* dx_tmp = act->dx_tmp;
     float* dx_norm = act->dx_norm;
 
-    // Final language-model head. The output matrix is the token embedding
-    // matrix transposed, so both paths contribute to tok_emb gradients.
-    // Each position owns one dx_norm row, so this pass is race-free by row.
-    memset(dx_norm, 0, dim_bytes);
-    int position_index;
-#ifdef _OPENMP
-#pragma omp parallel for schedule(static)
-#endif
-    for (position_index = 0; position_index < (int)n; position_index++) {
-        const int i = position_index;
-        const float* dl = dlogits + (size_t)i * vocab;
-        const float* normalized = act->x_norm + (size_t)i * dim;
-        float* dx_row = dx_norm + (size_t)i * dim;
-
-        for (int v = 0; v < vocab; v++) {
-            const float g = dl[v];
-            if (g == 0.0f) continue;
-            const float* embedding = model->tok_emb + (size_t)v * dim;
-            for (int d = 0; d < dim; d++)
-                dx_row[d] += g * embedding[d];
-        }
-    }
-
-    // Tied-embedding gradients are independent by vocabulary row. Tile rows
-    // so dlogits remains contiguous within each token position while threads
-    // own disjoint embedding-gradient rows.
-    enum { LM_HEAD_GRAD_VOCAB_TILE = 16 };
-    int vocab_base;
-#ifdef _OPENMP
-#pragma omp parallel for schedule(static)
-#endif
-    for (vocab_base = 0; vocab_base < vocab;
-            vocab_base += LM_HEAD_GRAD_VOCAB_TILE) {
-        const int vocab_end = vocab_base + LM_HEAD_GRAD_VOCAB_TILE < vocab
-            ? vocab_base + LM_HEAD_GRAD_VOCAB_TILE : vocab;
-        for (int i = 0; i < (int)n; i++) {
-            const float* dl = dlogits + (size_t)i * vocab + vocab_base;
-            const float* normalized = act->x_norm + (size_t)i * dim;
-            for (int v = vocab_base; v < vocab_end; v++) {
-                const float g = dl[v - vocab_base];
-                if (g == 0.0f) continue;
-                float* embedding_grad = grads->tok_emb + (size_t)v * dim;
-                for (int d = 0; d < dim; d++)
-                    embedding_grad[d] += g * normalized[d];
-            }
-        }
-    }
+    // Tied output head: input-side embedding gradients are added later.
+    minima_lm_head_backward_dispatch(dx_norm, grads->tok_emb, act->x_norm,
+        model->tok_emb, dlogits, (int)n, dim, vocab);
 
     // Final RMSNorm.
     memset(dx, 0, dim_bytes);

@@ -110,3 +110,77 @@ void minima_matmul_forward_avx2(float* out, const float* x,
     for (int r=blocks*4;r<n;++r)
         forward_rows(out+(size_t)r*d_out,x+(size_t)r*d_in,w,1,d_in,d_out,add);
 }
+
+/* Tied vocabulary head differs from generic matmul backward: dx is reset,
+   dw starts at its incoming value, and zero factors must be skipped (even
+   when their corresponding source contains NaN). Preserve those contracts. */
+static void head_dx_row(float* dst, const float* dl,
+    const float* embedding, int dim, int vocab) {
+    int k = 0;
+    for (; k <= dim - 32; k += 32) {
+        __m256 a = _mm256_setzero_ps(), b = a, c = a, d = a;
+        for (int v = 0; v < vocab; ++v) {
+            const float g = dl[v];
+            if (g == 0.0f) continue;
+            const __m256 scale = _mm256_set1_ps(g);
+            const float* row = embedding + (size_t)v * dim + k;
+            a = _mm256_add_ps(a,_mm256_mul_ps(scale,_mm256_loadu_ps(row)));
+            b = _mm256_add_ps(b,_mm256_mul_ps(scale,_mm256_loadu_ps(row+8)));
+            c = _mm256_add_ps(c,_mm256_mul_ps(scale,_mm256_loadu_ps(row+16)));
+            d = _mm256_add_ps(d,_mm256_mul_ps(scale,_mm256_loadu_ps(row+24)));
+        }
+        _mm256_storeu_ps(dst+k,a); _mm256_storeu_ps(dst+k+8,b);
+        _mm256_storeu_ps(dst+k+16,c); _mm256_storeu_ps(dst+k+24,d);
+    }
+    for (; k <= dim - 8; k += 8) {
+        __m256 a = _mm256_setzero_ps();
+        for (int v=0;v<vocab;++v) {
+            const float g=dl[v];
+            if (g == 0.0f) continue;
+            a=_mm256_add_ps(a,_mm256_mul_ps(_mm256_set1_ps(g),
+                _mm256_loadu_ps(embedding+(size_t)v*dim+k)));
+        }
+        _mm256_storeu_ps(dst+k,a);
+    }
+    for (; k<dim;++k) {
+        float sum=0.0f;
+        for (int v=0;v<vocab;++v) {
+            const float g=dl[v];
+            if (g != 0.0f) sum+=g*embedding[(size_t)v*dim+k];
+        }
+        dst[k]=sum;
+    }
+}
+
+static void head_axpy(float* dst,const float* src,float g,int dim) {
+    const __m256 scale=_mm256_set1_ps(g);
+    int k=0;
+    for (;k<=dim-8;k+=8)
+        _mm256_storeu_ps(dst+k,_mm256_add_ps(_mm256_loadu_ps(dst+k),
+            _mm256_mul_ps(scale,_mm256_loadu_ps(src+k))));
+    for (;k<dim;++k) dst[k]+=g*src[k];
+}
+
+void minima_lm_head_backward_avx2(float* dx, float* dw,
+    const float* normalized, const float* embedding, const float* dlogits,
+    int n, int dim, int vocab) {
+    int i;
+    #pragma omp parallel for schedule(static)
+    for (i=0;i<n;++i)
+        head_dx_row(dx+(size_t)i*dim,dlogits+(size_t)i*vocab,
+            embedding,dim,vocab);
+    enum { TILE=16 };
+    int base;
+    #pragma omp parallel for schedule(static)
+    for (base=0;base<vocab;base+=TILE) {
+        const int end=base+TILE<vocab?base+TILE:vocab;
+        for (int r=0;r<n;++r) {
+            const float* dl=dlogits+(size_t)r*vocab+base;
+            const float* row=normalized+(size_t)r*dim;
+            for (int v=base;v<end;++v) {
+                const float g=dl[v-base];
+                if (g!=0.0f) head_axpy(dw+(size_t)v*dim,row,g,dim);
+            }
+        }
+    }
+}

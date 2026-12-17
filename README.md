@@ -869,3 +869,26 @@ CI run 50136888806 built the Release engine but failed at the dedicated
 dispatch benchmark because MSVC /TC treated the compiled object as C source.
 Commit `ae48046` passes that object to the linker explicitly. Full dispatch
 verification and target-machine speed remain pending.
+
+### Tied vocabulary-head backward SIMD (B8)
+
+The original portable head is retained in `lm_head_backward.h`. Release x64
+automatically selects AVX2 when supported, using register tiles for the
+activation gradient and vector multiply/add for the disjoint embedding
+gradient rows. Both paths overwrite dx, accumulate dw starting with its
+incoming value, skip exact-zero factors and visit each reduction axis in
+its original order. No FMA, extra allocations, format or optimizer change.
+The existing portable environment override also controls this kernel.
+
+The dedicated benchmark compares portable and dispatched outputs on dense,
+sparse, odd-width and representative 512 x 128 x 4096 inputs, including
+repeated calls and zero factors with nonfinite unused source values. It
+reports timings without imposing a speed threshold. New CI and laptop
+measurements remain pending.
+
+Prior revision `72cf697` passed Windows x64 CI run 50138809730 with actual
+AVX2 execution and forced portable fallback. The two-thread 512 x 128 x 256
+generic backward benchmark measured 1.436 ms AVX2 vs 2.541 ms portable;
+experimental forward 32 x 128 x 4096 measured 0.470 ms AVX2 vs 2.003 ms
+portable. These are isolated hosted-runner timings, not end-to-end or
+Ryzen measurements. Forward SIMD remains opt-in.
