@@ -172,6 +172,7 @@
     <ClInclude Include="..\matmul_backward.h" />
     <ClInclude Include="..\cpu_backend.h" />
     <ClInclude Include="..\attention_kernels.h" />
+    <ClInclude Include="..\rmsnorm_kernels.h" />
     <ClInclude Include="..\matmul_avx2_kernels.h" />
     <ClInclude Include="..\lm_head_backward.h" />
     <ClInclude Include="..\gradcheck.h" />

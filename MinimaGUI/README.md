@@ -156,4 +156,8 @@ The existing CPU worker count now controls causal attention for sufficiently lar
 
 ### Cross-entropy acceleration
 
-The existing CPU worker setting now parallelizes large vocabulary softmax/loss workloads, with deterministic loss summation and exact in-place gradients. G6 includes loss stage timing; no additional control is needed. New CI and target-device measurements remain pending.
+The existing CPU worker setting now parallelizes large vocabulary softmax/loss workloads, with deterministic loss summation and exact in-place gradients. G6 includes loss stage timing; no additional control is needed. CI 50158957628 passed; target-device measurements remain pending.
+
+### Batched RMSNorm
+
+Forward normalization and backward input/scale gradients now use the existing worker setting for sufficiently large workloads. G6 reports forward_norm, backward_norm and backward_norm_recompute timings. No new GUI control or checkpoint change. New CI and target-device benefit remain pending.

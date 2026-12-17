@@ -1,6 +1,7 @@
 #include "backward.h"
 #include "cpu_backend.h"
 #include "attention_kernels.h"
+#include "rmsnorm_kernels.h"
 #include "rotary.h"
 #include "util.h"
 #include <math.h>
@@ -295,37 +296,7 @@ float loss_cross_entropy(const float* logits, const uint16_t* targets,
 // RMSNorm backward over a batch of independent vectors
 // ------------------------------------------------------------------
 
-static void rmsnorm_backward_batch(float* dx, float* dscale,
-    const float* x, const float* scale, const float* dout,
-    size_t rows, int dim, float eps) {
 
-    for (size_t row = 0; row < rows; row++) {
-        const float* xr = x + row * dim;
-        const float* dr = dout + row * dim;
-        float* dxr = dx + row * dim;
-
-        float ss = 0.0f;
-        for (int i = 0; i < dim; i++)
-            ss += xr[i] * xr[i];
-
-        const float inv_rms = 1.0f / sqrtf(ss / (float)dim + eps);
-        float dot = 0.0f;
-
-        for (int i = 0; i < dim; i++) {
-            dscale[i] += dr[i] * xr[i] * inv_rms;
-            dot += dr[i] * scale[i] * xr[i];
-        }
-
-        const float correction = dot / (float)dim;
-        const float inv_rms3 = inv_rms * inv_rms * inv_rms;
-
-        for (int i = 0; i < dim; i++) {
-            const float direct = dr[i] * scale[i] * inv_rms;
-            const float norm_term = xr[i] * inv_rms3 * correction;
-            dxr[i] = direct - norm_term;
-        }
-    }
-}
 
 // ------------------------------------------------------------------
 // Matrix multiplication backward
@@ -398,7 +369,7 @@ void model_backward(Model* model, Gradients* grads, Activations* act,
 
     // Final RMSNorm.
     memset(dx, 0, dim_bytes);
-    MINIMA_PROFILE_KERNEL(KP_BACKWARD_NORM, rmsnorm_backward_batch(dx, grads->rms_final_scale,
+    MINIMA_PROFILE_KERNEL(KP_BACKWARD_NORM, minima_rmsnorm_backward_batch(dx, grads->rms_final_scale,
         act->x, model->rms_final_scale, dx_norm, n, dim, 1e-5f));
 
     // Reverse transformer layers.
@@ -419,9 +390,8 @@ void model_backward(Model* model, Gradients* grads, Activations* act,
 
         // Recompute this layer's FFN-normalized input. x_norm was reused
         // by later layers and by the final normalization during forward.
-        MINIMA_PROFILE_KERNEL(KP_BACKWARD_NORM_RECOMPUTE, for (size_t i = 0; i < n; i++)
-            rmsnorm(act->x_norm + i * dim, x_ffn + i * dim,
-                model->rms2_scale + (size_t)layer * dim, dim, 1e-5f));
+        MINIMA_PROFILE_KERNEL(KP_BACKWARD_NORM_RECOMPUTE, minima_rmsnorm_batch(act->x_norm, x_ffn,
+            model->rms2_scale + (size_t)layer * dim, n, dim, 1e-5f));
 
         // FFN down projection: d(ffn_out) = d(output) * W_down.
         memset(act->dffn, 0, ffn_count * sizeof(float));
@@ -447,7 +417,7 @@ void model_backward(Model* model, Gradients* grads, Activations* act,
             act->x_norm, w_gate, act->dgate, (int)n, dim, ffn_dim));
 
         // RMSNorm-2 backward, then add the FFN residual identity gradient.
-        MINIMA_PROFILE_KERNEL(KP_BACKWARD_NORM, rmsnorm_backward_batch(dx_tmp,
+        MINIMA_PROFILE_KERNEL(KP_BACKWARD_NORM, minima_rmsnorm_backward_batch(dx_tmp,
             grads->rms2_scale + (size_t)layer * dim,
             x_ffn, model->rms2_scale + (size_t)layer * dim,
             dx_norm, n, dim, 1e-5f));
@@ -471,9 +441,8 @@ void model_backward(Model* model, Gradients* grads, Activations* act,
             (size_t)layer * qkv_dim * dim;
 
         // Recompute the normalized attention input.
-        MINIMA_PROFILE_KERNEL(KP_BACKWARD_NORM_RECOMPUTE, for (size_t i = 0; i < n; i++)
-            rmsnorm(act->x_norm + i * dim, x_attn + i * dim,
-                model->rms1_scale + (size_t)layer * dim, dim, 1e-5f));
+        MINIMA_PROFILE_KERNEL(KP_BACKWARD_NORM_RECOMPUTE, minima_rmsnorm_batch(act->x_norm, x_attn,
+            model->rms1_scale + (size_t)layer * dim, n, dim, 1e-5f));
 
         // Output projection backward.
         memset(act->dattn, 0, dim_bytes);
@@ -497,7 +466,7 @@ void model_backward(Model* model, Gradients* grads, Activations* act,
             act->x_norm, w_qkv, act->dqkv, (int)n, dim, qkv_dim));
 
         // RMSNorm-1 backward, then add the attention residual gradient.
-        MINIMA_PROFILE_KERNEL(KP_BACKWARD_NORM, rmsnorm_backward_batch(dx_tmp,
+        MINIMA_PROFILE_KERNEL(KP_BACKWARD_NORM, minima_rmsnorm_backward_batch(dx_tmp,
             grads->rms1_scale + (size_t)layer * dim,
             x_attn, model->rms1_scale + (size_t)layer * dim,
             dx_norm, n, dim, 1e-5f));

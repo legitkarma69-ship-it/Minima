@@ -165,7 +165,7 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 |---|---|---|
 | B7 | Establish reproducible Release CPU microbenchmarks and per-kernel profiles. | [~] Isolated CPU sweep, forward/backward/tied-head reference parity benchmarks, repeated trials, binary/corpus hashes and stage timings implemented and CI-verified through `0518b9b`. Training-only kernel timing and backend provenance passed CI 50148534103; attention-specific microbenchmarks and sustained Ryzen measurements remain |
 | B8 | Develop tiled AVX2/FMA matrix kernels with scalar fallback and safe CPU/OS feature detection. | [~] Release x64 runtime CPUID/XGETBV dispatch, isolated AVX2 backward and tied-head backward (automatic), forward SIMD (opt-in), forced portable mode and parity tests passed Windows CI 50140726783. Opt-in FMA verified by Windows CI 50151452290 with actual fused execution; target-machine benefit remains unmeasured |
-| B9 | Optimize remaining hotspots when B7 justifies them. | [~] Tied LM-head backward AVX2, FMA and parallel AdamW/Lion CI-verified; grouped attention forward/backward parallelism passed CI 50156986285; cross-entropy row parallelism implemented (CI pending). Profile before further RoPE, softmax or RMSNorm work. Preserve zero skipping, numerical contracts and disjoint gradient ownership; no assumed bottleneck order |
+| B9 | Optimize remaining hotspots when B7 justifies them. | [~] Tied LM-head backward AVX2, FMA and parallel AdamW/Lion CI-verified; grouped attention forward/backward parallelism passed CI 50156986285; cross-entropy row parallelism passed CI 50158957628; batched RMSNorm parallelism implemented (CI pending). Profile before further RoPE, attention softmax or SwiGLU work. Preserve zero skipping, numerical contracts and disjoint gradient ownership; no assumed bottleneck order |
 | B10 | Gradient accumulation and effective batch-size controls. | [ ] Separate microbatch, accumulation steps and optimizer steps; normalize gradients correctly, clip once per update, advance schedules once per update, and test equivalent batches, partial accumulation and resume behavior. |
 | B11 | Make long runs and large inputs bounded and measurable. | [~] 64-bit offsets and disk-backed token-ID mappings exist; loader enforces INT_MAX before corpus allocation and mapping checks available temporary disk capacity (Q4). Bounded streaming and end-to-end larger indexing remain. |
 | B12 | Extend architecture and activation capacity safely. | [ ] Current limits: vocab 32,768, dim 512, layers 16, heads 32, FFN 1,024, context 512, physical batch 16, projected activation/logit limit 192 MiB. Replace fixed limits only with checked sizes, resource-aware preflight, compatible format/version handling, allocation and numerical tests. Activation recomputation is conditional on measured need. |
@@ -414,7 +414,7 @@ The detailed backlog IDs remain stable. This section records the impact ranking 
 
 Keep the A1–A5 and Windows Release regression gates active throughout; A6/A7, A8–A13 and fault-injection work can preempt any phase if correctness is threatened. R1–R9 remain the readiness criteria, not a requirement to finish every research item. Narrow POSIX portability, activation recomputation, quantization and other conditional work may run independently when justified. No requirement to acquire a large corpus or train a full successor to validate software.
 
-**Current implementation focus:** G8 passed Windows CI 50145343341. Phase 3 profiling and GUI integration passed Windows CI 50148534103; Phase 4 FMA verified by CI 50151452290; optimizer block parallelism passed CI 50154974649; grouped attention passed CI 50156986285; cross-entropy parallelism implemented, verification pending. The latest verified code baseline is [`bb3ea9b`](https://github.com/legitkarma69-ship-it/Minima/commit/bb3ea9b05567bff31941fe565eb97b878cfa4cf7), [Windows x64 CI 50156986285](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50156986285), completed successfully December 17, 2026. No target-laptop sustained Release speedup has been established. See the [historical audit ledger](REPOSITORY_AUDIT.md#remediation-follow-up) for the earlier Q1–Q7 baseline; newer evidence here supersedes stale pending-status notes in that ledger.
+**Current implementation focus:** G8 passed Windows CI 50145343341. Phase 3 profiling and GUI integration passed Windows CI 50148534103; Phase 4 FMA verified by CI 50151452290; optimizer block parallelism passed CI 50154974649; grouped attention passed CI 50156986285; cross-entropy passed CI 50158957628; batched RMSNorm parallelism implemented, verification pending. The latest verified code baseline is [`92fffdfe`](https://github.com/legitkarma69-ship-it/Minima/commit/92fffdfe423ab08a186cf1fb5628d86c7e539518), [Windows x64 CI 50158957628](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50158957628), completed successfully December 17, 2026. No target-laptop sustained Release speedup has been established. See the [historical audit ledger](REPOSITORY_AUDIT.md#remediation-follow-up) for the earlier Q1–Q7 baseline; newer evidence here supersedes stale pending-status notes in that ledger.
 
 ---
 
@@ -993,7 +993,7 @@ remain serial. G6's loss stage measures the effect.
 Dedicated reference parity tests include 1/2/4 threads, 512 x 4096
 (current model), vocabulary 30000, irregular block tails, extreme logits,
 exact in-place operation, invalid-label rejection and nonfinite propagation.
-New CI pending. Target hardware speed remains unmeasured.
+CI 50158957628 passed. Target hardware speed remains unmeasured.
 
 Attention CI 50156986285: for batch 4, sequence 128, 4 query heads,
 2 KV heads, head dimension 32, two-thread forward 3.0072 to 1.0856 ms
@@ -1002,3 +1002,28 @@ and backward 6.4407 to 3.2757 ms; four-thread forward 3.8207 to
 512 backward with two threads regressed (16.81825 to 18.3253 ms);
 thread/shape tuning remains open. Hosted timings are not target-laptop
 or total-training speedups.
+
+### Phase 4: batched RMSNorm parallelism (B9)
+
+Forward and backward normalization recomputation assign independent rows
+to workers. Backward computes input gradients and inverse RMS per row,
+then accumulates scale gradients through independent 16-column tiles,
+visiting every row in original order across bounded 512-row blocks.
+No atomics, partial sums, approximate reciprocal/sqrt, explicit SIMD/FMA
+or checkpoint change. Stack scratch is 512 floats (2 KiB); no arena
+allocation. The serial original backward path and single-vector
+normalization used by decoding remain available. Small workloads
+(<32 rows or <65,536 values), one-thread and nested callers remain serial.
+Existing GUI worker controls and profiler region names/counts are unchanged.
+
+Dedicated benchmark compares exact scalar-reference forward, input and
+scale gradients at 1/2/4 threads, with nonzero incoming scale gradients,
+zero rows, exact forward aliasing, repeated backward accumulation and
+irregular row/column tails. Full-model gradient checks remain active.
+CI pending. Threshold and target-device performance need measurement.
+
+Cross-entropy CI 50158957628 passed. For 512 x 4096 logits, hosted
+serial-reference versus candidate timings were 6.2912/7.07675 ms
+(1 thread), 5.4687/3.1204 ms (2 threads), and 6.3767/2.033 ms
+(4 threads). Single-thread regression is recorded rather than hidden.
+These are not end-to-end or target-laptop gains.

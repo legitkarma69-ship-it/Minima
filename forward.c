@@ -1,6 +1,7 @@
 #include "forward.h"
 #include "cpu_backend.h"
 #include "attention_kernels.h"
+#include "rmsnorm_kernels.h"
 #include "rotary.h"
 #include "util.h"
 #include <math.h>
@@ -14,13 +15,7 @@
 
 void rmsnorm(float* out, const float* x, const float* scale,
     int dim, float eps) {
-    float ss = 0.0f;
-    for (int i = 0; i < dim; i++)
-        ss += x[i] * x[i];
-    float inv_rms = 1.0f / sqrtf(ss / (float)dim + eps);
-
-    for (int i = 0; i < dim; i++)
-        out[i] = x[i] * inv_rms * scale[i];
+    minima_rmsnorm_row(out,x,scale,dim,eps);
 }
 
 void matmul(float* out, const float* x, const float* w,
@@ -148,9 +143,8 @@ float* model_forward(Model* model, Activations* act,
         memcpy(resid_attn, act->x, n * dim * sizeof(float));
 
         // Attention pre-norm and QKV projection.
-        MINIMA_PROFILE_KERNEL(KP_FORWARD_NORM, for (size_t i = 0; i < n; i++)
-            rmsnorm(act->x_norm + i * dim, resid_attn + i * dim,
-                model->rms1_scale + (size_t)layer * dim, dim, 1e-5f));
+        MINIMA_PROFILE_KERNEL(KP_FORWARD_NORM, minima_rmsnorm_batch(act->x_norm, resid_attn,
+            model->rms1_scale + (size_t)layer * dim, n, dim, 1e-5f));
 
         const float* w_qkv = model->attn_qkv +
             (size_t)layer * qkv_dim * dim;
@@ -169,9 +163,8 @@ float* model_forward(Model* model, Activations* act,
         memcpy(resid_ffn, act->x, n * dim * sizeof(float));
 
         // FFN pre-norm and SwiGLU.
-        MINIMA_PROFILE_KERNEL(KP_FORWARD_NORM, for (size_t i = 0; i < n; i++)
-            rmsnorm(act->x_norm + i * dim, resid_ffn + i * dim,
-                model->rms2_scale + (size_t)layer * dim, dim, 1e-5f));
+        MINIMA_PROFILE_KERNEL(KP_FORWARD_NORM, minima_rmsnorm_batch(act->x_norm, resid_ffn,
+            model->rms2_scale + (size_t)layer * dim, n, dim, 1e-5f));
 
         const float* w_up = model->ffn_up + (size_t)layer * ffn_dim * dim;
         const float* w_gate = model->ffn_gate + (size_t)layer * ffn_dim * dim;
@@ -187,9 +180,8 @@ float* model_forward(Model* model, Activations* act,
     }
 
     // Final RMSNorm and tied-embedding language-model head.
-    MINIMA_PROFILE_KERNEL(KP_FORWARD_NORM, for (size_t i = 0; i < n; i++)
-        rmsnorm(act->x_norm + i * dim, act->x + i * dim,
-            model->rms_final_scale, dim, 1e-5f));
+    MINIMA_PROFILE_KERNEL(KP_FORWARD_NORM, minima_rmsnorm_batch(act->x_norm, act->x,
+        model->rms_final_scale, n, dim, 1e-5f));
 
     MINIMA_PROFILE_KERNEL(KP_FORWARD_HEAD, matmul(act->logits, act->x_norm, model->tok_emb,
         (int)n, dim, vocab));
