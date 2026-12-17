@@ -2,6 +2,7 @@
 #include "cpu_backend.h"
 #include "attention_kernels.h"
 #include "rmsnorm_kernels.h"
+#include "swiglu_kernels.h"
 #include "rotary.h"
 #include "util.h"
 #include <math.h>
@@ -310,19 +311,7 @@ static void matmul_backward(float* dx, float* dw,
     minima_matmul_backward_dispatch(dx, dw, x, w, dout, n, d_in, d_out);
 }
 
-static float sigmoid(float x) {
-    if (x >= 0.0f) {
-        const float z = expf(-x);
-        return 1.0f / (1.0f + z);
-    }
-    const float z = expf(x);
-    return z / (1.0f + z);
-}
 
-static float silu_derivative(float x) {
-    const float s = sigmoid(x);
-    return s * (1.0f + x * (1.0f - s));
-}
 
 // ------------------------------------------------------------------
 // Causal multi-head attention backward
@@ -400,12 +389,8 @@ void model_backward(Model* model, Gradients* grads, Activations* act,
             ffn_out, w_down, dx, (int)n, ffn_dim, dim));
 
         // SwiGLU: ffn_out = up * SiLU(gate).
-        MINIMA_PROFILE_KERNEL(KP_BACKWARD_SWIGLU, for (size_t i = 0; i < ffn_count; i++) {
-            const float s = silu(gate[i]);
-            act->dup[i] = act->dffn[i] * s;
-            act->dgate[i] = act->dffn[i] * up[i] *
-                silu_derivative(gate[i]);
-        });
+        MINIMA_PROFILE_KERNEL(KP_BACKWARD_SWIGLU, minima_swiglu_backward(act->dup, act->dgate,
+            gate, up, act->dffn, ffn_count));
 
         // Backpropagate both FFN projections into the normalized input.
         memset(dx_norm, 0, dim_bytes);

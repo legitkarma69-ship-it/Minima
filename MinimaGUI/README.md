@@ -160,4 +160,8 @@ The existing CPU worker setting now parallelizes large vocabulary softmax/loss w
 
 ### Batched RMSNorm
 
-Forward normalization and backward input/scale gradients now use the existing worker setting for sufficiently large workloads. G6 reports forward_norm, backward_norm and backward_norm_recompute timings. No new GUI control or checkpoint change. New CI and target-device benefit remain pending.
+Forward normalization and backward input/scale gradients now use the existing worker setting for sufficiently large workloads. G6 reports forward_norm, backward_norm and backward_norm_recompute timings. No new GUI control or checkpoint change. CI 50163615930 passed; target-device benefit remains pending.
+
+### RoPE and SwiGLU
+
+Batched rotary encoding and SwiGLU now use the existing worker setting for sufficiently large workloads. Single-token decoding remains serial; G6 reports forward/backward RoPE and SwiGLU regions as before. No new control or checkpoint change. New CI and target-device measurements remain pending.

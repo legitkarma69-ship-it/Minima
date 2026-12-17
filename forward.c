@@ -2,6 +2,7 @@
 #include "cpu_backend.h"
 #include "attention_kernels.h"
 #include "rmsnorm_kernels.h"
+#include "swiglu_kernels.h"
 #include "rotary.h"
 #include "util.h"
 #include <math.h>
@@ -29,7 +30,7 @@ static void matmul_add(float* out, const float* x, const float* w,
 }
 
 float silu(float x) {
-    return x / (1.0f + expf(-x));
+    return minima_silu(x);
 }
 
 // ------------------------------------------------------------------
@@ -173,8 +174,8 @@ float* model_forward(Model* model, Activations* act,
         MINIMA_PROFILE_KERNEL(KP_FORWARD_FFN, matmul(up, act->x_norm, w_up, (int)n, dim, ffn_dim));
         MINIMA_PROFILE_KERNEL(KP_FORWARD_FFN, matmul(gate, act->x_norm, w_gate, (int)n, dim, ffn_dim));
 
-        MINIMA_PROFILE_KERNEL(KP_FORWARD_SWIGLU, for (size_t i = 0; i < n * (size_t)ffn_dim; i++)
-            ffn_out[i] = silu(gate[i]) * up[i]);
+        MINIMA_PROFILE_KERNEL(KP_FORWARD_SWIGLU, minima_swiglu_forward(ffn_out, gate, up,
+            n * (size_t)ffn_dim));
 
         MINIMA_PROFILE_KERNEL(KP_FORWARD_FFN, matmul_add(act->x, ffn_out, w_down, (int)n, ffn_dim, dim));
     }
