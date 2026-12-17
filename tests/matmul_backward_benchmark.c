@@ -15,8 +15,28 @@ typedef struct { int n, di, dout; } Shape;
 static int parity(const float* a, const float* b, size_t n) {
     for (size_t i = 0; i < n; ++i)
         if (!isfinite(a[i]) || !isfinite(b[i]) ||
-            fabsf(a[i] - b[i]) > 1e-5f + 1e-5f * fabsf(a[i]))
+            fabsf(a[i] - b[i]) > (minima_cpu_use_fma() ? 3e-5f : 1e-5f) + 1e-5f * fabsf(a[i]))
             return 0;
+    return 1;
+}
+
+static int check_double(Shape s,const float* x,const float* w,const float* dy,
+    const float* dx,const float* dw,int passes) {
+    size_t nx=(size_t)s.n*s.di,nw=(size_t)s.dout*s.di;
+    for(int sample=0;sample<64;++sample) {
+        size_t k=(nx-1)*(size_t)sample/63;
+        int i=(int)(k/s.di), d=(int)(k%s.di);
+        double sum=0;
+        for(int j=0;j<s.dout;++j) sum+=(double)dy[(size_t)i*s.dout+j]*w[(size_t)j*s.di+d];
+        sum=0.125+passes*sum;
+        if(!isfinite(dx[k])||fabs(dx[k]-sum)>3e-5+1e-5*fabs(sum)) return 0;
+        k=(nw-1)*(size_t)sample/63;
+        int j=(int)(k/s.di); d=(int)(k%s.di);
+        sum=0;
+        for(i=0;i<s.n;++i) sum+=(double)dy[(size_t)i*s.dout+j]*x[(size_t)i*s.di+d];
+        sum=-0.25+passes*sum;
+        if(!isfinite(dw[k])||fabs(dw[k]-sum)>3e-5+1e-5*fabs(sum)) return 0;
+    }
     return 1;
 }
 
@@ -55,7 +75,7 @@ static int run(Shape s, int threads) {
             minima_matmul_backward_reference(a,c,x,w,dy,s.n,s.di,s.dout);
             r = now_seconds() - start;
         }
-        if (!parity(a,b,nx) || !parity(c,d,nw)) {
+        if (!parity(a,b,nx) || !parity(c,d,nw) || !check_double(s,x,w,dy,b,d,1)) {
             fprintf(stderr,"Backward parity failure: %d/%d/%d\n",s.n,s.di,s.dout);
             goto done;
         }
@@ -63,7 +83,7 @@ static int run(Shape s, int threads) {
         /* Repeated call must accumulate correctly into the prior gradients. */
         minima_matmul_backward_reference(a,c,x,w,dy,s.n,s.di,s.dout);
         minima_matmul_backward_dispatch(b,d,x,w,dy,s.n,s.di,s.dout);
-        if (!parity(a,b,nx) || !parity(c,d,nw)) goto done;
+        if (!parity(a,b,nx) || !parity(c,d,nw) || !check_double(s,x,w,dy,b,d,2)) goto done;
     }
     printf("%d,%d,%d,%d,%.9g,%.9g,PASS\n",s.n,s.di,s.dout,threads,
         ref_seconds * 1000 / 3, tile_seconds * 1000 / 3);
@@ -87,6 +107,12 @@ int main(int argc, char** argv) {
     if (strcmp(mode,"portable") == 0 && strcmp(backend,"portable-tiled") != 0) return 3;
     if (strcmp(mode,"auto") == 0 && minima_cpu_avx2_available() &&
         strcmp(backend,"avx2-mul-add") != 0) return 3;
+    if (argc > 2 && strcmp(argv[2],"avx2-fma")==0) {
+        const char* expected = minima_cpu_fma_available() ? "avx2-fma" :
+            minima_cpu_avx2_available() ? "avx2-mul-add" : "portable-tiled";
+        if (strcmp(backend,expected)!=0) return 3;
+        printf("FMA capability: %d; selected %s\n",minima_cpu_fma_available(),backend);
+    }
     fprintf(stderr,"Backward benchmark backend: %s (AVX2 available: %d)\n",backend,minima_cpu_avx2_available());
     const Shape shapes[] = {{1,1,1},{3,7,17},{3,8,17},{3,31,17},{3,33,17},{32,65,33},
         {512,128,256},{512,192,384},{512,384,192}};

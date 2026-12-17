@@ -2487,6 +2487,7 @@ static void create_controls(HWND hwnd) {
     SendMessageW(backend,CB_ADDSTRING,0,(LPARAM)L"auto");
     SendMessageW(backend,CB_ADDSTRING,0,(LPARAM)L"portable");
     SendMessageW(backend,CB_ADDSTRING,0,(LPARAM)L"avx2-forward");
+    SendMessageW(backend,CB_ADDSTRING,0,(LPARAM)L"avx2-fma");
     SendMessageW(backend,CB_SETCURSEL,0,0);
     CreateWindowW(L"BUTTON",L"Profile training kernels (training / benchmark)",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_PROFILE_KERNELS,NULL,NULL);
     CreateWindowW(L"STATIC",L"Thread sweep",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_BENCHMARK_THREADS_LABEL,NULL,NULL);
@@ -2632,7 +2633,7 @@ static void create_controls(HWND hwnd) {
         add_tooltip(GetDlgItem(hwnd, IDC_AUTO_SETTINGS), L"Estimate training and tokenizer settings from the selected corpus size.");
         add_tooltip(GetDlgItem(hwnd,IDC_MODEL_PRESET),L"Choose a candidate model size. Nothing changes until Apply preset is confirmed. These are starting points, not measured speed or quality guarantees.");
         add_tooltip(GetDlgItem(hwnd,IDC_BASIC_DEFAULTS),L"Apply the selected fresh-training configuration. Keeps corpus and artifact paths; disables Resume. Choose a separate checkpoint folder before training a different model.");
-        add_tooltip(GetDlgItem(hwnd,IDC_CPU_BACKEND_SELECT),L"Session-only selection for direct engine runs and G6 benchmark. auto uses backward AVX2 where supported; portable forces C; avx2-forward is experimental and changes rounding.");
+        add_tooltip(GetDlgItem(hwnd,IDC_CPU_BACKEND_SELECT),L"Session-only selection for direct engine runs and G6 benchmark. auto uses backward AVX2 where supported; portable forces C; avx2-forward and avx2-fma are experimental and change rounding; unsupported hardware falls back.");
         add_tooltip(GetDlgItem(hwnd,IDC_PROFILE_KERNELS),L"Opt-in kernel timings for ordinary training and G6. Adds timing overhead; turn off for uninstrumented throughput. Does not affect chat, preflight, diagnostics or queue jobs.");
         add_tooltip(GetDlgItem(hwnd, IDC_SAVE_NOW), L"Request a checkpoint at the next optimizer update.");
         add_tooltip(g_chat_input, L"Type a message and press Enter to start chat and send it. While chatting, Enter sends each message. Use the dropdown for sample prompts.");
@@ -3107,10 +3108,10 @@ static int gui_self_test(HWND hwnd) {
     SetWindowTextW(g_metrics_file,L"");
     SendDlgItemMessageW(hwnd,IDC_LEARNING_BASELINE,BM_SETCHECK,BST_CHECKED,0);
     SendDlgItemMessageW(hwnd,IDC_PROFILE_KERNELS,BM_SETCHECK,BST_CHECKED,0);
-    SendDlgItemMessageW(hwnd,IDC_CPU_BACKEND_SELECT,CB_SETCURSEL,2,0);
+    SendDlgItemMessageW(hwnd,IDC_CPU_BACKEND_SELECT,CB_SETCURSEL,3,0);
     g_test_command[0]=0;test_click(hwnd,IDC_START);
     REQUIRE_GUI(test_option(L"--learning-baseline",NULL) && test_option(L"--profile-kernels",NULL) &&
-        test_option(L"--cpu-backend",L"avx2-forward"));
+        test_option(L"--cpu-backend",L"avx2-fma"));
     g_test_command[0]=0; test_click(hwnd,IDC_PREFLIGHT);
     REQUIRE_GUI(test_option(L"--preflight-only",NULL) && !test_option(L"--metrics",NULL) &&
         !test_option(L"--learning-baseline",NULL) && !test_option(L"--profile-kernels",NULL));
@@ -3123,7 +3124,7 @@ static int gui_self_test(HWND hwnd) {
     g_test_command[0]=0;test_click(hwnd,IDC_BENCHMARK_RUN);
     REQUIRE_GUI(test_option(L"--thread-sweep",L"1,2,4,8,16") && test_option(L"--steps",L"100") &&
         test_option(L"--repeats",L"3") && test_option(L"--corpus",L"C:\\test data\\sample.txt") &&
-        !test_option(L"--checkpoint-dir",NULL) && test_option(L"--backend",L"avx2-forward") &&
+        !test_option(L"--checkpoint-dir",NULL) && test_option(L"--backend",L"avx2-fma") &&
         test_option(L"--profile-kernels",NULL) && test_option(L"--memory-budget-gb",L"8"));
     SendDlgItemMessageW(hwnd,IDC_PROFILE_KERNELS,BM_SETCHECK,BST_UNCHECKED,0);
     SendDlgItemMessageW(hwnd,IDC_CPU_BACKEND_SELECT,CB_SETCURSEL,0,0);

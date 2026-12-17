@@ -669,7 +669,29 @@ jobs:
           $env:MINIMA_CPU_BACKEND = "portable"
           & .\lm_head_backward_benchmark.exe 2 portable
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:MINIMA_CPU_BACKEND = "avx2-fma"
+          foreach ($threads in @(1, 2)) {
+            & .\matmul_dispatch_benchmark.exe $threads avx2-fma
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & .\matmul_forward_dispatch_benchmark.exe $threads 3 avx2-fma
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & .\lm_head_backward_benchmark.exe $threads avx2-fma
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $command = 'call "' + $vcvars + '" >nul && cl /nologo /O2 /fp:precise /openmp /W4 /TC /I. /DMINIMA_ENABLE_AVX2_BACKEND tests\gradcheck_test.c gradcheck.c backward.c forward.c model.c arena.c util.c cpu_backend.c /Fe:gradcheck_fma.exe /link matmul_avx2_ci.obj'
+          & cmd.exe /d /s /c $command
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\gradcheck_fma.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Remove-Item Env:MINIMA_CPU_BACKEND
+
+      - name: FMA full-engine training and profile smoke
+        shell: pwsh
+        run: |
+          python tools/benchmark_training.py --exe .\x64\Release\Minima.exe --corpus .\minima_ci_corpus.txt --output .\minima_ci_fma --profile-kernels --backend avx2-fma --threads 1 --repeats 1 --steps 5 --vocab 300 --dim 64 --layers 1 --heads 4 --ffn 128 --batch 4 --sequence 8 --sample-bytes 8192 --memory-budget-gb 1 --revision $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $summary = Get-Content .\minima_ci_fma\summary.json -Raw | ConvertFrom-Json
+          if (!$summary.kernel_profile -or !$summary.effective_cpu_backends.cpu_forward_backend) { throw "FMA profile missing." }
 
       - name: Smoke-test isolated CPU scaling benchmark
         shell: pwsh

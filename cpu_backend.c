@@ -7,6 +7,8 @@
 
 static INIT_ONCE cpu_once = INIT_ONCE_STATIC_INIT;
 static int cpu_has_avx2;
+static int cpu_has_fma;
+static int cpu_use_fma;
 static int cpu_use_avx2;
 static int cpu_use_avx2_forward;
 
@@ -31,9 +33,17 @@ static BOOL CALLBACK initialize_cpu(PINIT_ONCE once, PVOID parameter,
     const DWORD len = GetEnvironmentVariableA("MINIMA_CPU_BACKEND",
         mode, (DWORD)sizeof(mode));
     cpu_has_avx2 = detect_avx2();
+    if (cpu_has_avx2) {
+        int r[4];
+        __cpuid(r, 1);
+        cpu_has_fma = ((unsigned int)r[2] & (1u << 12)) != 0;
+    }
+    const int fma_requested = len > 0 && len < sizeof(mode) &&
+        strcmp(mode, "avx2-fma") == 0;
+    cpu_use_fma = cpu_has_fma && fma_requested;
     /* Unknown or oversized values also select the conservative fallback. */
     cpu_use_avx2_forward = cpu_has_avx2 && len > 0 &&
-        len < sizeof(mode) && strcmp(mode, "avx2-forward") == 0;
+        len < sizeof(mode) && (strcmp(mode, "avx2-forward") == 0 || fma_requested);
     cpu_use_avx2 = cpu_has_avx2 &&
         (len == 0 || cpu_use_avx2_forward ||
          (len < sizeof(mode) && strcmp(mode, "auto") == 0));
@@ -53,4 +63,14 @@ int minima_cpu_use_avx2(void) {
 int minima_cpu_use_avx2_forward(void) {
     if (!InitOnceExecuteOnce(&cpu_once, initialize_cpu, NULL, NULL)) return 0;
     return cpu_use_avx2_forward;
+}
+
+int minima_cpu_fma_available(void) {
+    if (!InitOnceExecuteOnce(&cpu_once, initialize_cpu, NULL, NULL)) return 0;
+    return cpu_has_fma;
+}
+
+int minima_cpu_use_fma(void) {
+    if (!InitOnceExecuteOnce(&cpu_once, initialize_cpu, NULL, NULL)) return 0;
+    return cpu_use_fma;
 }

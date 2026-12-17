@@ -138,3 +138,12 @@ Validation runs on global optimizer-step multiples independently of the local lo
 Training > choose a model preset > Apply preset. The six options are Minimum (1024/64/2/4/128, batch 2, seq 64), Fast / Reliable (2048/128/2/4/256), Basic defaults (4096/128/2/4/256), Balanced (4096/128/4/4/384), Advanced (4096/128/6/4/384), and Advanced+ (4096/192/4/6/384). The last five use context/sequence 128 and batch 4. Numbers are vocab/dim/layers/heads/FFN. The former Basic, Reliable and 4096 buttons are consolidated. Selecting alone is inert; applying confirms a fresh configuration, resets the same settings as Basic defaults, preserves corpus and artifact paths, clears Resume and tokenizer reuse. Applying never writes model weights. Use a separate checkpoint folder for a different model. All remain candidate settings, not measured runtime guarantees; separate resource profiles and Auto settings still exist.
 
 Tools > CPU backend selects auto, portable or experimental avx2-forward for direct engine runs and G6 benchmarks. Profile training kernels adds optional timing to regular training and G6 only. Both controls are session-only and default to auto/off. Benchmark uses current model settings and explicit corpus paths, independently configured thread sweep/steps/repeats, and isolated artifacts. Open experiment reports opens the output parent. Python 3.11+ and the py launcher are still needed for G6, but no command-line interaction is required. Queue and independent lab processes retain their existing backend behavior. GUI self-test covers preset application and command routing; interactive visual review and current CI verification remain open.
+
+### Experimental AVX2/FMA
+
+Tools > CPU backend now includes `avx2-fma` for direct runs and G6. It is
+opt-in and uses fused arithmetic only when supported; actual selected
+backends appear in logs and reports. Auto remains unchanged. Use isolated
+benchmarks before changing the backend of a long training run. The
+previous GUI/profiler integration passed Windows CI 50148534103; the new
+FMA controls and kernels still require CI verification.

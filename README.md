@@ -414,7 +414,7 @@ The detailed backlog IDs remain stable. This section records the impact ranking 
 
 Keep the A1–A5 and Windows Release regression gates active throughout; A6/A7, A8–A13 and fault-injection work can preempt any phase if correctness is threatened. R1–R9 remain the readiness criteria, not a requirement to finish every research item. Narrow POSIX portability, activation recomputation, quantization and other conditional work may run independently when justified. No requirement to acquire a large corpus or train a full successor to validate software.
 
-**Current implementation focus:** G8 passed Windows CI 50145343341. Phase 3 adds opt-in training kernel profiling and benchmark backend provenance; sustained target-machine evidence remains open. The latest verified code baseline is [`0518b9b`](https://github.com/legitkarma69-ship-it/Minima/commit/0518b9bc5dc5478643b904345b74fbcb2c878d60), [Windows x64 CI 50140726783](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50140726783), completed successfully December 17, 2026. No target-laptop sustained Release speedup has been established. See the [historical audit ledger](REPOSITORY_AUDIT.md#remediation-follow-up) for the earlier Q1–Q7 baseline; newer evidence here supersedes stale pending-status notes in that ledger.
+**Current implementation focus:** G8 passed Windows CI 50145343341. Phase 3 profiling and GUI integration passed Windows CI 50148534103; Phase 4 adds opt-in FMA, with verification and sustained target-machine evidence open. The latest verified code baseline is [`0518b9b`](https://github.com/legitkarma69-ship-it/Minima/commit/0518b9bc5dc5478643b904345b74fbcb2c878d60), [Windows x64 CI 50140726783](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50140726783), completed successfully December 17, 2026. No target-laptop sustained Release speedup has been established. See the [historical audit ledger](REPOSITORY_AUDIT.md#remediation-follow-up) for the earlier Q1–Q7 baseline; newer evidence here supersedes stale pending-status notes in that ledger.
 
 ---
 
@@ -923,3 +923,23 @@ math. CI pending; no sustained Ryzen benchmark has been performed.
 ### GUI consolidation and profiling access
 
 The Training preset dropdown consolidates Basic defaults and Reliable/4096 into six explicit fresh-model candidates: Minimum, Fast / Reliable, Basic defaults (4096), Balanced, Advanced and Advanced+. Apply requires confirmation and preserves selected corpus/artifact paths; no model is overwritten by selecting or applying. The current experimental model retains its existing configuration unless explicitly changed. See [GUI documentation](MinimaGUI/README.md#model-presets-and-cpu-profiling) for dimensions. Tools exposes CPU backend and kernel profiling for direct training/G6 benchmarks; session defaults auto/off. G6 remains isolated and requires the existing Python launcher. A Windows SDK macro collision in the profiling build (CI 50146885637) is addressed by namespacing the timing macro. New build/GUI regression verification pending; target-laptop visual and performance evidence remains open.
+
+### Phase 4: experimental fused multiply-add (FMA)
+
+Windows CI [50148534103](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50148534103)
+passed the corrected profiler build, GUI preset/backend routing, G8 identity
+and kernel-count/profile benchmark. Sustained Ryzen measurements remain open.
+
+Tools > CPU backend > `avx2-fma` enables the new opt-in fused path in direct
+engine runs and G6. CLI equivalent: `--cpu-backend avx2-fma`; benchmark:
+`--backend avx2-fma`. CPUID leaf 1 FMA bit plus the existing AVX2 and OS
+XMM/YMM state gate are required. AVX2 without FMA falls back to nonfused
+AVX2 forward/backward; without AVX2, portable C. Effective modes are logged
+and recorded. Auto/default is unchanged. The isolated vector TU builds both
+paths from one kernel template; explicit FMA changes FP32 rounding but
+preserves the algorithm, scalar tails, zero skipping, accumulation contracts
+and worker ownership. No new heap buffers or checkpoint format changes.
+CI exercises all three kernel families, separately bounded fused tolerances,
+sampled FP64 gradient references, finite difference gradients, actual
+training and GUI routing. New CI pending. No assumed FMA speedup; compare
+matched sustained profiles and uninstrumented throughput before adoption.

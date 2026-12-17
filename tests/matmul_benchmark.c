@@ -148,6 +148,12 @@ int main(int argc, char** argv) {
         return 3;
     if (argc > 3 && strcmp(argv[3],"portable")==0 &&
         strcmp(backend,"portable-blocked")!=0) return 3;
+    if (argc > 3 && strcmp(argv[3],"avx2-fma")==0) {
+        const char* expected = minima_cpu_fma_available() ? "avx2-fma" :
+            minima_cpu_avx2_available() ? "avx2-experimental" : "portable-blocked";
+        if (strcmp(backend,expected)!=0) return 3;
+        printf("FMA capability: %d; selected %s\n",minima_cpu_fma_available(),backend);
+    }
     fprintf(stderr,"Forward benchmark backend: %s (AVX2 available: %d)\n",
         backend,minima_cpu_avx2_available());
     if (!check_edges()) return 1;

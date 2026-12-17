@@ -170,7 +170,7 @@ def main() -> int:
     p.add_argument("--threads", type=int, nargs="+", default=[1, 2, 4, 8, 16])
     p.add_argument("--thread-sweep", help="Comma-separated alternative to --threads, e.g. 1,2,4,8,16")
     p.add_argument("--profile-kernels", action="store_true", help="Opt-in training kernel timing")
-    p.add_argument("--backend", choices=("auto", "portable", "avx2-forward"), help="Override MINIMA_CPU_BACKEND for this benchmark only")
+    p.add_argument("--backend", choices=("auto", "portable", "avx2-forward", "avx2-fma"), help="Override MINIMA_CPU_BACKEND for this benchmark only")
     p.add_argument("--repeats", type=int, default=3)
     p.add_argument("--timeout", type=int, default=3600, help="Maximum seconds per engine process")
     p.add_argument("--steps", type=int, default=100)

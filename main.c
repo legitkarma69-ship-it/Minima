@@ -144,7 +144,7 @@ static void print_usage(const char* exe) {
     printf("  --use-existing-tokenizer (fresh model using a previously rebuilt minima.bpe)\n");
     printf("  --allow-training-change (explicitly allow changed data or batch/mix/clipping on resume)\n");
     printf("  --preflight-only (read-only resource estimate; no training or artifact writes)\n");
-    printf("  --cpu-backend auto|portable|avx2-forward (override inherited backend for this process)\n");
+    printf("  --cpu-backend auto|portable|avx2-forward|avx2-fma (override inherited backend for this process)\n");
     printf("  --profile-kernels (opt-in training-only kernel wall-time report)\n");
     printf("  --learning-baseline (measure fixed-window loss and top-1 accuracy before/after training)\n");
     printf("  --diagnostics-only --help\n");
@@ -392,7 +392,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
         else if (strcmp(argv[i], "--profile-kernels") == 0) o->profile_kernels=true;
         else if (strcmp(argv[i], "--cpu-backend") == 0) {
             if (++i >= argc || (strcmp(argv[i],"auto") && strcmp(argv[i],"portable") &&
-                strcmp(argv[i],"avx2-forward"))) die("--cpu-backend requires auto, portable or avx2-forward");
+                strcmp(argv[i],"avx2-forward") && strcmp(argv[i],"avx2-fma"))) die("--cpu-backend requires auto, portable, avx2-forward or avx2-fma");
             o->cpu_backend=argv[i];
         }
         else if (strcmp(argv[i], "--chat") == 0) o->chat_mode=true;

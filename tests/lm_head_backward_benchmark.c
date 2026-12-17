@@ -14,7 +14,34 @@ typedef struct {int n,dim,vocab,sparse;} Shape;
 static int equal(const float* a,const float* b,size_t n) {
     for (size_t i=0;i<n;++i) {
         if (!isfinite(a[i]) || !isfinite(b[i]) ||
-            fabsf(a[i]-b[i])>1e-5f+1e-5f*fabsf(a[i])) return 0;
+            fabsf(a[i]-b[i])>(minima_cpu_use_fma()? 8e-5f : 1e-5f)+1e-5f*fabsf(a[i])) return 0;
+    }
+    return 1;
+}
+
+/* Deterministic spread samples of each output against independent double
+   accumulation, including initial dw/dx values and repeated calls. */
+static int check_double(Shape s,const float* x,const float* w,const float* dy,
+    const float* dx,const float* dw,int passes) {
+    const size_t nx=(size_t)s.n*s.dim,nw=(size_t)s.vocab*s.dim;
+    for (int sample=0;sample<64;++sample) {
+        size_t k=(nx-1)*(size_t)sample/63;
+        int i=(int)(k/s.dim), d=(int)(k%s.dim);
+        double sum=0;
+        for(int v=0;v<s.vocab;++v) {
+            float g=dy[(size_t)i*s.vocab+v];
+            if(g!=0) sum+=(double)g*w[(size_t)v*s.dim+d];
+        }
+        if(!isfinite(dx[k])||fabs(dx[k]-sum)>8e-5+1e-5*fabs(sum)) return 0;
+        k=(nw-1)*(size_t)sample/63;
+        int v=(int)(k/s.dim); d=(int)(k%s.dim);
+        sum=0;
+        for(i=0;i<s.n;++i) {
+            float g=dy[(size_t)i*s.vocab+v];
+            if(g!=0) sum+=(double)g*x[(size_t)i*s.dim+d];
+        }
+        sum=0.125+passes*sum;
+        if(!isfinite(dw[k])||fabs(dw[k]-sum)>8e-5+1e-5*fabs(sum)) return 0;
     }
     return 1;
 }
@@ -61,12 +88,12 @@ static int run(Shape s,int threads) {
             minima_lm_head_backward_portable(a,c,x,w,dy,s.n,s.dim,s.vocab);
             r=now_seconds()-start;
         }
-        if(!equal(a,b,nx)||!equal(c,d,nw)) goto done;
+        if(!equal(a,b,nx)||!equal(c,d,nw) || !check_double(s,x,w,dy,b,d,1)) goto done;
         if(trial) {rt+=r;ct+=t;}
         /* dx resets while dw accumulates on a second invocation. */
         minima_lm_head_backward_portable(a,c,x,w,dy,s.n,s.dim,s.vocab);
         minima_lm_head_backward_dispatch(b,d,x,w,dy,s.n,s.dim,s.vocab);
-        if(!equal(a,b,nx)||!equal(c,d,nw)) goto done;
+        if(!equal(a,b,nx)||!equal(c,d,nw) || !check_double(s,x,w,dy,b,d,2)) goto done;
     }
     printf("%d,%d,%d,%d,%d,%.9g,%.9g,PASS\n",s.n,s.dim,s.vocab,s.sparse,
         threads,rt*500,ct*500);
@@ -91,6 +118,12 @@ int main(int argc,char** argv) {
         strcmp(backend,"portable-tiled")!=0) return 3;
     if(argc>2 && strcmp(argv[2],"auto")==0 && minima_cpu_avx2_available() &&
         strcmp(backend,"avx2-mul-add")!=0) return 3;
+    if (argc > 2 && strcmp(argv[2],"avx2-fma")==0) {
+        const char* expected = minima_cpu_fma_available() ? "avx2-fma" :
+            minima_cpu_avx2_available() ? "avx2-mul-add" : "portable-tiled";
+        if (strcmp(backend,expected)!=0) return 3;
+        printf("FMA capability: %d; selected %s\n",minima_cpu_fma_available(),backend);
+    }
     fprintf(stderr,"Tied-head benchmark backend: %s (AVX2 available: %d)\n",
         backend,minima_cpu_avx2_available());
     const Shape shapes[]={{1,33,17,1},{3,7,17,0},{3,8,17,0},{5,31,19,1},
