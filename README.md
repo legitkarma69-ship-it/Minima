@@ -153,7 +153,7 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 | B1 | Reuse the logits buffer in-place for cross-entropy/backpropagation after the max, sum, and loss calculations. | [x] Implemented in the backward contract and training path, with equivalence tests. The original estimate was about 58 MiB saved at batch 4 / sequence 128 / vocabulary 30k; re-measure for other configurations. |
 | B2 | Determine authoritative document-aware train/validation partitions before tokenizer fitting and persist the split manifest. | [~] Shared pre-tokenization source byte partitions implemented (Q1); chat uses complete exchange boundaries, plain text uses a UTF-8-aligned byte tail. Loaded-snapshot sampling and separate encoding prevent post-fit boundary shifts. Windows x64 CI passed for commit `03e9d58`; persisted document manifests remain. |
 | B3 | Add selective activation recomputation if memory remains a limiting factor after existing buffer reuse. | [>] Later; more invasive and should be justified by measurements. |
-| B4 | Add structured stage profiling for attention, matrix multiplication, output projection, backward pass, optimizer, tokenizer, and validation. | [~] Wall-time profiles now separate corpus loading, tokenizer sampling/training, corpus encoding, batch sampling, forward, loss, backward, optimizer, validation, and checkpoint I/O. Machine-readable training/preprocessing timing and exact tracked allocation records feed the CPU scaling benchmark (Q6; Windows x64 CI passed on `50c30f9`). Opt-in training-only per-kernel wall timings for forward/backward projection, head, attention, RMSNorm, RoPE, SwiGLU, embedding and gradient housekeeping implemented; CI pending. Sustained target-machine results remain. |
+| B4 | Add structured stage profiling for attention, matrix multiplication, output projection, backward pass, optimizer, tokenizer, and validation. | [~] Wall-time profiles now separate corpus loading, tokenizer sampling/training, corpus encoding, batch sampling, forward, loss, backward, optimizer, validation, and checkpoint I/O. Machine-readable training/preprocessing timing and exact tracked allocation records feed the CPU scaling benchmark (Q6; Windows x64 CI passed on `50c30f9`). Opt-in training-only per-kernel wall timings for forward/backward projection, head, attention, RMSNorm, RoPE, SwiGLU, embedding and gradient housekeeping implemented and CI-verified (50148534103). Sustained target-machine results remain. |
 | B5 | Evaluate blocked and/or SIMD matrix multiplication while retaining the scalar implementation as the correctness reference. | [x] Portable blocked forward and tiled backward implemented and verified; scalar fallbacks retained, actual AVX2 paths covered under B8. Hosted kernel results are recorded below; sustained target-machine throughput remains B7/B8 |
 | B6 | Measure optimizer cost and memory. Evaluate AdamW moment-loop costs and the existing Lion implementation; expose optimizer choice in the GUI when ready. | [~] AdamW/Lion selection is already exposed in the CLI and GUI (E2.1); comparative optimizer cost and memory measurements remain. |
 
@@ -163,8 +163,8 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 
 | ID | Task | Status / acceptance |
 |---|---|---|
-| B7 | Establish reproducible Release CPU microbenchmarks and per-kernel profiles. | [~] Isolated CPU sweep, forward/backward/tied-head reference parity benchmarks, repeated trials, binary/corpus hashes and stage timings implemented and CI-verified through `0518b9b`. Attention and individual end-to-end kernel timing, backend provenance and sustained Ryzen measurements remain |
-| B8 | Develop tiled AVX2/FMA matrix kernels with scalar fallback and safe CPU/OS feature detection. | [~] Release x64 runtime CPUID/XGETBV dispatch, isolated AVX2 backward and tied-head backward (automatic), forward SIMD (opt-in), forced portable mode and parity tests passed Windows CI 50140726783. Explicit FMA with its own feature gate, rounding tolerance, full-model tests and target-machine benefit remains |
+| B7 | Establish reproducible Release CPU microbenchmarks and per-kernel profiles. | [~] Isolated CPU sweep, forward/backward/tied-head reference parity benchmarks, repeated trials, binary/corpus hashes and stage timings implemented and CI-verified through `0518b9b`. Training-only kernel timing and backend provenance passed CI 50148534103; attention-specific microbenchmarks and sustained Ryzen measurements remain |
+| B8 | Develop tiled AVX2/FMA matrix kernels with scalar fallback and safe CPU/OS feature detection. | [~] Release x64 runtime CPUID/XGETBV dispatch, isolated AVX2 backward and tied-head backward (automatic), forward SIMD (opt-in), forced portable mode and parity tests passed Windows CI 50140726783. Opt-in FMA implemented with separate capability gate, reference comparisons and full-model tests; new CI and target-machine benefit remain pending |
 | B9 | Optimize remaining hotspots when B7 justifies them. | [~] Tied LM-head backward AVX2 implemented and CI-verified; profile the new engine before optimizing attention, RoPE, cross-entropy, softmax, RMSNorm or AdamW/Lion. Preserve zero skipping, numerical contracts and disjoint gradient ownership; no assumed bottleneck order |
 | B10 | Gradient accumulation and effective batch-size controls. | [ ] Separate microbatch, accumulation steps and optimizer steps; normalize gradients correctly, clip once per update, advance schedules once per update, and test equivalent batches, partial accumulation and resume behavior. |
 | B11 | Make long runs and large inputs bounded and measurable. | [~] 64-bit offsets and disk-backed token-ID mappings exist; loader enforces INT_MAX before corpus allocation and mapping checks available temporary disk capacity (Q4). Bounded streaming and end-to-end larger indexing remain. |
@@ -366,7 +366,7 @@ The detailed backlog IDs remain stable. This section records the impact ranking 
 
 | Rank | Work | Backlog / status |
 |---:|---|---|
-| 1 | Hardware-adaptive CPU engine and measured remaining hotspots | B4–B9, A11; portable/AVX2 implemented, FMA and end-to-end profiling open |
+| 1 | Hardware-adaptive CPU engine and measured remaining hotspots | B4–B9, A11; portable/AVX2 and profiling verified; FMA implemented, verification and sustained throughput open |
 | 2 | Training-objective interfaces, canonical messages and assistant-target SFT | F1/F3/I3; planned |
 | 3 | Compute Budget Advisor | F5; planned |
 | 4 | Document-aware dataset quality and leakage prevention | B2/C5–C13; partial |
@@ -414,7 +414,7 @@ The detailed backlog IDs remain stable. This section records the impact ranking 
 
 Keep the A1–A5 and Windows Release regression gates active throughout; A6/A7, A8–A13 and fault-injection work can preempt any phase if correctness is threatened. R1–R9 remain the readiness criteria, not a requirement to finish every research item. Narrow POSIX portability, activation recomputation, quantization and other conditional work may run independently when justified. No requirement to acquire a large corpus or train a full successor to validate software.
 
-**Current implementation focus:** G8 passed Windows CI 50145343341. Phase 3 profiling and GUI integration passed Windows CI 50148534103; Phase 4 adds opt-in FMA, with verification and sustained target-machine evidence open. The latest verified code baseline is [`0518b9b`](https://github.com/legitkarma69-ship-it/Minima/commit/0518b9bc5dc5478643b904345b74fbcb2c878d60), [Windows x64 CI 50140726783](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50140726783), completed successfully December 17, 2026. No target-laptop sustained Release speedup has been established. See the [historical audit ledger](REPOSITORY_AUDIT.md#remediation-follow-up) for the earlier Q1–Q7 baseline; newer evidence here supersedes stale pending-status notes in that ledger.
+**Current implementation focus:** G8 passed Windows CI 50145343341. Phase 3 profiling and GUI integration passed Windows CI 50148534103; Phase 4 adds opt-in FMA, with verification and sustained target-machine evidence open. The latest verified code baseline is [`07e9097`](https://github.com/legitkarma69-ship-it/Minima/commit/07e9097ee77c8dd649798c239e949a79f847f14c), [Windows x64 CI 50148534103](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50148534103), completed successfully December 17, 2026. No target-laptop sustained Release speedup has been established. See the [historical audit ledger](REPOSITORY_AUDIT.md#remediation-follow-up) for the earlier Q1–Q7 baseline; newer evidence here supersedes stale pending-status notes in that ledger.
 
 ---
 
@@ -844,13 +844,14 @@ The Tools tab now exposes Queue current training, Run queue, View queue status, 
 | [72cf697](https://github.com/legitkarma69-ship-it/Minima/commit/72cf6977df75185761c28408f6be7d34689696be) | Experimental forward AVX2 and dispatch checks | [CI 50138809730](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50138809730) passed with actual AVX2 and forced portable |
 | [0518b9b](https://github.com/legitkarma69-ship-it/Minima/commit/0518b9bc5dc5478643b904345b74fbcb2c878d60) | Tied vocabulary-head backward AVX2 | [CI 50140726783](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50140726783) passed with actual AVX2 and forced portable |
 
-Release x64 builds the AVX2 translation unit separately with strict floating-point semantics and without whole-program optimization. The baseline dispatcher checks CPUID AVX/OSXSAVE and AVX2 bits plus XGETBV XMM/YMM state before using vector code. Other build configurations retain portable C. Backward preserves per-element reduction order and existing gradient accumulation; the tied head overwrites dx, adds to incoming dw in position order and skips exact-zero factors even with nonfinite unused source values. Scalar tails and disjoint row ownership preserve the computation contract. Forward vector horizontal reduction changes addition order and remains opt-in, not bitwise equivalent. No explicit FMA, extra heap allocation or checkpoint format change.
+Release x64 builds the AVX2 translation unit separately with strict floating-point semantics and without whole-program optimization. The baseline dispatcher checks CPUID AVX/OSXSAVE and AVX2 bits plus XGETBV XMM/YMM state before using vector code. Other build configurations retain portable C. Backward preserves per-element reduction order and existing gradient accumulation; the tied head overwrites dx, adds to incoming dw in position order and skips exact-zero factors even with nonfinite unused source values. Scalar tails and disjoint row ownership preserve the computation contract. Forward vector horizontal reduction changes addition order and remains opt-in, not bitwise equivalent. The original modes retain separate multiply/add; the opt-in avx2-fma mode uses explicit fused instructions. No extra heap allocation or checkpoint format change.
 
 | MINIMA_CPU_BACKEND (Release x64) | Forward | Dense / tied-head backward |
 |---|---|---|
 | Unset or auto | Portable blocked | AVX2 when supported, otherwise portable |
 | portable | Portable blocked | Portable tiled / original portable head |
 | avx2-forward | Experimental AVX2 when supported | AVX2 when supported |
+| avx2-fma | FMA when supported, otherwise non-fused AVX2 or portable | FMA when supported, otherwise non-fused AVX2 or portable |
 | Other nonempty value | Portable blocked | Portable |
 
 Short widths retain portable fallback; startup prints forward and backward backend selections. Compile-time `MINIMA_REFERENCE_FORWARD` and `MINIMA_REFERENCE_BACKWARD` retain scalar references for dense kernels (backward reference mode uses original portable tied head).
@@ -918,11 +919,11 @@ backend identities. Reports include call counts in runs.csv and median
 milliseconds/update by kernel in summary.json/report.md. CI checks the
 profile counts and full workload; the G8 segmented identity test compares
 profiled and unprofiled runs. No changes to checkpoint format or model
-math. CI pending; no sustained Ryzen benchmark has been performed.
+math. CI 50148534103 passed; no sustained Ryzen benchmark has been performed.
 
 ### GUI consolidation and profiling access
 
-The Training preset dropdown consolidates Basic defaults and Reliable/4096 into six explicit fresh-model candidates: Minimum, Fast / Reliable, Basic defaults (4096), Balanced, Advanced and Advanced+. Apply requires confirmation and preserves selected corpus/artifact paths; no model is overwritten by selecting or applying. The current experimental model retains its existing configuration unless explicitly changed. See [GUI documentation](MinimaGUI/README.md#model-presets-and-cpu-profiling) for dimensions. Tools exposes CPU backend and kernel profiling for direct training/G6 benchmarks; session defaults auto/off. G6 remains isolated and requires the existing Python launcher. A Windows SDK macro collision in the profiling build (CI 50146885637) is addressed by namespacing the timing macro. New build/GUI regression verification pending; target-laptop visual and performance evidence remains open.
+The Training preset dropdown consolidates Basic defaults and Reliable/4096 into six explicit fresh-model candidates: Minimum, Fast / Reliable, Basic defaults (4096), Balanced, Advanced and Advanced+. Apply requires confirmation and preserves selected corpus/artifact paths; no model is overwritten by selecting or applying. The current experimental model retains its existing configuration unless explicitly changed. See [GUI documentation](MinimaGUI/README.md#model-presets-and-cpu-profiling) for dimensions. Tools exposes CPU backend and kernel profiling for direct training/G6 benchmarks; session defaults auto/off. G6 remains isolated and requires the existing Python launcher. A Windows SDK macro collision in the profiling build (CI 50146885637) is addressed by namespacing the timing macro. Build/GUI regression verification passed CI 50148534103; target-laptop visual and performance evidence remains open.
 
 ### Phase 4: experimental fused multiply-add (FMA)
 
@@ -943,3 +944,5 @@ CI exercises all three kernel families, separately bounded fused tolerances,
 sampled FP64 gradient references, finite difference gradients, actual
 training and GUI routing. New CI pending. No assumed FMA speedup; compare
 matched sustained profiles and uninstrumented throughput before adoption.
+
+The backward dispatch benchmark additionally tests an exact cancellation fixture: fused evaluation produces -2^-46 where non-fused evaluation produces zero. This distinguishes executed arithmetic from the reported backend name; new CI verification pending.

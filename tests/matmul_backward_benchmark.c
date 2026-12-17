@@ -93,6 +93,25 @@ done:
     return fail;
 }
 
+/* The product (1+2^-23)*(1-2^-23) rounds to 1 in FP32, but
+   fused with -1 it equals -2^-46. This distinguishes actual fused
+   execution from a dispatch label. Non-fused vector mode must give 0. */
+static int check_fused_rounding(void) {
+    if (!minima_cpu_use_avx2()) return 1;
+    const float delta=ldexpf(1.0f,-23);
+    float x[8],w[16],dy[2]={-1.0f,1.0f+delta};
+    float dx[8]={0},dw[16]={0};
+    for(int k=0;k<8;++k) {
+        x[k]=1.0f;
+        w[k]=1.0f; w[k+8]=1.0f-delta;
+    }
+    minima_matmul_backward_dispatch(dx,dw,x,w,dy,1,8,2);
+    const float expected=minima_cpu_use_fma()?-ldexpf(1.0f,-46):0.0f;
+    for(int k=0;k<8;++k) if(dx[k]!=expected) return 0;
+    printf("Vector fused/non-fused rounding contract: PASS\n");
+    return 1;
+}
+
 int main(int argc, char** argv) {
     const int threads = argc > 1 ? atoi(argv[1]) : 1;
     if (argc > 3 || threads < 1 || threads > 256) return 2;
@@ -114,6 +133,10 @@ int main(int argc, char** argv) {
         printf("FMA capability: %d; selected %s\n",minima_cpu_fma_available(),backend);
     }
     fprintf(stderr,"Backward benchmark backend: %s (AVX2 available: %d)\n",backend,minima_cpu_avx2_available());
+    if (!check_fused_rounding()) {
+        fprintf(stderr,"Vector fused/non-fused rounding contract failed\n");
+        return 4;
+    }
     const Shape shapes[] = {{1,1,1},{3,7,17},{3,8,17},{3,31,17},{3,33,17},{32,65,33},
         {512,128,256},{512,192,384},{512,384,192}};
     puts("rows,input_width,output_width,threads,reference_mean_ms,candidate_mean_ms,parity");
