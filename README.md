@@ -238,9 +238,9 @@ Earlier model-size milestones remain useful experiment points, not final model t
 | F3 | Prepare an assistant-target SFT path and versioned text message serializer. | [ ] Test canonical roles/turn endings/EOS, assistant-target masking and normalization over valid targets, empty/truncated/packed examples, gradients, objective-specific held-out evaluation and checkpoint-derived fine-tuning forks. Share serialization with chat; verify tiny fixtures before full conversational training |
 | F4 | Preserve independent tokenizer rebuild, Basic defaults and Auto settings workflows. | [~] Existing GUI workflows are implemented/documented; add regression coverage for corpus preservation, tokenizer/checkpoint compatibility and estimate behavior. Auto settings currently estimates a token pass from source bytes using an approximate bytes/token ratio; it does not change architecture, batch or sequence length. |
 | F5 | Extend Auto settings into an explainable Compute Budget Advisor. | [ ] Use measured sustained throughput, hardware/thread/backend sweeps, token statistics, memory/disk preflight and candidate architecture/batch/context costs to estimate safe configurations for a user-selected wall-time/step/token budget. Include a 6-hour/10,000-step/100,000-global-step example, uncertainty and overhead margin; compare quality at matched budgets. Never silently change architecture, batch, context, seed, corpus or defaults; explicit adoption only |
-| F6 | Maintain explicit training state and step/token accounting. | [~] Global optimizer steps, segment throughput/token counts, clipping and LR logs exist. V8 persists committed target counts and exposure by source. Active-hour validation loss drop implemented. Microsteps and comparable global best remain. Legacy unknown counters must remain unknown rather than fabricated |
+| F6 | Maintain explicit training state and step/token accounting. | [~] Global optimizer steps, segment throughput/token counts, clipping and LR logs exist. V8 persists committed target counts and exposure by source. Active-hour validation loss drop implemented. Comparable best checkpoints implemented. Microsteps remain. Legacy unknown counters must remain unknown rather than fabricated |
 
-| F7 | Overnight training mode and safe wall-clock stop. | [ ] Extend existing cooperative stop and G7 timeout mechanisms to fresh/resumed sessions. Separate per-session step/time limits from global schedule; define elapsed-time/pause/preprocessing semantics and grace, finish at an optimizer boundary, save model/optimizer/RNG/schedule, preserve partial results and write a morning report. Optional Windows sleep prevention while training; test time/step/stop races, save failure and resume continuity. No promise of a hard deadline during an in-flight update or disk write. |
+| F7 | Overnight training mode and safe wall-clock stop. | [~] Direct CLI/GUI wall limits and automatic reports implemented for fresh/resumed sessions. Separate per-session step/time limits from global schedule; define elapsed-time/pause/preprocessing semantics and grace, finish at an optimizer boundary, save model/optimizer/RNG/schedule, preserve partial results and write a morning report. Optional Windows sleep prevention while training; test time/step/stop races, save failure and resume continuity. No promise of a hard deadline during an in-flight update or disk write. |
 | F8 | Multi-stage and curriculum training. | [ ] Version stage datasets, objective/optimizer transitions, accepted checkpoint ancestry, exposure budgets and independent evaluations; support explicit stage forks and measured source-weight experiments. Build the control infrastructure before committing to a full curriculum. |
 
 ## Experiment, artifact and diagnostics management (active software work)
@@ -372,7 +372,7 @@ The detailed backlog IDs remain stable. This section records the impact ranking 
 | 4 | Document-aware dataset quality and leakage prevention | B2/C5–C13; partial |
 | 5 | Gradient accumulation | B10; planned |
 | 6 | Validation correctness and advanced diagnostics/lifetime accounting | G8/G4/F6; partial, scheduling defect open |
-| 7 | Overnight training and safe duration/step limits | F7/G7; planned for resumed sessions |
+| 7 | Overnight training and safe duration/step limits | F7/G7; direct fresh/resumed wall limits implemented |
 | 8 | Model library, checkpoint durability and reproducibility | G1/G2/A8–A13; partial |
 | 9 | Independent evaluation and common-byte BPB | G3–G5/I1; partial |
 | 10 | Persistent tokenized corpus cache | C13; planned |
@@ -828,7 +828,7 @@ The G6 GUI launcher preserves the selected corpus files and model/optimizer sett
 
 ### G7 controlled experiment queue
 
-Verified by Windows CI 50140726783, including queue isolation/recovery and preserved evidence; resumed jobs and dedicated overnight controls remain planned.
+Verified by Windows CI 50140726783, including queue isolation/recovery and preserved evidence; queued resume remains planned. Direct training now supports time limits.
 
 `tools/experiment_queue.py` stores immutable requested training settings and input fingerprints in `runs/queue/jobs/<id>/job.json`. Add an experiment with `python tools/experiment_queue.py add --exe x64/Release/Minima.exe --corpus path/to/corpus.txt --steps 100 --total-steps 100`, then use `run`, `status`, `cancel`, or `review --job <id> --decision accepted|rejected`. The queue only runs fresh isolated training and never touches active checkpoints or defaults. Windows job objects enforce per-session CPU/commit limits (standalone defaults 85% / 10 GiB), kill descendants if the worker disappears, and individual jobs carry explicit engine arena/thread limits. Cancellation uses an engine stop file and waits up to the configured grace (default 300 seconds) before forced termination; remaining jobs stay queued. Interrupted attempts are marked interrupted when the next exclusive operation starts, not automatically resumed or reused. Input hashes are checked before/after training; sources are not copied or locked. Acceptance verifies the result's checkpoint/tokenizer hashes and exports candidate.json for manual adoption; rejection preserves evidence and skips unstarted jobs. Reports are retained even after failure. Python 3.11+ and Windows required for execution. No autonomous code changes or automatic promotion.
 
@@ -1180,3 +1180,34 @@ uses successive fresh losses within this segment, including the optional
 learning baseline at time zero. Positive values indicate improvement.
 An absent prior measurement or zero time difference leaves the field blank.
 Short intervals can produce noisy rates. No changes to checkpoint layout.
+
+
+### Overnight training and comparable best checkpoints (F6/F7)
+
+Set **Tools → Training minutes** to 360 for a six-hour session. Zero
+disables the limit. The CLI equivalent is `--time-limit-seconds 21600`.
+The session ends at the first step cap, stop request or time limit.
+The global learning-rate horizon remains independent. The timer begins
+after preparation, optional baseline and previous-best verification.
+It includes pauses and periodic saves. Paused sessions poll every 200 ms.
+The engine finishes an in-flight update, saves and performs final evaluation.
+Those operations and post-run diagnostics may extend past the limit.
+Keep Windows awake separately. Queue jobs retain their own timeout policy.
+
+Each finalized direct training segment writes `<metrics>.report.json`
+with stop reason, step range, targets, timing, fixed-window losses and
+best checkpoints. Wall time includes the final primary save and excludes
+post-loop evaluation. A report describes the training segment only.
+A crash or failed primary save can leave metrics without a report.
+
+The latest state remains `minima.model`. The segment winner remains
+`minima.segment_best.model`. A separate `minima.best.<key>.model` in
+the checkpoint directory tracks the lowest measured validation loss
+across compatible fresh and resumed runs. The key includes training
+identity, tokenizer fingerprint, model layout, optimizer type, validation
+batch count and policy version. Each distinct key costs up to one extra
+checkpoint. Matching candidates are integrity checked and evaluated in
+temporary storage before training. Strict improvement replaces them.
+A candidate that cannot be verified stays untouched and the report shows
+a null comparable best. Primary resume selection is unchanged. Use one
+writer per checkpoint directory. Windows CI pending.

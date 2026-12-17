@@ -180,4 +180,15 @@ companions are archived alongside metrics, metadata and gradient diagnostics.
 Normalized entropy excludes single-key queries; attention probabilities
 are reconstructed in double precision, not taken from an FP32 probability
 cache. Sampled diagnostics add wall time, particularly at long sequence
-lengths. No checkpoint format change. Windows CI pending.
+lengths. No checkpoint format change. Windows CI 50171765807 passed.
+
+
+### Overnight sessions
+
+In Tools, set Training minutes to 360 for six hours or 0 for unlimited
+time. This session-only control applies to direct fresh or resumed training.
+The step limit still applies. Pauses count toward the limit. Preparation,
+final saves and evaluation can extend overall runtime. Keep Windows awake.
+Find the automatic .report.json beside the metrics CSV. It names the
+comparable best file when available. The GUI archives the report with
+the metrics before the next run. Resume still uses the latest checkpoint.

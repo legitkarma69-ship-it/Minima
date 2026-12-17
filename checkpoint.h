@@ -22,6 +22,12 @@ bool checkpoint_archive_previous(const char* path, int keep_count);
 bool checkpoint_load(const char* path, Model* model, Optim* opt,
     Rng* rng, uint64_t tokenizer_hash);
 
+/* Inspect a validated, temporary checkpoint without replacing live state.
+   The visitor must not retain any staged pointers. */
+typedef bool (*CheckpointVisitor)(Model* staged, int64_t step, uint64_t identity, void* context);
+bool checkpoint_visit(const char* path, Model* model, Optim* opt, uint64_t tokenizer_hash,
+    CheckpointVisitor visitor, void* context);
+
 // Read the optimizer type from a checkpoint header before allocating state.
 bool checkpoint_read_optimizer_type(const char* path, OptimizerType* type_out);
 /* Header lookup only; checkpoint_load still validates the complete payload. */

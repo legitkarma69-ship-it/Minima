@@ -688,6 +688,7 @@ static void set_running(BOOL running) {
     EnableWindow(GetDlgItem(g_window,IDC_MODEL_PRESET),!running);
     EnableWindow(GetDlgItem(g_window,IDC_CPU_BACKEND_SELECT),!running);
     EnableWindow(GetDlgItem(g_window,IDC_PROFILE_KERNELS),!running);
+    EnableWindow(GetDlgItem(g_window,IDC_LIMIT_MINUTES),!running);
     EnableWindow(GetDlgItem(g_window,IDC_GRADIENT_DIAGNOSTICS),!running);
     EnableWindow(GetDlgItem(g_window,IDC_PREFLIGHT),!running);
     EnableWindow(GetDlgItem(g_window,IDC_DIAGNOSTICS),!running);
@@ -1244,7 +1245,7 @@ static BOOL archive_existing_metrics(void) {
     if (extension) *extension = 0;
 
     static const wchar_t* const companion_suffixes[] = {
-        L".meta.json", L".gradients.csv", L".activations.csv", L".attention.csv"
+        L".meta.json", L".report.json", L".gradients.csv", L".activations.csv", L".attention.csv"
     };
     wchar_t sources[_countof(companion_suffixes)][MAX_PATH*2];
     wchar_t destinations[_countof(companion_suffixes)][MAX_PATH*2];
@@ -1490,6 +1491,18 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
         if(resume)wcscat_s(command,_countof(command),L" --resume");
         if(preflight)wcscat_s(command,_countof(command),L" --preflight-only");
         if(diagnostics)wcscat_s(command,_countof(command),L" --diagnostics-only");
+        if(training) {
+            DWORD minutes=0;
+            if(!read_bounded_integer(GetDlgItem(g_window,IDC_LIMIT_MINUTES),35791394,&minutes)) {
+                MessageBoxW(g_window,L"Enter whole minutes or 0 for unlimited training.",L"ProjectMinima",MB_ICONWARNING);
+                return;
+            }
+            if(minutes) {
+                wchar_t limit[64];
+                _snwprintf_s(limit,_countof(limit),_TRUNCATE,L" --time-limit-seconds %lu",minutes*60UL);
+                wcscat_s(command,_countof(command),limit);
+            }
+        }
         if(training && SendDlgItemMessageW(g_window,IDC_GRADIENT_DIAGNOSTICS,BM_GETCHECK,0,0)==BST_CHECKED)
             wcscat_s(command,_countof(command),L" --gradient-diagnostics");
         if(training && SendDlgItemMessageW(g_window,IDC_PROFILE_KERNELS,BM_GETCHECK,0,0)==BST_CHECKED)
@@ -2511,6 +2524,8 @@ static void create_controls(HWND hwnd) {
     SendMessageW(backend,CB_ADDSTRING,0,(LPARAM)L"avx2-forward");
     SendMessageW(backend,CB_ADDSTRING,0,(LPARAM)L"avx2-fma");
     SendMessageW(backend,CB_SETCURSEL,0,0);
+    CreateWindowW(L"STATIC",L"Training minutes (0 = unlimited)",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LIMIT_LABEL,NULL,NULL);
+    CreateWindowW(L"EDIT",L"0",WS_CHILD|WS_TABSTOP|WS_BORDER|ES_NUMBER,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LIMIT_MINUTES,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Gradient diagnostics",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_GRADIENT_DIAGNOSTICS,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Profile training kernels (training / benchmark)",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_PROFILE_KERNELS,NULL,NULL);
     CreateWindowW(L"STATIC",L"Thread sweep",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_BENCHMARK_THREADS_LABEL,NULL,NULL);
@@ -2657,6 +2672,7 @@ static void create_controls(HWND hwnd) {
         add_tooltip(GetDlgItem(hwnd,IDC_MODEL_PRESET),L"Choose a candidate model size. Nothing changes until Apply preset is confirmed. These are starting points, not measured speed or quality guarantees.");
         add_tooltip(GetDlgItem(hwnd,IDC_BASIC_DEFAULTS),L"Apply the selected fresh-training configuration. Keeps corpus and artifact paths; disables Resume. Choose a separate checkpoint folder before training a different model.");
         add_tooltip(GetDlgItem(hwnd,IDC_CPU_BACKEND_SELECT),L"Session-only selection for direct engine runs and G6 benchmark. auto uses backward AVX2 where supported; portable forces C; avx2-forward and avx2-fma are experimental and change rounding; unsupported hardware falls back.");
+        add_tooltip(GetDlgItem(hwnd,IDC_LIMIT_MINUTES),L"Direct training and resume only. Includes pauses. Stops between updates, then saves and evaluates. Set 360 for six hours.");
         add_tooltip(GetDlgItem(hwnd,IDC_GRADIENT_DIAGNOSTICS),L"Sample weight, gradient, update, activation and attention statistics. See Logs and the .gradients.csv, .activations.csv and .attention.csv companions. Training only, off by default.");
         add_tooltip(GetDlgItem(hwnd,IDC_PROFILE_KERNELS),L"Opt-in kernel timings for ordinary training and G6. Adds timing overhead; turn off for uninstrumented throughput. Does not affect chat, preflight, diagnostics or queue jobs.");
         add_tooltip(GetDlgItem(hwnd, IDC_SAVE_NOW), L"Request a checkpoint at the next optimizer update.");
@@ -2688,7 +2704,7 @@ static void create_controls(HWND hwnd) {
         g_main_tabs,g_clear_chat,g_clear_logs,g_compare_runs_button,g_lab_prompt,
         GetDlgItem(hwnd,IDC_PREFLIGHT),GetDlgItem(hwnd,IDC_DIAGNOSTICS),GetDlgItem(hwnd,IDC_TOOLS_CANCEL),GetDlgItem(hwnd,IDC_ALLOW_CHANGE),GetDlgItem(hwnd,IDC_REUSE_TOKENIZER),g_checkpoint_directory,g_metrics_file,
         GetDlgItem(hwnd,IDC_LEARNING_BASELINE),GetDlgItem(hwnd,IDC_LEARNING_LAB),GetDlgItem(hwnd,IDC_LEARNING_REPORTS),GetDlgItem(hwnd,IDC_BEHAVIOR_REPORTS),
-        GetDlgItem(hwnd,IDC_CPU_BACKEND_SELECT),GetDlgItem(hwnd,IDC_PROFILE_KERNELS),GetDlgItem(hwnd,IDC_GRADIENT_DIAGNOSTICS),
+        GetDlgItem(hwnd,IDC_CPU_BACKEND_SELECT),GetDlgItem(hwnd,IDC_PROFILE_KERNELS),GetDlgItem(hwnd,IDC_GRADIENT_DIAGNOSTICS),GetDlgItem(hwnd,IDC_LIMIT_MINUTES),
         GetDlgItem(hwnd,IDC_BENCHMARK_THREADS),GetDlgItem(hwnd,IDC_BENCHMARK_STEPS),GetDlgItem(hwnd,IDC_BENCHMARK_REPEATS),GetDlgItem(hwnd,IDC_BENCHMARK_RUN),GetDlgItem(hwnd,IDC_BENCHMARK_REPORTS),GetDlgItem(hwnd,IDC_EVIDENCE_REPORT),
         GetDlgItem(hwnd,IDC_QUEUE_LABEL_EDIT),GetDlgItem(hwnd,IDC_QUEUE_ADD),GetDlgItem(hwnd,IDC_QUEUE_RUN),GetDlgItem(hwnd,IDC_QUEUE_STATUS),GetDlgItem(hwnd,IDC_QUEUE_FOLDER),GetDlgItem(hwnd,IDC_QUEUE_ID),GetDlgItem(hwnd,IDC_QUEUE_ACCEPT),GetDlgItem(hwnd,IDC_QUEUE_REJECT)
     };
@@ -3133,9 +3149,12 @@ static int gui_self_test(HWND hwnd) {
     SetWindowTextW(g_metrics_file,L"");
     SendDlgItemMessageW(hwnd,IDC_LEARNING_BASELINE,BM_SETCHECK,BST_CHECKED,0);
     SendDlgItemMessageW(hwnd,IDC_PROFILE_KERNELS,BM_SETCHECK,BST_CHECKED,0);
+    SetDlgItemTextW(hwnd,IDC_LIMIT_MINUTES,L"360");
     SendDlgItemMessageW(hwnd,IDC_GRADIENT_DIAGNOSTICS,BM_SETCHECK,BST_CHECKED,0);
     SendDlgItemMessageW(hwnd,IDC_CPU_BACKEND_SELECT,CB_SETCURSEL,3,0);
     g_test_command[0]=0;test_click(hwnd,IDC_START);
+    REQUIRE_GUI(test_option(L"--time-limit-seconds",L"21600"));
+    SetDlgItemTextW(hwnd,IDC_LIMIT_MINUTES,L"0");
     REQUIRE_GUI(test_option(L"--learning-baseline",NULL) && test_option(L"--profile-kernels",NULL) &&
         test_option(L"--cpu-backend",L"avx2-fma") && test_option(L"--gradient-diagnostics",NULL));
     g_test_command[0]=0; test_click(hwnd,IDC_PREFLIGHT);

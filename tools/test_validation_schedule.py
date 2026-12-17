@@ -86,6 +86,8 @@ def main():
             return common + ["--steps", str(steps), "--log-interval", str(log),
                 "--validation-interval", str(val), "--checkpoint-dir", str(ckpt),
                 "--metrics", str(root/(name+".csv"))] + (["--resume"] if resume else [])
+        def report(name):
+            return json.loads((root/(name+".csv.report.json")).read_text(encoding="utf-8"))
         def run(name, steps, log, val, ckpt, resume=False, profile=False):
             subprocess.run(command(name,steps,log,val,ckpt,resume)+
                            (["--profile-kernels", "--gradient-diagnostics"] if profile else [])+[str(corpus)],
@@ -158,6 +160,14 @@ def main():
         assert fresh == [3,5], fresh
         rows, fresh = run("split_b", 6, 4, 3, root/"split", True)
         assert fresh == [6,9,11], fresh
+        first,second=report("split_a"),report("split_b")
+        assert first["stop_reason"]==second["stop_reason"]=="step_limit"
+        assert second["initial_step"]==5 and second["final_step"]==11
+        assert first["comparable_best"]["file"]==second["comparable_best"]["file"]
+        best=second["comparable_best"]
+        assert best["loss"]==min(first["segment_best"]["loss"],second["segment_best"]["loss"])
+        best_path=root/"split"/best["file"]
+        assert int.from_bytes(best_path.read_bytes()[44:52],"little")==best["step"]
         assert (root/"whole"/"minima.model").read_bytes() == (root/"split"/"minima.model").read_bytes()
         for suffix in ("gradients.csv","activations.csv","attention.csv"):
             assert not (root/("split_a.csv."+suffix)).exists()
@@ -171,6 +181,29 @@ def main():
         assert int(changed_rows[-1]["lifetime_targets"])==120
         assert int(changed_rows[-1]["identity_targets"])==32
         assert int(changed_rows[-1]["segment_targets"])==32
+        assert report("changed")["comparable_best"]["file"]!=best["file"]
+        assert best_path.exists()
+
+        # A paused resume must expire without consuming an update or RNG draw.
+        timed=root/"timed"
+        run("before_timer",5,4,3,timed)
+        before=(timed/"minima.model").read_bytes()
+        hold=root/"hold"
+        hold.touch()
+        timed_cmd=command("timed",6,4,3,timed,True)+[
+            "--time-limit-seconds","1","--pause-file",str(hold),str(corpus)]
+        subprocess.run(timed_cmd,cwd=root,check=True,timeout=60)
+        result=report("timed")
+        assert result["stop_reason"]=="time_limit" and result["segment_targets"]==0
+        assert result["initial_step"]==result["final_step"]==5 and result["paused_seconds"]>0
+        assert (timed/"minima.model").read_bytes()==before
+        run("after_timer",6,4,3,timed,True)
+        assert (timed/"minima.model").read_bytes()==(root/"whole"/"minima.model").read_bytes()
+        # A damaged global best must never replace live state or be overwritten.
+        damaged=timed/report("after_timer")["comparable_best"]["file"]
+        damaged.write_bytes(b"broken")
+        run("damaged",1,1,1,timed,True)
+        assert report("damaged")["comparable_best"] is None and damaged.read_bytes()==b"broken"
         rows, fresh = run("bootstrap", 7, 2, 3, root/"bootstrap")
         assert fresh == [2,3,6,7], fresh
         assert [int(r["step"]) for r in rows if r["validation_fresh"] == "0"] == [4]
@@ -208,6 +241,7 @@ def main():
                     proc.wait()
         rows, fresh = read_metrics(root/"stopped.csv")
         final_step = int(rows[-1]["step"])
+        assert report("stopped")["stop_reason"]=="stop_file"
         assert 1 < final_step < 9000
         assert fresh == sorted(set([1, final_step] + list(range(1000, final_step+1, 1000))))
         assert (root/"stopped"/"minima.model").is_file()

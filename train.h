@@ -30,6 +30,9 @@ typedef struct {
 
 typedef struct {
     int steps;
+    int time_limit_seconds;
+    const char* comparable_best_path;
+    const char* report_path;
     int log_interval;
     int validation_batches;
     int validation_interval;

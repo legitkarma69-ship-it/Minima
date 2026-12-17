@@ -406,8 +406,8 @@ bool checkpoint_read_optimizer_type(const char* path, OptimizerType* type_out) {
         memcpy(opt->v_##name, staged_opt.v_##name, (count) * sizeof(float)); \
 } while (0)
 
-bool checkpoint_load(const char* path, Model* model, Optim* opt,
-    Rng* rng, uint64_t tokenizer_hash) {
+static bool checkpoint_read(const char* path, Model* model, Optim* opt,
+    Rng* rng, uint64_t tokenizer_hash, CheckpointVisitor visitor, void* context) {
     if (!path || !model || !opt || !rng ||
         (opt->type != OPTIMIZER_ADAMW && opt->type != OPTIMIZER_LION) ||
         !model->tok_emb || !model->attn_qkv ||
@@ -550,6 +550,12 @@ bool checkpoint_load(const char* path, Model* model, Optim* opt,
 
     if (fclose(f) != 0) { arena_budget_free(staging); return false; }
 
+    if(visitor) {
+        const bool ok=visitor(&staged_model,step,training_identity,context);
+        arena_budget_free(staging);
+        return ok;
+    }
+
     // Commit only after the entire file has been read and validated.
     m = &staged_model;
     MODEL_ARRAYS(COMMIT_MODEL);
@@ -575,4 +581,16 @@ fail:
     fclose(f);
     arena_budget_free(staging);
     return false;
+}
+
+
+bool checkpoint_load(const char* path, Model* model, Optim* opt,
+    Rng* rng, uint64_t tokenizer_hash) {
+    return checkpoint_read(path,model,opt,rng,tokenizer_hash,NULL,NULL);
+}
+
+bool checkpoint_visit(const char* path, Model* model, Optim* opt, uint64_t tokenizer_hash,
+    CheckpointVisitor visitor, void* context) {
+    Rng unused={0};
+    return visitor && checkpoint_read(path,model,opt,&unused,tokenizer_hash,visitor,context);
 }

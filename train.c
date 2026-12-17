@@ -124,12 +124,16 @@ static bool consume_file_signal(const char* path) {
     remove(path);return true;
 }
 
-static double wait_while_paused(const char* pause_path, const char* stop_path) {
+static bool time_expired(double deadline) {
+    return deadline>0.0 && now_seconds()>=deadline;
+}
+
+static double wait_while_paused(const char* pause_path, const char* stop_path, double deadline) {
     if (!pause_path || !pause_path[0] || !stop_file_exists(pause_path))
         return 0;
     const double pause_started = now_seconds();
     bool announced = false;
-    while (stop_file_exists(pause_path) && !stop_file_exists(stop_path)) {
+    while (stop_file_exists(pause_path) && !stop_file_exists(stop_path) && !time_expired(deadline)) {
         if (!announced) {
             printf("TRAIN_PAUSED\n");
             fflush(stdout);
@@ -137,7 +141,7 @@ static double wait_while_paused(const char* pause_path, const char* stop_path) {
         }
         Sleep(200);
     }
-    if (announced && !stop_file_exists(stop_path)) {
+    if (announced && !stop_file_exists(stop_path) && !time_expired(deadline)) {
         printf("TRAIN_RESUMED\n");
         fflush(stdout);
     }
@@ -387,6 +391,75 @@ static float evaluate_loss(Model* model, Arena* temp,
 }
 
 
+typedef struct {
+    const TrainRunOptions* options;
+    Arena* temp;
+    const uint16_t* ids;
+    uint64_t identity;
+    float loss;
+    int64_t step;
+    bool available;
+} ComparableBest;
+
+static bool score_prior_best(Model* staged, int64_t step, uint64_t identity, void* context) {
+    ComparableBest* best=context;
+    const TrainRunOptions* o=best->options;
+    if(identity!=best->identity) return false;
+    const float loss=evaluate_loss(staged,best->temp,best->ids,o->corpus_sources,
+        o->corpus_source_count,o->corpus_mix,true,o->validation_batches,
+        o->batch_size,o->sequence_length,NULL,NULL,NULL);
+    if(!isfinite(loss)) return false;
+    best->loss=loss;
+    best->step=step;
+    return true;
+}
+
+static void update_best(ComparableBest* best, const Model* model, const Optim* opt,
+    const Rng* rng, uint64_t tokenizer_hash, float loss) {
+    if(!best->available || loss>=best->loss) return;
+    if(!checkpoint_save(best->options->comparable_best_path,model,opt,rng,tokenizer_hash)) {
+        printf("WARNING: comparable best save failed. Check segment best and available disk space.\n");
+        best->available=false;
+        return;
+    }
+    best->loss=loss;
+    best->step=opt->step;
+}
+
+static void session_report(const TrainRunOptions* o, const char* reason, int64_t initial,
+    const Optim* opt, double wall, double paused, float train_loss, float valid_loss,
+    float segment_loss, int64_t segment_step, const ComparableBest* best) {
+    if(!o->report_path) return;
+    FILE* file=NULL;
+#ifdef _MSC_VER
+    if(fopen_s(&file,o->report_path,"wx")!=0) file=NULL;
+#else
+    file=fopen(o->report_path,"wx");
+#endif
+    if(!file) die("checkpoint saved but cannot create report: %s",o->report_path);
+    bool ok=fprintf(file,
+        "{\n  \"schema_version\": 1, \"stop_reason\": \"%s\",\n"
+        "  \"initial_step\": %lld, \"final_step\": %lld, \"requested_steps\": %d,\n"
+        "  \"time_limit_seconds\": %d, \"segment_wall_seconds\": %.17g, \"paused_seconds\": %.17g,\n"
+        "  \"segment_targets\": %llu, \"counted_targets\": %llu, \"uncounted_steps\": %llu,\n"
+        "  \"final_train_loss\": %.9g, \"final_validation_loss\": %.9g,\n"
+        "  \"segment_best\": {\"step\": %lld, \"loss\": %.9g},\n  \"comparable_best\": ",
+        reason,(long long)initial,(long long)opt->step,o->steps,o->time_limit_seconds,
+        wall,paused,(unsigned long long)(opt->step-initial)*o->batch_size*o->sequence_length,
+        (unsigned long long)opt->accounting.counted_targets,
+        (unsigned long long)opt->accounting.uncounted_steps,
+        train_loss,valid_loss,(long long)segment_step,segment_loss)>=0;
+    if(best->available && isfinite(best->loss)) {
+        const char* name=strrchr(o->comparable_best_path,'\\');
+        name=name?name+1:o->comparable_best_path;
+        if(fprintf(file,"{\"step\": %lld, \"loss\": %.9g, \"file\": \"%s\"}",
+            (long long)best->step,best->loss,name)<0) ok=false;
+    } else if(fputs("null",file)==EOF) ok=false;
+    if(fputs("\n}\n",file)==EOF) ok=false;
+    if(fclose(file)!=0 || !ok) die("checkpoint saved but report write failed: %s",o->report_path);
+    printf("Training report: %s\n",o->report_path);
+}
+
 void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     const uint16_t* all_ids, int train_tokens, int validation_tokens,
     Rng* rng, uint64_t tokenizer_hash, TrainRunOptions options) {
@@ -487,7 +560,24 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             (unsigned long long)options.validation_batches * options.batch_size * options.sequence_length,
             (double)train_loss, (double)validation_loss, train_accuracy, validation_accuracy);
     }
+    ComparableBest best={&options,temp,all_ids,opt->training_identity,INFINITY,0,
+        !options.diagnostics_only && options.comparable_best_path!=NULL};
+    if(best.available) {
+        const DWORD attr=GetFileAttributesA(options.comparable_best_path);
+        const DWORD error=attr==INVALID_FILE_ATTRIBUTES?GetLastError():0;
+        if(attr!=INVALID_FILE_ATTRIBUTES) {
+            best.available=checkpoint_visit(options.comparable_best_path,model,opt,
+                tokenizer_hash,score_prior_best,&best);
+        } else if(error!=ERROR_FILE_NOT_FOUND && error!=ERROR_PATH_NOT_FOUND) best.available=false;
+        if(!best.available)
+            printf("WARNING: comparable best could not be verified. Leaving it untouched.\n");
+        else if(isfinite(best.loss))
+            printf("Verified comparable best: %.6g at step %lld\n",best.loss,(long long)best.step);
+    }
     const double training_started = now_seconds();
+    const double deadline=options.time_limit_seconds>0?training_started+options.time_limit_seconds:0;
+    const char* reason="step_limit";
+    if(deadline>0) printf("Training wall limit: %d seconds, including pauses.\n",options.time_limit_seconds);
     double paused_total_seconds = 0.0;
     printf("Metrics CSV: %s\n",options.metrics_path);
     printf("Settings: lr=%.7g schedule=%s warmup=%lld total_steps=%lld log=%d validation_every=%d val_batches=%d checkpoint=%d seed=%llu tokenizer_sample=%zu sampling=%s corpus_mix=%s grad_clip=%.3g batch=%d seq=%d\n",
@@ -540,14 +630,20 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     }
     else for (int local_step = 0; local_step < options.steps; local_step++) {
         if (stop_file_exists(options.stop_file)) {
+            reason="stop_file";
             printf("Cooperative stop requested before optimizer step %lld.\n",
                 (long long)(opt->step + 1));
             break;
         }
-        paused_total_seconds += wait_while_paused(options.pause_file, options.stop_file);
+        paused_total_seconds += wait_while_paused(options.pause_file, options.stop_file, deadline);
         if (stop_file_exists(options.stop_file)) {
+            reason="stop_file";
             printf("Cooperative stop requested while paused; stopping after optimizer step %lld.\n",
                 (long long)opt->step);
+            break;
+        }
+        if(time_expired(deadline)) {
+            reason="time_limit";
             break;
         }
         stage_started = now_seconds();
@@ -705,7 +801,8 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
            segment-local log cadence. Bootstrap the first log only if no
            scheduled validation has happened yet. Emit the union of events. */
         const bool stop_requested = stop_file_exists(options.stop_file);
-        const bool final_update = local_step == options.steps - 1 || stop_requested;
+        const bool timed_out=time_expired(deadline);
+        const bool final_update = local_step == options.steps - 1 || stop_requested || timed_out;
         const bool log_due = (local_step + 1) % options.log_interval == 0;
         const bool validation_due = opt->step % options.validation_interval == 0 ||
             final_update || (log_due && last_validation_step < 0);
@@ -734,6 +831,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
                     if (!checkpoint_save(best_checkpoint_path, model, opt,
                         rng, tokenizer_hash))
                         die("best-segment checkpoint save failed");
+                    update_best(&best,model,opt,rng,tokenizer_hash,validation_loss);
                     profile_checkpoint_seconds += now_seconds() - stage_started;
                     printf("Best segment checkpoint saved at optimizer step %lld (valid %.4f)\n",
                         (long long)best_validation_step, best_validation_loss);
@@ -782,6 +880,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             gradient_norm_sum=0.0; gradient_norm_max=0.0;
             gradient_norm_count=0; clipped_steps=0;
             if (stop_requested || stop_file_exists(options.stop_file)) {
+                reason="stop_file";
                 printf("Cooperative stop requested; saving checkpoint and stopping after optimizer step %lld.\n",
                     (long long)opt->step);
                 break;
@@ -790,6 +889,8 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     }
 
     const int64_t final_step = opt->step;
+    if(strcmp(reason,"time_limit")==0)
+        printf("Training time limit reached at optimizer step %lld. Finalizing.\n",(long long)final_step);
     if(!options.diagnostics_only) {
         printf("Committed training targets: %llu segment, %llu %s.\n",
             (unsigned long long)(opt->accounting.counted_targets-initial_targets),
@@ -876,6 +977,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             if (!checkpoint_save(best_checkpoint_path, model, opt,
                 rng, tokenizer_hash))
                 die("final best-segment checkpoint save failed");
+            update_best(&best,model,opt,rng,tokenizer_hash,final_validation_loss);
             profile_checkpoint_seconds += now_seconds() - stage_started;
         }
     }
@@ -921,6 +1023,12 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         profile_backward_seconds, profile_optimizer_seconds,
         profile_validation_seconds, profile_checkpoint_seconds,
         (double)final_train_loss, (double)final_validation_loss);
+    if(!options.diagnostics_only) {
+        if(best.available) printf("Comparable best: %.6g at step %lld (%s)\n",
+            best.loss,(long long)best.step,options.comparable_best_path);
+        session_report(&options,reason,initial_step,opt,segment_wall_seconds,segment_pause_seconds,
+            final_train_loss,final_validation_loss,best_validation_loss,best_validation_step,&best);
+    }
     if (options.profile_kernels)
         minima_kernel_profile_report(initial_step, final_step);
     printf("  total optimizer steps: %lld\n",(long long)opt->step);

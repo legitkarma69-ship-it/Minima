@@ -89,6 +89,7 @@ typedef struct {
     bool preflight_only;
     const char* cpu_backend;
     bool gradient_diagnostics;
+    int time_limit_seconds;
     bool profile_kernels;
     bool learning_baseline;
     bool allow_training_change;
@@ -121,6 +122,7 @@ static uint64_t hash_bytes(uint64_t hash, const void* data, size_t length) {
 
 static void print_usage(const char* exe) {
     printf("Usage: %s [options] [corpus.txt ...]\n", exe);
+    printf("  --time-limit-seconds N (training wall time including pauses, 0 disables)\n");
     printf("  --resume --steps N --total-steps N --lr FLOAT --warmup N --log-interval N\n");
     printf("  Defaults: 10,000 steps in a 100,000-step schedule; warmup 3,000\n");
     printf("  --validation-batches N --validation-interval N --checkpoint-interval N --seed N\n");
@@ -309,6 +311,7 @@ static bool write_run_metadata(const char* metrics_path,
         (unsigned long long)training_token_hash,
         (unsigned long long)validation_token_hash);
     META_PRINT("  \"metrics_policy\": \"independent-validation-v1\",\n");
+    META_PRINT("  \"time_limit_seconds\": %d,\n",options->time_limit_seconds);
     META_PRINT("  \"gradient_diagnostics\": %s,\n",options->gradient_diagnostics?"true":"false");
     META_PRINT("  \"forward_diagnostics_policy\": %s,\n",options->gradient_diagnostics?"\"cached-forward-v1\"":"null");
     META_PRINT("  \"kernel_profile\": %s,\n  \"cpu_forward_backend\": \"%s\",\n  \"cpu_backward_backend\": \"%s\",\n",
@@ -374,7 +377,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     o->optimizer=OPTIMIZER_ADAMW; o->optimizer_explicit=false;
     o->learning_rate_explicit=false;
     o->total_steps=DEFAULT_TOTAL_STEPS; o->total_steps_explicit=false;
-    o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false; o->allow_training_change=false; o->learning_baseline=false; o->profile_kernels=false; o->gradient_diagnostics=false; o->cpu_backend=NULL;
+    o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false; o->allow_training_change=false; o->learning_baseline=false; o->profile_kernels=false; o->time_limit_seconds=0; o->gradient_diagnostics=false; o->cpu_backend=NULL;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
@@ -405,6 +408,10 @@ static int parse_arguments(int argc, char** argv, bool* resume,
         }
         else if (strcmp(argv[i], "--chat") == 0) o->chat_mode=true;
         else if (strcmp(argv[i], "--evaluation-protocol") == 0) o->evaluation_protocol=true;
+        else if (strcmp(argv[i], "--time-limit-seconds") == 0) {
+            if(++i>=argc) die("--time-limit-seconds requires a value");
+            o->time_limit_seconds=(int)parse_long_value("--time-limit-seconds",argv[i],0,INT_MAX);
+        }
         else if (strcmp(argv[i], "--steps") == 0 ||
             strcmp(argv[i], "--warmup") == 0 ||
             strcmp(argv[i], "--total-steps") == 0 ||
@@ -576,6 +583,8 @@ static int parse_arguments(int argc, char** argv, bool* resume,
             corpus_paths[path_count++] = argv[i];
         }
     }
+    if(o->time_limit_seconds && (o->chat_mode || o->tokenizer_only || *diagnostics_only))
+        die("--time-limit-seconds requires training mode");
     if (o->gradient_diagnostics && (o->chat_mode || o->tokenizer_only || o->preflight_only || *diagnostics_only))
         die("--gradient-diagnostics requires training mode");
     if (o->profile_kernels && (o->chat_mode || o->tokenizer_only || o->preflight_only || *diagnostics_only))
@@ -722,7 +731,7 @@ static void report_resource_preflight(const TrainOptions* options,
        committed after cursor rewinds; the tokenizer estimate is approximate. */
     const double managed_plan = core_floor + source_snapshot + sample_estimate + bpe_workspace;
     const double mapping = train ? 2.0 * (source_snapshot + 2.0 * existing) : 0;
-    const double checkpoint_payload = model_run ? weights + optimizer + 124.0 : 0;
+    const double checkpoint_payload = model_run ? weights + optimizer + 404.0 : 0;
     const double budget = (double)options->memory_budget_gb * 1024.0 * mib;
     printf("\nResource preflight (before corpus reads and tokenizer fitting)\n");
     printf("  Corpus metadata: %zu non-empty files, %.2f MiB raw bytes%s\n",
@@ -776,7 +785,7 @@ static void report_resource_preflight(const TrainOptions* options,
     } else if (train) printf("  Temporary volume availability: unknown\n");
     if (preflight_disk_free(options->checkpoint_dir, &free_bytes)) {
         printf("  Checkpoint volume available: %.2f MiB\n", (double)free_bytes / mib);
-        if (train && !diagnostics_only && checkpoint_payload * 3.0 > (double)free_bytes)
+        if (train && !diagnostics_only && checkpoint_payload * 4.0 > (double)free_bytes)
             printf("WARNING: checkpoint staging/rotation may require more free disk space.\n");
     } else printf("  Checkpoint volume availability: unknown (directory may not exist yet)\n");
     printf("  Estimates exclude some runtime overhead, mapping residency and external activity; no throughput/ETA inferred.\n\n");
@@ -914,6 +923,10 @@ int main(int argc, char** argv) {
         printf("Resource preflight complete (read-only; no artifacts written).\n");
         return 0;
     }
+    char report_path[4096]={0};
+    if(!options.chat_mode && !options.tokenizer_only && !diagnostics_only &&
+        (_snprintf_s(report_path,sizeof(report_path),_TRUNCATE,"%s.report.json",options.metrics_path)<0 ||
+         _access(report_path,0)==0)) die("training report path too long or already exists");
     if (!options.chat_mode && !options.tokenizer_only &&
         !reserve_run_outputs(options.metrics_path))
         die("metrics CSV or sidecar already exists, or cannot be created: %s; use a new --metrics path or archive both files", options.metrics_path);
@@ -1535,7 +1548,19 @@ int main(int argc, char** argv) {
             die("initial checkpoint saved with matching tokenizer snapshot, but active tokenizer publication failed");
     }
 
+    /* Scope best artifacts to equivalent fixed validation windows and model layout. */
+    char comparable_path[4096];
+    const int policy[]={1,options.validation_batches,model.vocab_size,model.dim,
+        model.n_layers,model.n_heads,model.ffn_dim,model.max_seq,(int)opt.type};
+    uint64_t key=hash_bytes(requested_identity,&tokenizer_hash,sizeof(tokenizer_hash));
+    key=hash_bytes(key,policy,sizeof(policy));
+    if(_snprintf_s(comparable_path,sizeof(comparable_path),_TRUNCATE,
+        "%s\\minima.best.%016llx.model",options.checkpoint_dir,(unsigned long long)key)<0)
+        die("comparable best path too long");
     TrainRunOptions train_options = {
+        .time_limit_seconds = options.time_limit_seconds,
+        .comparable_best_path = diagnostics_only?NULL:comparable_path,
+        .report_path = diagnostics_only?NULL:report_path,
         .steps = steps_to_run,
         .log_interval = options.log_interval,
         .validation_batches = options.validation_batches,
