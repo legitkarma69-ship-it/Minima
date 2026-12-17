@@ -1,5 +1,6 @@
 #include "forward.h"
 #include "cpu_backend.h"
+#include "attention_kernels.h"
 #include "rotary.h"
 #include "util.h"
 #include <math.h>
@@ -39,60 +40,6 @@ float silu(float x) {
 // ------------------------------------------------------------------
 // Causal multi-head attention
 // ------------------------------------------------------------------
-
-static void attention(float* out, const float* qkv, float* scores,
-    int batch, int seq, int dim, int n_heads, int n_kv_heads,
-    int head_dim, int kv_dim, int qkv_dim) {
-
-    const float scale = 1.0f / sqrtf((float)head_dim);
-
-    for (int b = 0; b < batch; b++) {
-        for (int h = 0; h < n_heads; h++) {
-            // Q has one head per query; K and V use grouped KV heads.
-            const int kv_head = h / (n_heads / n_kv_heads);
-            const float* token_base = qkv + (size_t)b * seq * qkv_dim;
-            const float* q_base = token_base + h * head_dim;
-            const float* k_base = token_base + dim + kv_head * head_dim;
-            const float* v_base = token_base + dim + kv_dim +
-                kv_head * head_dim;
-
-            for (int qi = 0; qi < seq; qi++) {
-                float max_score = -1.0e30f;
-
-                for (int kj = 0; kj <= qi; kj++) {
-                    float dot = 0.0f;
-                    const float* q = q_base + (size_t)qi * qkv_dim;
-                    const float* k = k_base + (size_t)kj * qkv_dim;
-                    for (int d = 0; d < head_dim; d++)
-                        dot += q[d] * k[d];
-                    scores[kj] = dot * scale;
-                    if (scores[kj] > max_score) max_score = scores[kj];
-                }
-
-                float sum = 0.0f;
-                for (int kj = 0; kj <= qi; kj++) {
-                    scores[kj] = expf(scores[kj] - max_score);
-                    sum += scores[kj];
-                }
-                const float inv_sum = 1.0f / sum;
-                for (int kj = 0; kj <= qi; kj++)
-                    scores[kj] *= inv_sum;
-
-                float* out_h = out + (size_t)b * seq * dim +
-                    (size_t)qi * dim + h * head_dim;
-                for (int d = 0; d < head_dim; d++)
-                    out_h[d] = 0.0f;
-
-                for (int kj = 0; kj <= qi; kj++) {
-                    const float* v = v_base + (size_t)kj * qkv_dim;
-                    const float weight = scores[kj];
-                    for (int d = 0; d < head_dim; d++)
-                        out_h[d] += weight * v[d];
-                }
-            }
-        }
-    }
-}
 
 // ------------------------------------------------------------------
 // Activation allocation
@@ -211,7 +158,7 @@ float* model_forward(Model* model, Activations* act,
         MINIMA_PROFILE_KERNEL(KP_FORWARD_ROPE, rotary_apply_qkv(qkv, batch, seq, n_heads, n_kv_heads,
             head_dim, qkv_dim, 0, 0));
 
-        MINIMA_PROFILE_KERNEL(KP_FORWARD_ATTENTION, attention(attn_out, qkv, act->attention_scores,
+        MINIMA_PROFILE_KERNEL(KP_FORWARD_ATTENTION, minima_attention_forward(attn_out, qkv, act->attention_scores,
             batch, seq, dim, n_heads, n_kv_heads, head_dim,
             kv_dim, qkv_dim));
 

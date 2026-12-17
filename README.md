@@ -155,7 +155,7 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 | B3 | Add selective activation recomputation if memory remains a limiting factor after existing buffer reuse. | [>] Later; more invasive and should be justified by measurements. |
 | B4 | Add structured stage profiling for attention, matrix multiplication, output projection, backward pass, optimizer, tokenizer, and validation. | [~] Wall-time profiles now separate corpus loading, tokenizer sampling/training, corpus encoding, batch sampling, forward, loss, backward, optimizer, validation, and checkpoint I/O. Machine-readable training/preprocessing timing and exact tracked allocation records feed the CPU scaling benchmark (Q6; Windows x64 CI passed on `50c30f9`). Opt-in training-only per-kernel wall timings for forward/backward projection, head, attention, RMSNorm, RoPE, SwiGLU, embedding and gradient housekeeping implemented and CI-verified (50148534103). Sustained target-machine results remain. |
 | B5 | Evaluate blocked and/or SIMD matrix multiplication while retaining the scalar implementation as the correctness reference. | [x] Portable blocked forward and tiled backward implemented and verified; scalar fallbacks retained, actual AVX2 paths covered under B8. Hosted kernel results are recorded below; sustained target-machine throughput remains B7/B8 |
-| B6 | Measure optimizer cost and memory. Evaluate AdamW moment-loop costs and the existing Lion implementation; expose optimizer choice in the GUI when ready. | [~] AdamW/Lion selection is already exposed in the CLI and GUI (E2.1); parallel parameter blocks implemented for AdamW/Lion; exact state and rejection tests added (CI pending). Comparative full-training cost and memory measurements remain. |
+| B6 | Measure optimizer cost and memory. Evaluate AdamW moment-loop costs and the existing Lion implementation; expose optimizer choice in the GUI when ready. | [~] AdamW/Lion selection is already exposed in the CLI and GUI (E2.1); parallel parameter blocks implemented for AdamW/Lion; exact state and rejection tests passed CI 50154974649. Comparative full-training cost and memory measurements remain. |
 
 **Order:** retain B1 equivalence tests; finish B2 and B4, establish a local performance baseline, then measure B5/B6 and the more specific CPU work below.
 
@@ -165,7 +165,7 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 |---|---|---|
 | B7 | Establish reproducible Release CPU microbenchmarks and per-kernel profiles. | [~] Isolated CPU sweep, forward/backward/tied-head reference parity benchmarks, repeated trials, binary/corpus hashes and stage timings implemented and CI-verified through `0518b9b`. Training-only kernel timing and backend provenance passed CI 50148534103; attention-specific microbenchmarks and sustained Ryzen measurements remain |
 | B8 | Develop tiled AVX2/FMA matrix kernels with scalar fallback and safe CPU/OS feature detection. | [~] Release x64 runtime CPUID/XGETBV dispatch, isolated AVX2 backward and tied-head backward (automatic), forward SIMD (opt-in), forced portable mode and parity tests passed Windows CI 50140726783. Opt-in FMA verified by Windows CI 50151452290 with actual fused execution; target-machine benefit remains unmeasured |
-| B9 | Optimize remaining hotspots when B7 justifies them. | [~] Tied LM-head backward AVX2 implemented and CI-verified; profile the new engine before optimizing attention, RoPE, cross-entropy, softmax, RMSNorm or AdamW/Lion. Preserve zero skipping, numerical contracts and disjoint gradient ownership; no assumed bottleneck order |
+| B9 | Optimize remaining hotspots when B7 justifies them. | [~] Tied LM-head backward AVX2, FMA and parallel AdamW/Lion CI-verified; grouped attention forward/backward parallelism implemented (CI pending). Profile before further RoPE, cross-entropy, softmax or RMSNorm work. Preserve zero skipping, numerical contracts and disjoint gradient ownership; no assumed bottleneck order |
 | B10 | Gradient accumulation and effective batch-size controls. | [ ] Separate microbatch, accumulation steps and optimizer steps; normalize gradients correctly, clip once per update, advance schedules once per update, and test equivalent batches, partial accumulation and resume behavior. |
 | B11 | Make long runs and large inputs bounded and measurable. | [~] 64-bit offsets and disk-backed token-ID mappings exist; loader enforces INT_MAX before corpus allocation and mapping checks available temporary disk capacity (Q4). Bounded streaming and end-to-end larger indexing remain. |
 | B12 | Extend architecture and activation capacity safely. | [ ] Current limits: vocab 32,768, dim 512, layers 16, heads 32, FFN 1,024, context 512, physical batch 16, projected activation/logit limit 192 MiB. Replace fixed limits only with checked sizes, resource-aware preflight, compatible format/version handling, allocation and numerical tests. Activation recomputation is conditional on measured need. |
@@ -414,7 +414,7 @@ The detailed backlog IDs remain stable. This section records the impact ranking 
 
 Keep the A1–A5 and Windows Release regression gates active throughout; A6/A7, A8–A13 and fault-injection work can preempt any phase if correctness is threatened. R1–R9 remain the readiness criteria, not a requirement to finish every research item. Narrow POSIX portability, activation recomputation, quantization and other conditional work may run independently when justified. No requirement to acquire a large corpus or train a full successor to validate software.
 
-**Current implementation focus:** G8 passed Windows CI 50145343341. Phase 3 profiling and GUI integration passed Windows CI 50148534103; Phase 4 FMA verified by CI 50151452290; optimizer block parallelism implemented, verification pending. The latest verified code baseline is [`07e9097`](https://github.com/legitkarma69-ship-it/Minima/commit/07e9097ee77c8dd649798c239e949a79f847f14c), [Windows x64 CI 50148534103](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50148534103), completed successfully December 17, 2026. No target-laptop sustained Release speedup has been established. See the [historical audit ledger](REPOSITORY_AUDIT.md#remediation-follow-up) for the earlier Q1–Q7 baseline; newer evidence here supersedes stale pending-status notes in that ledger.
+**Current implementation focus:** G8 passed Windows CI 50145343341. Phase 3 profiling and GUI integration passed Windows CI 50148534103; Phase 4 FMA verified by CI 50151452290; optimizer block parallelism passed CI 50154974649; grouped attention parallelism implemented, verification pending. The latest verified code baseline is [`b802195`](https://github.com/legitkarma69-ship-it/Minima/commit/b8021953108ae50241c92a5865b2457410ef2d3a), [Windows x64 CI 50154974649](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50154974649), completed successfully December 17, 2026. No target-laptop sustained Release speedup has been established. See the [historical audit ledger](REPOSITORY_AUDIT.md#remediation-follow-up) for the earlier Q1–Q7 baseline; newer evidence here supersedes stale pending-status notes in that ledger.
 
 ---
 
@@ -942,11 +942,35 @@ preserves the algorithm, scalar tails, zero skipping, accumulation contracts
 and worker ownership. No new heap buffers or checkpoint format changes.
 CI exercises all three kernel families, separately bounded fused tolerances,
 sampled FP64 gradient references, finite difference gradients, actual
-training and GUI routing. New CI pending. No assumed FMA speedup; compare
+training and GUI routing. CI 50151452290 passed. No assumed FMA speedup; compare
 matched sustained profiles and uninstrumented throughput before adoption.
 
-The backward dispatch benchmark additionally tests an exact cancellation fixture: fused evaluation produces -2^-46 where non-fused evaluation produces zero. This distinguishes executed arithmetic from the reported backend name; new CI verification pending.
+The backward dispatch benchmark additionally tests an exact cancellation fixture: fused evaluation produces -2^-46 where non-fused evaluation produces zero. This distinguishes executed arithmetic from the reported backend name; CI 50151452290 passed.
 
 ### Parallel optimizer updates (B6/B9)
 
-AdamW and Lion now use disjoint 16,384-element OpenMP blocks for tensors of at least 65,536 elements, bounded by the configured workers. Both passes retain original scalar arithmetic, and all tensors must pass preflight before any commit. Small tensors and one-thread builds remain serial. No new state or checkpoint format. The GUI thread control and G6 thread sweep apply automatically. The regression benchmark compares bitwise state across 1/2/4 threads, including partial blocks, nonfinite and overflow rejection and whole-model rollback. CI pending; sustained target-hardware benefit unmeasured.
+AdamW and Lion now use disjoint 16,384-element OpenMP blocks for tensors of at least 65,536 elements, bounded by the configured workers. Both passes retain original scalar arithmetic, and all tensors must pass preflight before any commit. Small tensors and one-thread builds remain serial. No new state or checkpoint format. The GUI thread control and G6 thread sweep apply automatically. The regression benchmark compares bitwise state across 1/2/4 threads, including partial blocks, nonfinite and overflow rejection and whole-model rollback. CI 50154974649 passed; sustained target-hardware benefit unmeasured.
+
+### Phase 4: parallel causal grouped attention (B9)
+
+Forward attention assigns independent batch/query-head pairs to OpenMP
+workers. Backward assigns batch/KV-group pairs; query heads sharing K/V
+gradients are processed in ascending order inside the same task. This
+avoids concurrent writes to shared K/V gradients, atomics and changes
+to reduction order. Each task uses bounded stack scratch (512 FP32
+scores, 2 KiB); the original arena scratch and serial path remain for
+small work, single-thread and non-OpenMP builds. No quadratic attention
+cache or additional arena allocation. Sequence limit and checkpoint
+format unchanged. Attention math remains scalar within each head;
+softmax and derivative recomputation are unchanged.
+
+The existing GUI thread setting applies automatically. Benchmark tests
+compare the pre-change serial reference against production forward and
+backward at 1/2/4 threads, MHA/GQA/MQA, partial workloads and contexts
+up to 512; verify exact output and repeated gradient accumulation.
+Existing full-model gradient and workspace tests remain. New CI pending.
+
+Optimizer benchmark CI 50154974649 passed: 918,272 parameters, two-thread
+AdamW 15.47 to 12.09 ms and Lion 20.82 to 11.33 ms; four-thread AdamW
+22.65 to 8.55 ms and Lion 21.81 to 8.91 ms. Separate serial samples vary;
+these are hosted kernel measurements, not Ryzen or whole-training gains.

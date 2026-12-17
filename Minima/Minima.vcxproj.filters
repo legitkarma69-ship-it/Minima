@@ -38,6 +38,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\cpu_backend.h"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="..\attention_kernels.h"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="..\matmul_avx2_kernels.h"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="..\lm_head_backward.h"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="..\matmul_forward.h"><Filter>Header Files</Filter></ClInclude>

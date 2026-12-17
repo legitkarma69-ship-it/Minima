@@ -1,5 +1,6 @@
 #include "backward.h"
 #include "cpu_backend.h"
+#include "attention_kernels.h"
 #include "rotary.h"
 #include "util.h"
 #include <math.h>
@@ -329,90 +330,6 @@ static float silu_derivative(float x) {
 // Causal multi-head attention backward
 // ------------------------------------------------------------------
 
-static void attention_backward(float* dqkv, const float* qkv,
-    const float* dout_attn, float* scores, int batch, int seq, int dim,
-    int n_heads, int n_kv_heads, int head_dim,
-    int kv_dim, int qkv_dim) {
-
-    const float scale = 1.0f / sqrtf((float)head_dim);
-
-    for (int b = 0; b < batch; b++) {
-        for (int h = 0; h < n_heads; h++) {
-            const int kv_head = h / (n_heads / n_kv_heads);
-            const float* token_base = qkv + (size_t)b * seq * qkv_dim;
-            const float* q_base = token_base + h * head_dim;
-            const float* k_base = token_base + dim + kv_head * head_dim;
-            const float* v_base = token_base + dim + kv_dim +
-                kv_head * head_dim;
-
-            float* dq_base = dqkv + (size_t)b * seq * qkv_dim +
-                h * head_dim;
-            float* dk_base = dqkv + (size_t)b * seq * qkv_dim +
-                dim + kv_head * head_dim;
-            float* dv_base = dqkv + (size_t)b * seq * qkv_dim +
-                dim + kv_dim + kv_head * head_dim;
-
-            for (int qi = 0; qi < seq; qi++) {
-                float max_score = -1.0e30f;
-                for (int kj = 0; kj <= qi; kj++) {
-                    float dot = 0.0f;
-                    const float* q = q_base + (size_t)qi * qkv_dim;
-                    const float* k = k_base + (size_t)kj * qkv_dim;
-                    for (int d = 0; d < head_dim; d++)
-                        dot += q[d] * k[d];
-                    scores[kj] = dot * scale;
-                    if (scores[kj] > max_score) max_score = scores[kj];
-                }
-
-                float sum = 0.0f;
-                for (int kj = 0; kj <= qi; kj++) {
-                    scores[kj] = expf(scores[kj] - max_score);
-                    sum += scores[kj];
-                }
-                const float inv_sum = 1.0f / sum;
-                for (int kj = 0; kj <= qi; kj++)
-                    scores[kj] *= inv_sum;
-
-                const float* do_h = dout_attn +
-                    (size_t)b * seq * dim + (size_t)qi * dim + h * head_dim;
-
-                /* Recompute the probability derivative from V to avoid a
-                   second sequence-sized scratch array. */
-                float weighted_sum = 0.0f;
-                for (int kj = 0; kj <= qi; kj++) {
-                    const float* v = v_base + (size_t)kj * qkv_dim;
-                    float value_dot = 0.0f;
-                    for (int d = 0; d < head_dim; d++)
-                        value_dot += do_h[d] * v[d];
-                    weighted_sum += scores[kj] * value_dot;
-
-                    float* dv = dv_base + (size_t)kj * qkv_dim;
-                    for (int d = 0; d < head_dim; d++)
-                        dv[d] += scores[kj] * do_h[d];
-                }
-
-                for (int kj = 0; kj <= qi; kj++) {
-                    const float* v = v_base + (size_t)kj * qkv_dim;
-                    float value_dot = 0.0f;
-                    for (int d = 0; d < head_dim; d++)
-                        value_dot += do_h[d] * v[d];
-                    const float ds = scores[kj] *
-                        (value_dot - weighted_sum) * scale;
-
-                    float* dq = dq_base + (size_t)qi * qkv_dim;
-                    float* dk = dk_base + (size_t)kj * qkv_dim;
-                    const float* q = q_base + (size_t)qi * qkv_dim;
-                    const float* k = k_base + (size_t)kj * qkv_dim;
-                    for (int d = 0; d < head_dim; d++) {
-                        dq[d] += ds * k[d];
-                        dk[d] += ds * q[d];
-                    }
-                }
-            }
-        }
-    }
-}
-
 // ------------------------------------------------------------------
 // Full backward pass
 // ------------------------------------------------------------------
@@ -540,7 +457,7 @@ void model_backward(Model* model, Gradients* grads, Activations* act,
         // Attention backward uses the preserved forward QKV cache.
         memset(act->dqkv, 0,
             n * (size_t)qkv_dim * sizeof(float));
-        MINIMA_PROFILE_KERNEL(KP_BACKWARD_ATTENTION, attention_backward(act->dqkv, qkv, act->dattn,
+        MINIMA_PROFILE_KERNEL(KP_BACKWARD_ATTENTION, minima_attention_backward(act->dqkv, qkv, act->dattn,
             act->attention_scores, batch, seq, dim, n_heads, n_kv_heads,
             head_dim, kv_dim, qkv_dim));
         MINIMA_PROFILE_KERNEL(KP_BACKWARD_ROPE, rotary_apply_qkv(act->dqkv, batch, seq, n_heads, n_kv_heads,

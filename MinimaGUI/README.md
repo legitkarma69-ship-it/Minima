@@ -149,3 +149,7 @@ previous GUI/profiler integration passed Windows CI 50148534103; the new
 FMA controls and kernels still require CI verification.
 
 AdamW and Lion parallelize large tensors using the existing worker-thread setting; no new toggle is needed. G6 reports optimizer stage timing. CI and target-device performance evidence for this change remain pending.
+
+### Parallel attention
+
+The existing CPU worker count now controls causal attention for sufficiently large workloads. Forward tasks own individual query heads, backward tasks own complete shared KV groups. No new toggle or checkpoint change. G6's forward_attention and backward_attention regions measure the effect; new CI and target-device performance remain pending.
