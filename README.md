@@ -254,7 +254,7 @@ Lifecycle: **configure → validate → prepare → train → evaluate → compa
 | G1 | Unique experiment and run IDs; isolated output directories and immutable configuration snapshots. | [~] Each training segment reserves a new metrics CSV/sidecar pair; GUI archives both before fresh and resumed runs. Schema 2 records token-partition fingerprints. Fingerprint-addressed tokenizer snapshots now preserve checkpoint vocabulary identity (Q3); independent run directories and persisted run identities remain. |
 | G2 | Artifact manifests and model library for raw/prepared/tokenized data, tokenizer, checkpoint, inference model, metrics, evaluation and report. | [~] Checkpoint/tokenizer hashes, rotation, configurable paths and immutable tokenizer snapshots exist. Add versioned model/run library, named immutable checkpoints, ancestry, compatible resume/chat/evaluate/export/fork, portable bundles, retention and atomic publication; verify corruption, failed writes, disk exhaustion and interrupted updates |
 | G3 | Reproducible run comparison and sweep planning. | [~] Comparison now ranks only within matching tokenizer, validation-token fingerprint, mixture, evaluation settings and step-grid groups. Unknown/legacy/incompatible runs remain visible but unranked. Compatibility grouping regression tests passed; BPB on a common held-out byte corpus remains. |
-| G4 | Diagnostics Lab and small fixed-data overfit tests. | [~] CLI gradients/KV checks, entropy, frequency loss, clipping logs and fixed-window loss/top-1 exist; G4 AdamW/Lion learning and shifted-validation control passed CI 49707431480. Add independent validation schedule (G8), per-layer gradient/weight norms, update-to-weight ratios, clipping saturation warnings, activation statistics, attention entropy, per-source validation and top-5/10; bound overhead and test against references |
+| G4 | Diagnostics Lab and small fixed-data overfit tests. | [~] CLI gradients/KV checks, entropy, frequency loss, clipping logs and fixed-window loss/top-1 exist; G4 AdamW/Lion learning and shifted-validation control passed CI 49707431480. G8 verified; sampled per-layer pre-update weight/post-clip gradient norms, clipping totals and saturation warning implemented (CI pending); update-to-weight ratios, activation statistics, attention entropy, per-source validation and top-5/10 remain |
 | G5 | Independent evaluation and scorecard tooling. | [~] G5 strict framing, 24 seeded paired probes plus 25-case human core, isolated scorecards and GUI launcher passed Windows CI 49712183343. Record the current trained checkpoint's human-scored held-out baseline; add common-byte BPB, grammar/completion, factual knowledge, semantics, instruction-following, conversation, reliability and rotating unseen tests. Distinguish objective, human and language-model metrics; keep evaluation out of training |
 | G6 | Benchmark and run reports. | [~] Q6 stage records, isolated CPU sweep, G6 OS peak working set/commit, process CPU seconds, hardware/build counters, multisource reports and GUI launcher passed CI (49714014052 and 50140726783). Record effective forward/backward/head backend, compile flags, thermal/power conditions, and sustained target-machine comparisons; avoid ranking incompatible workloads |
 | G7 | Controlled experiment queue and cancellation. | [~] Sequential persistent fresh-training queue, isolated artifacts, cooperative timeout/stop, explicit review and Windows job cleanup passed CI 50140726783. Extend to explicit resume/fork attempts, per-job GUI time budgets, controlled paired sweeps, backend/environment provenance and visual queue editing. No automatic adoption, retries or production overwrite |
@@ -414,7 +414,7 @@ The detailed backlog IDs remain stable. This section records the impact ranking 
 
 Keep the A1–A5 and Windows Release regression gates active throughout; A6/A7, A8–A13 and fault-injection work can preempt any phase if correctness is threatened. R1–R9 remain the readiness criteria, not a requirement to finish every research item. Narrow POSIX portability, activation recomputation, quantization and other conditional work may run independently when justified. No requirement to acquire a large corpus or train a full successor to validate software.
 
-**Current implementation focus:** G8 passed Windows CI 50145343341. Phase 3 profiling and GUI integration passed Windows CI 50148534103; Phase 4 FMA verified by CI 50151452290; optimizer block parallelism passed CI 50154974649; grouped attention passed CI 50156986285; cross-entropy passed CI 50158957628; batched RMSNorm passed CI 50163615930; RoPE/SwiGLU parallelism implemented, verification pending. The latest verified code baseline is [`0f6f5ae`](https://github.com/legitkarma69-ship-it/Minima/commit/0f6f5ae8a6f3add64fb9398077efd5712e6a197c), [Windows x64 CI 50163615930](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50163615930), completed successfully December 17, 2026. No target-laptop sustained Release speedup has been established. See the [historical audit ledger](REPOSITORY_AUDIT.md#remediation-follow-up) for the earlier Q1–Q7 baseline; newer evidence here supersedes stale pending-status notes in that ledger.
+**Current implementation focus:** G8 passed Windows CI 50145343341. Phase 3 profiling and GUI integration passed Windows CI 50148534103; Phase 4 FMA verified by CI 50151452290; optimizer block parallelism passed CI 50154974649; grouped attention passed CI 50156986285; cross-entropy passed CI 50158957628; batched RMSNorm passed CI 50163615930; RoPE/SwiGLU parallelism implemented, verification pending; Phase 5 sampled gradient diagnostics implemented, verification pending. The latest verified code baseline is [`0f6f5ae`](https://github.com/legitkarma69-ship-it/Minima/commit/0f6f5ae8a6f3add64fb9398077efd5712e6a197c), [Windows x64 CI 50163615930](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50163615930), completed successfully December 17, 2026. No target-laptop sustained Release speedup has been established. See the [historical audit ledger](REPOSITORY_AUDIT.md#remediation-follow-up) for the earlier Q1–Q7 baseline; newer evidence here supersedes stale pending-status notes in that ledger.
 
 ---
 
@@ -1052,3 +1052,26 @@ After RoPE/SwiGLU verification, close the initial kernel implementation
 pass and proceed to Phase 5 diagnostics. Keep sustained Release backend
 and thread sweeps open (G6/B7); further tuning is evidence-driven,
 not a prerequisite to implementing diagnostics or overnight controls.
+
+### Phase 5: sampled gradient diagnostics (G4)
+
+Tools > Gradient diagnostics enables read-only per-layer L2 norms of
+weights before the optimizer update and gradients after clipping. The tied
+embedding/output matrix and final RMSNorm are separate groups. Sample on
+the first update, local log boundaries, global validation boundaries,
+planned final update, or a stop observed before the optimizer. Publish
+only after successful optimizer commit; an unsampled stopping step is
+not reported as measured. Each sample includes global pre-clip norm,
+clip flag/limit, segment clipping count and actual committed updates.
+A >=90% clip fraction over at least 10 updates in a metrics interval
+emits a review warning, not an automatic hyperparameter recommendation.
+
+The CSV is <metrics path>.gradients.csv; the GUI archives it with metrics
+and metadata. Logs show sampled groups. The checkbox is session-only,
+off by default, and applies to direct training, not G6, G7 or diagnostics-only.
+Extra work is a read-only double-precision scan of weights/gradients only
+on sample steps; scratch is bounded by layer count, no checkpoint changes.
+The G8 integration test compares profiled/diagnostic checkpoint bytes
+against an uninstrumented split and verifies sample cadence and norm
+consistency. CI pending. Exact optimizer update ratios and persistent
+lifetime counters remain separate work; post-clip norms are not updates.

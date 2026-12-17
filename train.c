@@ -2,6 +2,8 @@
 
 #include "checkpoint.h"
 #include "forward.h"
+#include "gradient_diagnostics.h"
+#include <stdlib.h>
 
 #include <math.h>
 #include <stdio.h>
@@ -264,6 +266,24 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     if (fprintf(metrics,"step,train_loss,validation_loss,learning_rate,train_perplexity,validation_perplexity,elapsed_seconds,validation_step,validation_fresh\n") < 0 ||
         fflush(metrics) != 0)
         die("could not write metrics CSV header");
+    FILE* gradient_metrics=NULL;
+    if (options.gradient_diagnostics && !options.diagnostics_only) {
+        const size_t length=strlen(options.metrics_path);
+        static const char suffix[]=".gradients.csv";
+        if (length>SIZE_MAX-sizeof(suffix)) die("gradient diagnostics path too long");
+        char* path=malloc(length+sizeof(suffix));
+        if(!path) die("gradient diagnostics path allocation failed");
+        memcpy(path,options.metrics_path,length);
+        memcpy(path+length,suffix,sizeof(suffix));
+        gradient_metrics=fopen(path,"a");
+        if(!gradient_metrics || fseek(gradient_metrics,0,SEEK_END)!=0 ||
+            ftell(gradient_metrics)!=0)
+            die("gradient diagnostics CSV must be new or empty: %s",path);
+        if(fprintf(gradient_metrics,"step,group,layer,parameters,weight_l2_pre_update,gradient_l2_post_clip,global_gradient_l2_pre_clip,clipped,clip_limit,segment_clipped_steps,segment_updates\n")<0 ||
+            fflush(gradient_metrics)!=0) die("gradient diagnostics header write failed");
+        printf("Gradient diagnostics CSV: %s\n",path);
+        free(path);
+    }
     /* Use the same high-resolution monotonic clock as the stage profiler.
        GetTickCount64 can report zero elapsed time for short CPU benchmarks. */
     if (options.learning_baseline) {
@@ -324,6 +344,8 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     double gradient_norm_max = 0.0;
     int gradient_norm_count = 0;
     int clipped_steps = 0;
+    int64_t segment_clipped_steps=0;
+    int64_t last_gradient_sample=-1;
     float last_validation_loss=NAN;
     int64_t last_validation_step = -1;
     float last_reported_train_loss = NAN;
@@ -413,6 +435,18 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         gradient_norm_count++;
         if (gradient_was_clipped) clipped_steps++;
 
+        /* Sample on first update, planned final update, or either reporting
+           cadence. Read-only diagnostics are outside timed core stages.
+           A stop between samples does not fabricate a final measurement. */
+        const int64_t next_step=opt->step+1;
+        const bool sample_gradients=gradient_metrics &&
+            (local_step==0 || local_step==options.steps-1 ||
+             (local_step+1)%options.log_interval==0 ||
+             next_step%options.validation_interval==0 ||
+             stop_file_exists(options.stop_file));
+        GradientDiagnostics gradient_sample;
+        if(sample_gradients) minima_diag_collect(&gradient_sample,model,grads);
+
         // Use the next absolute optimizer step, independent of process restarts.
         stage_started = now_seconds();
         const int64_t scheduled_step = opt->step + 1;
@@ -436,6 +470,27 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         }
         *rng = next_rng;
         profile_optimizer_seconds += now_seconds() - stage_started;
+        if(gradient_was_clipped) ++segment_clipped_steps;
+        if(sample_gradients) {
+            last_gradient_sample=opt->step;
+            const long long committed=(long long)(opt->step-initial_step);
+            printf("Gradient diagnostics @ %lld (pre-update weights, post-clip gradients): global pre-clip %.6g, segment clipped %lld/%lld\n",
+                (long long)opt->step,gradient_norm,(long long)segment_clipped_steps,committed);
+            for(int i=0;i<gradient_sample.count;++i) {
+                const GradientDiagnosticGroup* group=&gradient_sample.groups[i];
+                const char* name=i==0?"tied_embedding":i==gradient_sample.count-1?"final_norm":"layer";
+                const int layer=i>0 && i<gradient_sample.count-1?i-1:-1;
+                const double wn=sqrt(group->weight_sq),gn=sqrt(group->gradient_sq);
+                printf("  %s %d: weights L2 %.6g | grads L2 %.6g | %zu parameters\n",
+                    name,layer,wn,gn,group->parameters);
+                if(fprintf(gradient_metrics,"%lld,%s,%d,%zu,%.17g,%.17g,%.17g,%d,%.9g,%lld,%lld\n",
+                    (long long)opt->step,name,layer,group->parameters,wn,gn,gradient_norm,
+                    gradient_was_clipped?1:0,options.grad_clip_norm,
+                    (long long)segment_clipped_steps,committed)<0)
+                    die("gradient diagnostics CSV row write failed");
+            }
+            if(fflush(gradient_metrics)!=0) die("gradient diagnostics CSV flush failed");
+        }
         stage_started = now_seconds();
         const bool manual_save_requested=consume_file_signal(options.save_file);
         if (opt->step % options.checkpoint_interval == 0 || manual_save_requested) {
@@ -521,6 +576,10 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
                 (long long)last_validation_step,validation_due ? 1 : 0) < 0 ||
                 fflush(metrics) != 0)
                 die("could not write metrics CSV row");
+            if(gradient_metrics && options.grad_clip_norm>0.0f &&
+                gradient_norm_count>=10 && (double)clipped_steps/gradient_norm_count>=0.9)
+                printf("DIAGNOSTIC: clipping affected %d/%d updates in this interval (>=90%%). Review gradient norms and compare isolated clip/LR trials; this alone does not establish a problem.\n",
+                    clipped_steps,gradient_norm_count);
             train_loss_sum=0.0; train_loss_count=0;
             gradient_norm_sum=0.0; gradient_norm_max=0.0;
             gradient_norm_count=0; clipped_steps=0;
@@ -533,6 +592,11 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     }
 
     const int64_t final_step = opt->step;
+    if(gradient_metrics) {
+        printf("Gradient diagnostics summary: segment clipped %lld/%lld; last sampled update %lld (no unsampled values inferred).\n",
+            (long long)segment_clipped_steps,(long long)(final_step-initial_step),(long long)last_gradient_sample);
+        if(fclose(gradient_metrics)!=0) die("could not close gradient diagnostics CSV");
+    }
     if (!options.diagnostics_only && (final_step == initial_step || final_step % options.checkpoint_interval != 0)) {
         stage_started = now_seconds();
         if (!checkpoint_archive_previous(checkpoint_path, options.checkpoint_retention))

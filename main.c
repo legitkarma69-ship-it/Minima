@@ -88,6 +88,7 @@ typedef struct {
     bool tokenizer_only;
     bool preflight_only;
     const char* cpu_backend;
+    bool gradient_diagnostics;
     bool profile_kernels;
     bool learning_baseline;
     bool allow_training_change;
@@ -145,6 +146,7 @@ static void print_usage(const char* exe) {
     printf("  --allow-training-change (explicitly allow changed data or batch/mix/clipping on resume)\n");
     printf("  --preflight-only (read-only resource estimate; no training or artifact writes)\n");
     printf("  --cpu-backend auto|portable|avx2-forward|avx2-fma (override inherited backend for this process)\n");
+    printf("  --gradient-diagnostics (sampled per-layer weight/gradient norms and clipping CSV)\n");
     printf("  --profile-kernels (opt-in training-only kernel wall-time report)\n");
     printf("  --learning-baseline (measure fixed-window loss and top-1 accuracy before/after training)\n");
     printf("  --diagnostics-only --help\n");
@@ -304,6 +306,7 @@ static bool write_run_metadata(const char* metrics_path,
         (unsigned long long)training_token_hash,
         (unsigned long long)validation_token_hash);
     META_PRINT("  \"metrics_policy\": \"independent-validation-v1\",\n");
+    META_PRINT("  \"gradient_diagnostics\": %s,\n",options->gradient_diagnostics?"true":"false");
     META_PRINT("  \"kernel_profile\": %s,\n  \"cpu_forward_backend\": \"%s\",\n  \"cpu_backward_backend\": \"%s\",\n",
         options->profile_kernels ? "true" : "false", minima_cpu_forward_backend_name(),
         minima_cpu_backend_name());
@@ -367,7 +370,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     o->optimizer=OPTIMIZER_ADAMW; o->optimizer_explicit=false;
     o->learning_rate_explicit=false;
     o->total_steps=DEFAULT_TOTAL_STEPS; o->total_steps_explicit=false;
-    o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false; o->allow_training_change=false; o->learning_baseline=false; o->profile_kernels=false; o->cpu_backend=NULL;
+    o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false; o->allow_training_change=false; o->learning_baseline=false; o->profile_kernels=false; o->gradient_diagnostics=false; o->cpu_backend=NULL;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
@@ -390,6 +393,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
         else if (strcmp(argv[i], "--preflight-only") == 0) o->preflight_only=true;
         else if (strcmp(argv[i], "--learning-baseline") == 0) o->learning_baseline=true;
         else if (strcmp(argv[i], "--profile-kernels") == 0) o->profile_kernels=true;
+        else if (strcmp(argv[i], "--gradient-diagnostics") == 0) o->gradient_diagnostics=true;
         else if (strcmp(argv[i], "--cpu-backend") == 0) {
             if (++i >= argc || (strcmp(argv[i],"auto") && strcmp(argv[i],"portable") &&
                 strcmp(argv[i],"avx2-forward") && strcmp(argv[i],"avx2-fma"))) die("--cpu-backend requires auto, portable, avx2-forward or avx2-fma");
@@ -568,6 +572,8 @@ static int parse_arguments(int argc, char** argv, bool* resume,
             corpus_paths[path_count++] = argv[i];
         }
     }
+    if (o->gradient_diagnostics && (o->chat_mode || o->tokenizer_only || o->preflight_only || *diagnostics_only))
+        die("--gradient-diagnostics requires training mode");
     if (o->profile_kernels && (o->chat_mode || o->tokenizer_only || o->preflight_only || *diagnostics_only))
         die("--profile-kernels requires training mode");
     if (o->learning_baseline && (o->chat_mode || o->tokenizer_only || o->preflight_only))
@@ -1537,6 +1543,7 @@ int main(int argc, char** argv) {
         .tokenizer_sample_bytes = options.tokenizer_sample_bytes,
         .tokenizer_spread = options.tokenizer_spread,
         .diagnostics_only = diagnostics_only,
+        .gradient_diagnostics = options.gradient_diagnostics,
         .profile_kernels = options.profile_kernels,
         .learning_baseline = options.learning_baseline,
         .corpus_mix = options.corpus_mix,

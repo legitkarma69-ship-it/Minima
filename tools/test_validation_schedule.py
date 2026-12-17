@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+import math
 import queue
 import subprocess
 import tempfile
@@ -58,17 +59,35 @@ def main():
                 "--metrics", str(root/(name+".csv"))] + (["--resume"] if resume else [])
         def run(name, steps, log, val, ckpt, resume=False, profile=False):
             subprocess.run(command(name,steps,log,val,ckpt,resume)+
-                           (["--profile-kernels"] if profile else [])+[str(corpus)],
+                           (["--profile-kernels", "--gradient-diagnostics"] if profile else [])+[str(corpus)],
                            cwd=root, check=True, timeout=120)
             return read_metrics(root/(name+".csv"))
         rows, fresh = run("whole", 11, 4, 3, root/"whole", profile=True)
         assert fresh == [3,6,9,11], fresh
+        with (root/"whole.csv.gradients.csv").open(newline="", encoding="utf-8") as stream:
+            diagnostics=list(csv.DictReader(stream))
+        assert sorted({int(d["step"]) for d in diagnostics}) == [1,3,4,6,8,9,11]
+        for step in [1,3,4,6,8,9,11]:
+            sample=[d for d in diagnostics if int(d["step"])==step]
+            assert [(d["group"],int(d["layer"])) for d in sample] == [
+                ("tied_embedding",-1),("layer",0),("final_norm",-1)]
+            assert sum(int(d["parameters"]) for d in sample)==18912
+            global_norm=float(sample[0]["global_gradient_l2_pre_clip"])
+            clipped=int(sample[0]["clipped"])
+            limit=float(sample[0]["clip_limit"])
+            expected=min(global_norm,limit) if clipped else global_norm
+            actual=math.sqrt(sum(float(d["gradient_l2_post_clip"])**2 for d in sample))
+            assert math.isclose(actual,expected,rel_tol=2e-6,abs_tol=1e-9), (step,actual,expected)
+            assert all(math.isfinite(float(d["weight_l2_pre_update"])) for d in sample)
+            assert all(int(d["segment_updates"])==step for d in sample)
+        assert json.loads((root/"whole.csv.meta.json").read_text())["gradient_diagnostics"] is True
         assert [int(r["step"]) for r in rows] == [3,4,6,8,9,11]
         rows, fresh = run("split_a", 5, 4, 3, root/"split")
         assert fresh == [3,5], fresh
         rows, fresh = run("split_b", 6, 4, 3, root/"split", True)
         assert fresh == [6,9,11], fresh
         assert (root/"whole"/"minima.model").read_bytes() == (root/"split"/"minima.model").read_bytes()
+        assert not (root/"split_a.csv.gradients.csv").exists()
         rows, fresh = run("bootstrap", 7, 2, 3, root/"bootstrap")
         assert fresh == [2,3,6,7], fresh
         assert [int(r["step"]) for r in rows if r["validation_fresh"] == "0"] == [4]
