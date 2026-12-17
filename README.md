@@ -20,6 +20,22 @@ The long-term objective is to build the best practical model-training software w
 
 The software should ultimately be useful beyond the first Minima checkpoint. Minima is the first intended beneficiary and a concrete way to prove the training environment works, but the training software is the central deliverable.
 
+## Current status
+
+**December 17, 2026** · [Verified engine and GUI revision](https://github.com/legitkarma69-ship-it/Minima/commit/f82e4cf980dea21804a4a7cd3c0588d30684fd4b) · [Next milestone](#next-implementation-milestone) · [Windows GUI guide](MinimaGUI/README.md)
+
+| Capability | Windows x64 evidence |
+|---|---|
+| Sampled gradient norms, clipping and measured update ratios | [50169271955](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50169271955) |
+| Activation distributions and causal attention entropy | [50171765807](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50171765807) |
+| V8 committed-target counts, source exposure and legacy migration | [50173446501](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50173446501) |
+| Fresh per-source validation loss, top-1/5/10 accuracy, sampled bits per byte and loss drop per active hour | [50181649187](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50181649187) |
+| Direct training time limits, session reports, comparable best checkpoints and timed resume | [50183234341](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50183234341) |
+
+**For an overnight session**, use [Training minutes](#overnight-training-and-comparable-best-checkpoints-f6f7) and the additional step count. A six-hour limit is 360 minutes. Reaching 10,000 updates in that time requires at most 2.16 seconds per update on average, with extra margin for setup and finalization. Sustained performance on the Ryzen 7 5700U remains unmeasured.
+
+**Readiness review.** Windows tests cover the core numerical paths, resume continuity, validation scheduling and GUI command routing. Open evidence includes interrupted writes and disk exhaustion, isolated run manifests, document-level leakage checks, sustained laptop measurements, a human-scored behavioral baseline, interactive desktop checks and objective interfaces. The [readiness gates](#software-readiness-gate) remain open for successor-model development.
+
 ## Permanent engineering principles
 
 These requirements apply to the application, not merely to Minima's eventual inference engine.
@@ -115,9 +131,9 @@ The current code also rejects corpus byte/token lengths above `INT_MAX`. Consequ
 2. For each run, record commit, model/corpus fingerprints, batch, sequence, optimizer, worker count, elapsed time, milliseconds per optimizer step, tokens/second, peak process memory, and thermal/power conditions.
 3. Repeat the best two settings for long enough to expose thermal throttling. Select the fastest sustainable setting, not the fastest first minute.
 4. Use the existing GUI worker and memory-budget controls. Change recommended defaults only after the benchmark demonstrates a sustainable improvement; retain CLI overrides.
-5. Extend existing stage profiling to individual kernels before changing them. Measure whether attention, optimizer, corpus/tokenizer work, or memory traffic limits the whole step.
+5. Use the existing `--profile-kernels` option in a separate diagnostic run. Keep gradient diagnostics disabled for throughput comparisons. Measure whether attention, optimizer, corpus/tokenizer work, or memory traffic limits the whole step.
 
-The first goal is a reliable performance baseline on this laptop. Model width, layer count, vocabulary, and corpus size should not be changed during that baseline experiment. The historical 819,840-parameter Debug run sustained approximately 583 target tokens/s (8,000 continuation updates, about 0.878 s/update at batch 4 x sequence 128). This is not a Release baseline and predates the new kernels. Compare Release portable, automatic backward AVX2, and opt-in forward AVX2 using identical workloads, then repeat the best configurations long enough to reveal thermal effects. Record actual backend selection and keep the existing production checkpoint untouched.
+The first goal is a reliable performance baseline on this laptop. Model width, layer count, vocabulary, and corpus size should not be changed during that baseline experiment. The historical 819,840-parameter Debug run sustained approximately 583 target tokens/s (8,000 continuation updates, about 0.878 s/update at batch 4 x sequence 128). This is not a Release baseline and predates the new kernels. Compare Release portable, automatic backward AVX2, opt-in forward AVX2 and opt-in AVX2/FMA using identical workloads, then repeat the best configurations long enough to reveal thermal effects. Record actual backend selection and keep the existing production checkpoint untouched.
 
 ## 1. Immediate priorities: correctness and CI
 
@@ -133,14 +149,14 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 | A6 | Keep exact-vocabulary preflight diagnostics distinct for invalid tokenizer versus a valid short vocabulary. | [~] `main.c` already reports trainer failure separately from valid shortfall with corrective guidance; retain the hard-target policy and explicitly regression-test the CLI failure path. |
 | A7 | Distinguish supported model configuration from comfortable resource envelope. | [~] Early automatic resource preflight and read-only `--preflight-only` report file metadata, exact parameter payloads, optimizer/restore staging, BPE planning allowance, disk capacity and Windows physical/commit availability (Q4; Windows x64 CI passed on `271c85c`). Actual allocator guards and measured target-machine envelope remain authoritative. |
 
-**Recommended sequence:** retain A1–A5 as regression gates; finish A6 and A7, then extend reliability coverage as below. Do not repeat completed fixes merely because an old roadmap mentioned them.
+**Continuous regression work.** Retain A1–A5 throughout the [implementation sequence](#implementation-sequence-dependency-aware). Continue A6 and A7 alongside feature work. Do not repeat completed fixes merely because an old roadmap mentioned them.
 
 ### Additional reliability requirements
 
 | ID | Task | Status / acceptance |
 |---|---|---|
 | A8 | Non-finite loss/gradient/update recovery and transactional optimizer state. | [~] AdamW/Lion prevalidate all tensors before commit; late-tensor rejection tests pass. Training samples with a tentative RNG and commits RNG only after the optimizer update succeeds; rejected updates restore the prior LR and save the previous step (Q5). Full fault injection remains. |
-| A9 | Resume equivalence and artifact durability. | [~] V7 extends checksummed V6 state with a training identity; V4–V6 remain readable. Changed data/mix/batch/sequence/clipping requires explicit `--allow-training-change`; legacy inputs are warned as unverified. One-thread segmented equivalence CI test passed (Q5, `54ff9a7`); failed writes and disk exhaustion coverage remain. |
+| A9 | Resume equivalence and artifact durability. | [~] V8 persists training identity and committed-target accounting. V4–V7 remain readable. Changed data/mix/batch/sequence/clipping requires explicit `--allow-training-change`; legacy inputs are warned as unverified. One-thread segmented equivalence CI test passed (Q5, `54ff9a7`); failed writes and disk exhaustion coverage remain. |
 | A10 | Broaden numerical and concurrency regression coverage. | [~] Existing C/Python tests cover gradients, optimizer rejection, tokenization, sampling and boundaries. Expand optimized/threaded paths, randomized shapes and failure injection. |
 | A11 | Verify Release x64 compiler/linker settings, dependencies and binary footprint. | [~] Engine project explicitly selects MaxSpeed and OpenMP. Measure actual compiler flags, executable size, runtime dependencies and numerical behavior. |
 | A12 | Investigate a narrow platform abstraction and Linux CLI sanitizer build; strengthen Windows CI. | [?] Windows workflow already has read permissions and timeout. POSIX engine, ASan/UBSan, optimized test matrix and reproducible dependency review remain conditional. |
@@ -163,7 +179,7 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 
 | ID | Task | Status / acceptance |
 |---|---|---|
-| B7 | Establish reproducible Release CPU microbenchmarks and per-kernel profiles. | [~] Isolated CPU sweep, forward/backward/tied-head reference parity benchmarks, repeated trials, binary/corpus hashes and stage timings implemented and CI-verified through `0518b9b`. Training-only kernel timing and backend provenance passed CI 50148534103; attention-specific microbenchmarks and sustained Ryzen measurements remain |
+| B7 | Establish reproducible Release CPU microbenchmarks and per-kernel profiles. | [~] Isolated CPU sweep, forward/backward/tied-head reference parity benchmarks, repeated trials, binary/corpus hashes and stage timings implemented and CI-verified through `0518b9b`. Training-only kernel timing and backend provenance passed CI 50148534103; attention parity benchmarks passed CI 50156986285. Sustained Ryzen measurements remain |
 | B8 | Develop tiled AVX2/FMA matrix kernels with scalar fallback and safe CPU/OS feature detection. | [~] Release x64 runtime CPUID/XGETBV dispatch, isolated AVX2 backward and tied-head backward (automatic), forward SIMD (opt-in), forced portable mode and parity tests passed Windows CI 50140726783. Opt-in FMA verified by Windows CI 50151452290 with actual fused execution; target-machine benefit remains unmeasured |
 | B9 | Optimize remaining hotspots when B7 justifies them. | [~] Tied LM-head backward AVX2, FMA and parallel AdamW/Lion CI-verified; grouped attention forward/backward parallelism passed CI 50156986285; cross-entropy row parallelism passed CI 50158957628; batched RMSNorm passed CI 50163615930; RoPE and SwiGLU parallelism passed CI 50164714668. Further kernel tuning requires sustained target-device measurements. Preserve zero skipping, numerical contracts and disjoint gradient ownership; no assumed bottleneck order |
 | B10 | Gradient accumulation and effective batch-size controls. | [ ] Separate microbatch, accumulation steps and optimizer steps; normalize gradients correctly, clip once per update, advance schedules once per update, and test equivalent batches, partial accumulation and resume behavior. |
@@ -240,7 +256,7 @@ Earlier model-size milestones remain useful experiment points, not final model t
 | F5 | Extend Auto settings into an explainable Compute Budget Advisor. | [ ] Use measured sustained throughput, hardware/thread/backend sweeps, token statistics, memory/disk preflight and candidate architecture/batch/context costs to estimate safe configurations for a user-selected wall-time/step/token budget. Include a 6-hour/10,000-step/100,000-global-step example, uncertainty and overhead margin; compare quality at matched budgets. Never silently change architecture, batch, context, seed, corpus or defaults; explicit adoption only |
 | F6 | Maintain explicit training state and step/token accounting. | [~] Global optimizer steps, segment throughput/token counts, clipping and LR logs exist. V8 persists committed target counts and exposure by source. Active-hour validation loss drop implemented. Comparable best checkpoints implemented. Microsteps remain. Legacy unknown counters must remain unknown rather than fabricated |
 
-| F7 | Overnight training mode and safe wall-clock stop. | [~] Direct CLI/GUI wall limits and automatic reports implemented for fresh/resumed sessions. Separate per-session step/time limits from global schedule; define elapsed-time/pause/preprocessing semantics and grace, finish at an optimizer boundary, save model/optimizer/RNG/schedule, preserve partial results and write a morning report. Optional Windows sleep prevention while training; test time/step/stop races, save failure and resume continuity. No promise of a hard deadline during an in-flight update or disk write. |
+| F7 | Overnight training mode and safe wall-clock stop. | [~] Direct fresh and resumed runs support independent step and time limits. Windows CI 50183234341 covered a timeout during pause, byte-identical continuation, manual stop and JSON reports. Open work includes save-failure injection, simultaneous stop/deadline tests and optional Windows sleep prevention. |
 | F8 | Multi-stage and curriculum training. | [ ] Version stage datasets, objective/optimizer transitions, accepted checkpoint ancestry, exposure budgets and independent evaluations; support explicit stage forks and measured source-weight experiments. Build the control infrastructure before committing to a full curriculum. |
 
 ## Experiment, artifact and diagnostics management (active software work)
@@ -254,7 +270,7 @@ Lifecycle: **configure → validate → prepare → train → evaluate → compa
 | G1 | Unique experiment and run IDs; isolated output directories and immutable configuration snapshots. | [~] Each training segment reserves a new metrics CSV/sidecar pair; GUI archives both before fresh and resumed runs. Schema 2 records token-partition fingerprints. Fingerprint-addressed tokenizer snapshots now preserve checkpoint vocabulary identity (Q3); independent run directories and persisted run identities remain. |
 | G2 | Artifact manifests and model library for raw/prepared/tokenized data, tokenizer, checkpoint, inference model, metrics, evaluation and report. | [~] Checkpoint/tokenizer hashes, rotation, configurable paths and immutable tokenizer snapshots exist. Add versioned model/run library, named immutable checkpoints, ancestry, compatible resume/chat/evaluate/export/fork, portable bundles, retention and atomic publication; verify corruption, failed writes, disk exhaustion and interrupted updates |
 | G3 | Reproducible run comparison and sweep planning. | [~] Comparison now ranks only within matching tokenizer, validation-token fingerprint, mixture, evaluation settings and step-grid groups. Unknown/legacy/incompatible runs remain visible but unranked. Compatibility grouping regression tests passed; BPB on a common held-out byte corpus remains. |
-| G4 | Diagnostics Lab and small fixed-data overfit tests. | [~] CLI gradients/KV checks, entropy, frequency loss, clipping logs and fixed-window loss/top-1 exist; G4 AdamW/Lion learning and shifted-validation control passed CI 49707431480. G8 verified; sampled per-layer pre-update weight/post-clip gradient norms, clipping totals, saturation warning and measured update-to-weight ratios verified by Windows CI 50169271955; sampled activation and causal per-head attention statistics passed Windows CI 50171765807; per-source validation and top-5/10 implemented, CI pending |
+| G4 | Diagnostics Lab and small fixed-data overfit tests. | [~] CLI gradients/KV checks, entropy, frequency loss, clipping logs and fixed-window loss/top-1 exist; G4 AdamW/Lion learning and shifted-validation control passed CI 49707431480. G8 verified; sampled per-layer pre-update weight/post-clip gradient norms, clipping totals, saturation warning and measured update-to-weight ratios verified by Windows CI 50169271955; sampled activation and causal per-head attention statistics passed Windows CI 50171765807; per-source validation, top-1/5/10 and sampled text BPB passed CI 50181649187. Common-byte evaluation remains separate |
 | G5 | Independent evaluation and scorecard tooling. | [~] G5 strict framing, 24 seeded paired probes plus 25-case human core, isolated scorecards and GUI launcher passed Windows CI 49712183343. Record the current trained checkpoint's human-scored held-out baseline; add common-byte BPB, grammar/completion, factual knowledge, semantics, instruction-following, conversation, reliability and rotating unseen tests. Distinguish objective, human and language-model metrics; keep evaluation out of training |
 | G6 | Benchmark and run reports. | [~] Q6 stage records, isolated CPU sweep, G6 OS peak working set/commit, process CPU seconds, hardware/build counters, multisource reports and GUI launcher passed CI (49714014052 and 50140726783). Record effective forward/backward/head backend, compile flags, thermal/power conditions, and sustained target-machine comparisons; avoid ranking incompatible workloads |
 | G7 | Controlled experiment queue and cancellation. | [~] Sequential persistent fresh-training queue, isolated artifacts, cooperative timeout/stop, explicit review and Windows job cleanup passed CI 50140726783. Extend to explicit resume/fork attempts, per-job GUI time budgets, controlled paired sweeps, backend/environment provenance and visual queue editing. No automatic adoption, retries or production overwrite |
@@ -301,7 +317,7 @@ Harness Lab's propose–probe–compare–retain approach is the seed for the br
 | ID | Feature | Status / notes |
 |---|---|---|
 | E3.1 | True pause/resume without terminating the engine process. | [x] GUI pause/resume signal is checked between optimizer steps; process and in-memory state are preserved. Windows CI integration test passed, including resume and completion. |
-| E3.2 | Show ETA, tokens processed, tokens/second, LR and best-checkpoint status. | [~] Segment progress and segment best implemented; lifetime tokens, comparable global best (F6), fresh/cached validation display (G8), overnight time/step progress (F7) and morning report remain |
+| E3.2 | Show ETA, tokens processed, learning rate and best-checkpoint status. | [~] Segment progress, fresh/cached graph labels, lifetime accounting, comparable best and session reports are available across the GUI, logs and artifacts. A live time-budget countdown and integrated report view remain open. |
 | E3.3 | Automatic checkpoint rotation with keep-best behavior. | [x] Keep 0-20 previous `checkpoints/minima.model` versions as `.prev.N` archives before fresh, scheduled, manual, and final-segment saves; default retention is 3, and the best-validation checkpoint remains separate. Rotation is tested for retention increases/decreases and disabled mode. |
 | E3.4 | Compare training runs using recorded configurations and metrics. | [x] Training segments write a JSON configuration sidecar beside a fresh metrics CSV. The Logs page Compare runs action exports a CSV and ranks best validation loss only within compatible evaluation groups (G3); legacy or incomparable runs are not ranked globally. |
 
@@ -313,7 +329,7 @@ Harness Lab's propose–probe–compare–retain approach is the seed for the br
 | E4.2 | Add token-probability inspection, generation history and reusable prompt templates. | [~] CLI next-token distribution diagnostics exist; interactive GUI inspection, history and templates remain. |
 | E4.3 | Save, load, and export conversations. | [ ] |
 | E4.4 | Implement basic EOS and stop-sequence handling; retain explicit stop semantics. | [x] EOS is sampleable, ends generation without returned text tokens, and respects minimum-token gating; decoded-byte stops and rendered chat trimming exist. CI covers both. Canonical structural/turn types remain F3/I3, not a duplicate basic EOS task. |
-| E4.5 | Run the held-out 25-question logic evaluation from the GUI, sequentially logging each isolated answer and preserving partial results. | [x] GUI launcher and streaming JSONL result output implemented; requires Python 3 via the Windows `py` launcher. |
+| E4.5 | Launch held-out behavioral evaluation from the GUI. | [x] Chat → Run G5 evaluation launches Behavior Lab with seeded probes and the 25-case human scorecard. Scoring the exploratory checkpoint remains G5 work. |
 
 ### 5.5 Diagnostics and organization
 
@@ -338,7 +354,7 @@ Harness Lab's propose–probe–compare–retain approach is the seed for the br
 |---|---|---|
 | E5.5 | Regression-test responsive layout, DPI, settings persistence and control validation. | [~] Preserve previously developed behavior; verify current Windows GUI with representative layouts and invalid inputs. |
 | E5.6 | Consolidate training monitor, cached plots, resource warnings, evaluation and diagnostics workflows. | [ ] Provide clear progress and failure states without UI stalls. |
-| E5.7 | Provide distinct, named smoke-test, reference and custom configurations. | [~] Basic defaults, Reliable defaults and Vocab 4096 presets plus profile import/export exist. Add explicit reproducible fixture/reference identities and effective configuration snapshots. |
+| E5.7 | Provide distinct, named smoke-test, reference and custom configurations. | [~] Six selectable training presets and profile import/export exist. Add explicit reproducible fixture/reference identities and effective configuration snapshots. |
 
 ## Software readiness gate
 
@@ -366,13 +382,13 @@ The detailed backlog IDs remain stable. This section records the impact ranking 
 
 | Rank | Work | Backlog / status |
 |---:|---|---|
-| 1 | Hardware-adaptive CPU engine and measured remaining hotspots | B4–B9, A11; portable/AVX2 and profiling verified; FMA implemented, verification and sustained throughput open |
+| 1 | Hardware-adaptive CPU engine and measured remaining hotspots | B4–B9, A11; portable/AVX2 and profiling verified; FMA verified by CI 50151452290. Sustained laptop throughput open |
 | 2 | Training-objective interfaces, canonical messages and assistant-target SFT | F1/F3/I3; planned |
 | 3 | Compute Budget Advisor | F5; planned |
 | 4 | Document-aware dataset quality and leakage prevention | B2/C5–C13; partial |
 | 5 | Gradient accumulation | B10; planned |
-| 6 | Validation correctness and advanced diagnostics/lifetime accounting | G8/G4/F6; partial, scheduling defect open |
-| 7 | Overnight training and safe duration/step limits | F7/G7; direct fresh/resumed wall limits implemented |
+| 6 | Validation correctness and advanced diagnostics/lifetime accounting | G8 scheduling verified. G4/F6 diagnostics and accounting verified for one batch per update |
+| 7 | Overnight training and safe duration/step limits | F7 direct sessions verified. G7 queued resume remains open |
 | 8 | Model library, checkpoint durability and reproducibility | G1/G2/A8–A13; partial |
 | 9 | Independent evaluation and common-byte BPB | G3–G5/I1; partial |
 | 10 | Persistent tokenized corpus cache | C13; planned |
@@ -414,7 +430,15 @@ The detailed backlog IDs remain stable. This section records the impact ranking 
 
 Keep the A1–A5 and Windows Release regression gates active throughout; A6/A7, A8–A13 and fault-injection work can preempt any phase if correctness is threatened. R1–R9 remain the readiness criteria, not a requirement to finish every research item. Narrow POSIX portability, activation recomputation, quantization and other conditional work may run independently when justified. No requirement to acquire a large corpus or train a full successor to validate software.
 
-**Current implementation focus:** G8 passed Windows CI 50145343341. Phase 3 profiling and GUI integration passed Windows CI 50148534103; Phase 4 FMA verified by CI 50151452290; optimizer block parallelism passed CI 50154974649; grouped attention passed CI 50156986285; cross-entropy passed CI 50158957628; batched RMSNorm passed CI 50163615930; RoPE/SwiGLU passed CI 50164714668; Phase 5 diagnostics build failed CI 50165870767 on MSVC fopen deprecation; fixed file opening and added actual update measurements (new CI pending). The latest verified code baseline is [`25fe208`](https://github.com/legitkarma69-ship-it/Minima/commit/25fe2085e39bdb9a0f8b23e64b69bc0a6fad6a18), [Windows x64 CI 50164714668](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50164714668), completed successfully December 17, 2026. No target-laptop sustained Release speedup has been established. See the [historical audit ledger](REPOSITORY_AUDIT.md#remediation-follow-up) for the earlier Q1–Q7 baseline; newer evidence here supersedes stale pending-status notes in that ledger.
+### Next implementation milestone
+
+**Phase 7 · Gradient accumulation (B10)** is the next proposed implementation. Keep the current default of one microbatch per optimizer update. For example, four microbatches of one sequence each at length 128 would contribute 512 target tokens to one update, matching the current batch-four example while reducing peak activation storage. Measure the actual memory and time cost before recommending a setting.
+
+1. Replay identical windows in identical order. Compare one batch of four against four microbatches of one for both AdamW and Lion. Check gradients, clipping, weights and moments with documented floating-point tolerances.
+2. Normalize by the actual target count, clip once and advance the optimizer, schedule and accounting once per committed update. Define partial-update and stop behavior before exposing the control.
+3. Test accumulation factor one against the current baseline. Verify deterministic one-thread resume at an update boundary, rejected-update rollback and compatibility checks when accumulation settings change.
+
+Run the [Ryzen Release benchmark](#first-hardware-tuning-pass) in parallel with this work. Preserve the exploratory checkpoint and use isolated trial directories. Phase 8 covers artifact isolation and recovery. Phase 9 uses measurements to inform the Compute Budget Advisor.
 
 ---
 
@@ -732,8 +756,10 @@ Keep the model/inference engine independent from the GUI, persistence, retrieval
 
 This is a compact reminder of important work already present. Reopen the relevant code/tests if behavior is in doubt, but do not add a second implementation simply because an old note still exists.
 
+- Independent validation cadence, fresh-only comparisons, per-source loss and sampled diagnostics. See [current evidence](#current-status).
+- V8 target accounting, comparable best checkpoints, overnight limits and automatic reports for direct training.
 - In-place logits/gradient buffer reuse for cross-entropy and backpropagation, with equivalence tests.
-- Portable blocked forward and tiled backward matrix kernels, reference fallbacks and parity benchmarks; runtime-gated Release x64 AVX2 backward and tied-head backward, experimental opt-in forward AVX2 and forced portable fallback, verified by CI 50140726783. FMA and sustained laptop speed remain open.
+- Portable blocked forward and tiled backward matrix kernels, reference fallbacks and parity benchmarks; runtime-gated Release x64 AVX2 backward and tied-head backward, experimental opt-in forward AVX2 and forced portable fallback, verified by CI 50140726783. Opt-in FMA passed CI 50151452290. Sustained laptop speed remains open.
 - G6 multisource CPU/resource benchmark, readable reports and GUI launcher; G7 persistent isolated fresh-job queue with cooperative cancellation and explicit review; Windows CI 50140726783 passed. Resume orchestration and broader model library remain open.
 - GUI Tools preflight, custom checkpoint/metrics paths, independent Learning/Behavior Labs, CPU benchmark launcher and queue controls exist; extend these instead of duplicating them.
 - Source-wise 95/5 validation holdout and existing boundary isolation. This is not the same as the still-planned document-aware split in B2.
@@ -745,10 +771,10 @@ This is a compact reminder of important work already present. Reopen the relevan
 - LR-schedule resume fix using explicit creation-time learning-rate configuration.
 - Sequence-length smoke-test correction while retaining the runtime guard.
 - Existing diagnostics, including token frequency, generation entropy, and JS divergence.
-- GUI **Basic defaults** reset for model, training, tokenizer, and generation controls while preserving the selected corpus list; Reliable defaults, Vocab 4096, Auto settings and independent tokenizer rebuild also exist.
+- GUI **Basic defaults** reset for model, training, tokenizer, and generation controls while preserving the selected corpus list; The preset dropdown also includes Fast / Reliable. Auto settings and independent tokenizer rebuild remain available.
 - Basic EOS generation termination, minimum-token gating and decoded-byte stop matching; chat output trimming and reply-token reservation.
 - Incremental BPE production tie-selection no longer scans historical reference ties; reference/hybrid encoding equivalence and adversarial chunk boundary tests.
-- Transactional AdamW/Lion non-finite rejection; V6/V7 checkpoint checksum and disk flush; 64-bit corpus file offsets and disk-backed token IDs.
+- Transactional AdamW/Lion non-finite rejection; V6–V8 checkpoint checksum and disk flush; 64-bit corpus file offsets and disk-backed token IDs.
 - Paired gradient-clipping experiment script, sample tokenizer benchmark, next-token distribution diagnostics, responsive/DPI GUI and cached graph rendering. Extend these rather than re-implementing them.
 
 ---
@@ -810,7 +836,7 @@ Five fixed production matmul shapes cover single-token projection, grouped QKV, 
 python tools/learning_lab.py --exe x64/Release/Minima.exe --output runs/learning_lab/local01
 ```
 
-Three isolated fresh runs (240 updates each, one thread, byte-only vocabulary 260, 32-wide one-layer model) use a synthetic 4,000-byte periodic fixture. Two AdamW runs share exactly the same 3,800 training bytes and differ only in the final 200 validation bytes; the matched tail repeats `abcd`, the shifted tail repeats unseen `wxyz`. Lion also runs the matched fixture. The gate requires substantial fixed-window loss reduction and top-1 accuracy on the learned pattern, a clear held-out distribution-shift gap, differing validation identities, and byte-identical V7 header/model/optimizer/RNG state excluding the final training identity/checksum in the AdamW pair. Every run retains raw logs, metrics, metadata, checkpoints, all three diagnostic CSVs, and a unified JSON report. The output directory must not exist. No existing corpus or checkpoint is used. Synthetic repeated-pattern validation measures memorization and same-pattern transfer, not natural-language reasoning or genuine out-of-distribution generalization.
+Three isolated fresh runs (240 updates each, one thread, byte-only vocabulary 260, 32-wide one-layer model) use a synthetic 4,000-byte periodic fixture. Two AdamW runs share exactly the same 3,800 training bytes and differ only in the final 200 validation bytes; the matched tail repeats `abcd`, the shifted tail repeats unseen `wxyz`. Lion also runs the matched fixture. The gate requires substantial fixed-window loss reduction and top-1 accuracy on the learned pattern, a clear held-out distribution-shift gap, differing validation identities, and byte-identical V8 header, weights, optimizer, RNG and accounting state excluding the final training identity/checksum in the AdamW pair. Every run retains raw logs, metrics, metadata, checkpoints, all three diagnostic CSVs, and a unified JSON report. The output directory must not exist. No existing corpus or checkpoint is used. Synthetic repeated-pattern validation measures memorization and same-pattern transfer, not natural-language reasoning or genuine out-of-distribution generalization.
 
 For ordinary training or diagnostics-only runs, `--learning-baseline` enables matched fixed-window loss and top-1 accuracy before and after the segment. The initial evaluation occurs before the segment timing clock and does not consume the sampling RNG. It is opt-in to avoid slowing normal training. The reported accuracy is next-token accuracy over sampled target positions (not unique held-out tokens or human-scored answers); ties select the lowest token ID.
 
@@ -887,7 +913,7 @@ Two-thread timings from CI 50138809730 (dense forward/backward) and 50140726783 
 | Tied head backward 512 x 128 x 4096 | n/a | 143.66 | 18.02 |
 | Tied head backward sparse 128 x 192 x 4096 | n/a | 10.43 | 1.97 |
 
-All associated parity tests passed. These are individual kernels, not full training speed or performance on the Ryzen 5700U. The 512 x 128 x 4096 tied-head shape represents the current exploratory model's batch/sequence and vocabulary. Next: independent validation scheduling, new per-kernel and sustained end-to-end Release measurements, then gated FMA and other measured hotspots. Preserve the user's current checkpoint and settings for controlled comparisons.
+All associated parity tests passed. These are individual kernels, not full training speed or performance on the Ryzen 5700U. The 512 x 128 x 4096 tied-head shape represents the current exploratory model's batch/sequence and vocabulary. Scheduling, kernel profiling and gated FMA have since passed CI. Sustained end-to-end Release measurements remain open. Preserve the user's current checkpoint and settings for controlled comparisons.
 
 ### G8 metrics contract: independent validation scheduling
 
@@ -1048,10 +1074,8 @@ four-thread forward 0.042875/0.013 ms, backward 0.1089/0.081175 ms.
 Backward benefit is mixed and absolute cost small. These hosted timings
 do not establish target-machine performance.
 
-After RoPE/SwiGLU verification, close the initial kernel implementation
-pass and proceed to Phase 5 diagnostics. Keep sustained Release backend
-and thread sweeps open (G6/B7); further tuning is evidence-driven,
-not a prerequisite to implementing diagnostics or overnight controls.
+RoPE/SwiGLU verification completed the initial kernel pass. Use sustained
+Release backend and thread sweeps (G6/B7) to choose further optimizations.
 
 ### Phase 5: sampled gradient diagnostics (G4)
 
@@ -1210,4 +1234,4 @@ checkpoint. Matching candidates are integrity checked and evaluated in
 temporary storage before training. Strict improvement replaces them.
 A candidate that cannot be verified stays untouched and the report shows
 a null comparable best. Primary resume selection is unchanged. Use one
-writer per checkpoint directory. Windows CI pending.
+writer per checkpoint directory. Windows CI 50183234341 passed.
