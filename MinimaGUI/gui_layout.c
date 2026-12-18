@@ -37,7 +37,7 @@ static BOOL is_tools_page_control(HWND child) {
     const int id = GetDlgCtrlID(child);
     return (id >= IDC_PREFLIGHT && id <= IDC_TOOLS_CANCEL) ||
         (id >= IDC_CHECKPOINT_PATH_LABEL && id <= IDC_QUEUE_REJECT) ||
-        (id >= IDC_CPU_BACKEND_SELECT && id <= IDC_SOURCE_WINDOWS);
+        (id >= IDC_CPU_BACKEND_SELECT && id <= IDC_EXTEND_PERCENT);
 }
 
 static BOOL CALLBACK apply_page_visibility(HWND child, LPARAM page_parameter) {
@@ -218,8 +218,12 @@ void gui_layout_layout_controls(HWND hwnd) {
     MoveWindow(GetDlgItem(hwnd,IDC_EXPANDED_VALIDATION),pad+scale_px(520),scale_px(158),scale_px(184),scale_px(32),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_SOURCE_WINDOWS_LABEL),pad+scale_px(714),scale_px(164),scale_px(126),scale_px(20),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_SOURCE_WINDOWS),pad+scale_px(842),scale_px(160),scale_px(68),scale_px(26),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_ALLOW_CHANGE),pad+scale_px(16),scale_px(208),inner-scale_px(32),scale_px(24),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_REUSE_TOKENIZER),pad+scale_px(16),scale_px(244),inner-scale_px(32),scale_px(24),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_ALLOW_CHANGE),pad+scale_px(16),scale_px(208),scale_px(538),scale_px(24),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_REUSE_TOKENIZER),pad+scale_px(16),scale_px(244),scale_px(538),scale_px(24),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_EXTEND_LABEL),pad+scale_px(562),scale_px(210),scale_px(230),scale_px(22),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_EXTEND_STEPS),pad+scale_px(798),scale_px(205),scale_px(112),scale_px(26),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_EXTEND_PERCENT_LABEL),pad+scale_px(562),scale_px(246),scale_px(230),scale_px(22),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_EXTEND_PERCENT),pad+scale_px(798),scale_px(241),scale_px(112),scale_px(26),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_CHECKPOINT_PATH_LABEL),pad+scale_px(16),scale_px(290),scale_px(160),scale_px(20),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_CHECKPOINT_PATH),pad+scale_px(180),scale_px(286),inner-scale_px(198),scale_px(26),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_METRICS_PATH_LABEL),pad+scale_px(16),scale_px(330),scale_px(160),scale_px(20),TRUE);

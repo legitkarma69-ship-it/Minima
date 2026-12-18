@@ -545,6 +545,10 @@ static void update_fresh_only_controls(void) {
     EnableWindow(g_lr_schedule,enabled);
     EnableWindow(g_weight_decay,enabled);
     EnableWindow(GetDlgItem(g_window,IDC_REUSE_TOKENIZER),enabled);
+    const BOOL extendable=!fresh && !InterlockedCompareExchange(&g_running,0,0);
+    EnableWindow(GetDlgItem(g_window,IDC_EXTEND_STEPS),extendable);
+    EnableWindow(GetDlgItem(g_window,IDC_EXTEND_PERCENT),extendable);
+    if (fresh) SetDlgItemTextW(g_window,IDC_EXTEND_STEPS,L"0");
     EnableWindow(GetDlgItem(g_window,IDC_ALLOW_CHANGE),!InterlockedCompareExchange(&g_running,0,0) && !fresh);
     if (fresh) SendDlgItemMessageW(g_window,IDC_ALLOW_CHANGE,BM_SETCHECK,BST_UNCHECKED,0);
 }
@@ -1523,6 +1527,13 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
     }
     const BOOL allow_change=training && resume &&
         SendDlgItemMessageW(g_window,IDC_ALLOW_CHANGE,BM_GETCHECK,0,0)==BST_CHECKED;
+    DWORD extension=0, percent=0;
+    if (training && resume && (!read_bounded_integer(GetDlgItem(g_window,IDC_EXTEND_STEPS),2147483647u,&extension) ||
+        (extension && (extension<2 || allow_change ||
+            !read_bounded_integer(GetDlgItem(g_window,IDC_EXTEND_PERCENT),100,&percent) || !percent)))) {
+        if (!g_gui_self_test) MessageBoxW(g_window,L"Use 0 for ordinary resume, or at least 2 extra steps with a peak of 1-100 percent. Leave intentional input change off.",L"Schedule extension",MB_ICONWARNING);
+        return;
+    }
     if (allow_change && !g_gui_self_test && MessageBoxW(g_window,L"Continue from saved optimizer/RNG state with changed training inputs? This is not an equivalent resume.",L"Intentional training change",MB_YESNO|MB_ICONWARNING)!=IDYES) return;
     wchar_t command[32768];
     if(chat_mode){
@@ -1563,6 +1574,14 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
         if(!end||*end||count<1||count>2147483647L){MessageBoxW(g_window,L"Enter a positive training-step count.",L"ProjectMinima",MB_ICONWARNING);return;}
         _snwprintf_s(command,_countof(command),_TRUNCATE,L"\"%s\" --steps %ld",g_engine_path,count);
         if(resume)wcscat_s(command,_countof(command),L" --resume");
+        if (extension) {
+            if ((DWORD)count > extension) {
+                if (!g_gui_self_test) MessageBoxW(g_window,L"Steps this run exceeds the schedule extension.",L"Schedule extension",MB_ICONWARNING);
+                return;
+            }
+            if (!append_option(command,_countof(command),L"--extend-schedule",GetDlgItem(g_window,IDC_EXTEND_STEPS)) ||
+                !append_option(command,_countof(command),L"--extension-percent",GetDlgItem(g_window,IDC_EXTEND_PERCENT))) return;
+        }
         if(preflight)wcscat_s(command,_countof(command),L" --preflight-only");
         if(diagnostics)wcscat_s(command,_countof(command),L" --diagnostics-only");
         if(training) {
@@ -1691,6 +1710,14 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
         return;
     }
 
+    if (extension) {
+        wchar_t prompt[512];
+        _snwprintf_s(prompt,_countof(prompt),_TRUNCATE,
+            L"Extend the completed cosine schedule by %lu steps? The next update starts at %lu%% of the saved base LR and decays to zero. Training writes to the selected checkpoint folder. Use a copy to keep the original.",
+            extension,percent);
+        if (!g_gui_self_test && MessageBoxW(g_window,prompt,L"Schedule extension",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES) return;
+        SetDlgItemTextW(g_window,IDC_EXTEND_STEPS,L"0");
+    }
     if (g_gui_self_test) {
         wcscpy_s(g_test_command,_countof(g_test_command),command);
         return;
@@ -2606,7 +2633,11 @@ static void create_controls(HWND hwnd) {
     CreateWindowW(L"BUTTON",L"Run diagnostics",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_DIAGNOSTICS,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Cancel utility",WS_CHILD|WS_TABSTOP|WS_DISABLED,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_TOOLS_CANCEL,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Allow intentional training input change on next resume",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_ALLOW_CHANGE,NULL,NULL);
-    CreateWindowW(L"BUTTON",L"Use active tokenizer candidate for fresh training (explicit override)",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_REUSE_TOKENIZER,NULL,NULL);
+    CreateWindowW(L"STATIC",L"Extend by steps (0 = off)",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_EXTEND_LABEL,NULL,NULL);
+    CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"0",WS_CHILD|WS_TABSTOP|ES_NUMBER,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_EXTEND_STEPS,NULL,NULL);
+    CreateWindowW(L"STATIC",L"Peak (% of saved base LR)",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_EXTEND_PERCENT_LABEL,NULL,NULL);
+    CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"10",WS_CHILD|WS_TABSTOP|ES_NUMBER,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_EXTEND_PERCENT,NULL,NULL);
+    CreateWindowW(L"BUTTON",L"Use active tokenizer for fresh training (explicit override)",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_REUSE_TOKENIZER,NULL,NULL);
     CreateWindowW(L"STATIC",L"Lab prompt",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LAB_PROMPT_LABEL,NULL,NULL);
     g_lab_prompt=CreateWindowW(L"EDIT",L"",WS_CHILD|WS_BORDER|WS_TABSTOP|ES_AUTOHSCROLL,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LAB_PROMPT,NULL,NULL);
     CreateWindowW(L"STATIC",L"Checkpoint folder (optional)",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_CHECKPOINT_PATH_LABEL,NULL,NULL);
@@ -2741,6 +2772,8 @@ static void create_controls(HWND hwnd) {
         SendMessageW(g_tooltip, TTM_SETMAXTIPWIDTH, 0, scale_px(320));
         SendMessageW(g_tooltip, TTM_SETDELAYTIME, TTDT_INITIAL, 500);
         add_tooltip(g_steps, L"Number of additional optimizer updates in this run.");
+        add_tooltip(GetDlgItem(hwnd,IDC_EXTEND_STEPS),L"Resume a completed cosine schedule only. Enter the full extension length here and set Steps to the portion to run now. Use 0 on later resumes.");
+        add_tooltip(GetDlgItem(hwnd,IDC_EXTEND_PERCENT),L"First added update uses this percentage of the checkpoint base learning rate. The last uses zero.");
         add_tooltip(g_total_steps, L"Global learning-rate schedule horizon for a fresh run. Resume restores the horizon stored in the checkpoint.");
         add_tooltip(g_log_interval, L"Optimizer steps between progress summaries. Long runs default to 1,000 steps; you can change this value at any time before training.");
         add_tooltip(g_batch_size, L"Sequences in each microbatch. Validation uses this batch size too.");
@@ -2814,7 +2847,7 @@ static void create_controls(HWND hwnd) {
         GetDlgItem(hwnd,IDC_REBUILD_TOKENIZER),GetDlgItem(hwnd,IDC_AUTO_SETTINGS),
         g_group_advanced,g_chat_input,GetDlgItem(hwnd,IDC_CHAT_SEND),GetDlgItem(hwnd,IDC_CHAT_STOP),g_eval_button,
         g_main_tabs,g_clear_chat,g_clear_logs,g_compare_runs_button,g_lab_prompt,
-        GetDlgItem(hwnd,IDC_PREFLIGHT),GetDlgItem(hwnd,IDC_DIAGNOSTICS),GetDlgItem(hwnd,IDC_EXPANDED_VALIDATION),GetDlgItem(hwnd,IDC_SOURCE_WINDOWS),GetDlgItem(hwnd,IDC_TOOLS_CANCEL),GetDlgItem(hwnd,IDC_ALLOW_CHANGE),GetDlgItem(hwnd,IDC_REUSE_TOKENIZER),g_checkpoint_directory,g_metrics_file,
+        GetDlgItem(hwnd,IDC_PREFLIGHT),GetDlgItem(hwnd,IDC_DIAGNOSTICS),GetDlgItem(hwnd,IDC_EXPANDED_VALIDATION),GetDlgItem(hwnd,IDC_SOURCE_WINDOWS),GetDlgItem(hwnd,IDC_EXTEND_STEPS),GetDlgItem(hwnd,IDC_EXTEND_PERCENT),GetDlgItem(hwnd,IDC_TOOLS_CANCEL),GetDlgItem(hwnd,IDC_ALLOW_CHANGE),GetDlgItem(hwnd,IDC_REUSE_TOKENIZER),g_checkpoint_directory,g_metrics_file,
         GetDlgItem(hwnd,IDC_LEARNING_BASELINE),GetDlgItem(hwnd,IDC_LEARNING_LAB),GetDlgItem(hwnd,IDC_LEARNING_REPORTS),GetDlgItem(hwnd,IDC_BEHAVIOR_REPORTS),
         GetDlgItem(hwnd,IDC_CPU_BACKEND_SELECT),GetDlgItem(hwnd,IDC_PROFILE_KERNELS),GetDlgItem(hwnd,IDC_GRADIENT_DIAGNOSTICS),GetDlgItem(hwnd,IDC_LIMIT_MINUTES),
         GetDlgItem(hwnd,IDC_BENCHMARK_THREADS),GetDlgItem(hwnd,IDC_BENCHMARK_STEPS),GetDlgItem(hwnd,IDC_BENCHMARK_REPEATS),GetDlgItem(hwnd,IDC_BENCHMARK_RUN),GetDlgItem(hwnd,IDC_CLIP_LAB),GetDlgItem(hwnd,IDC_BENCHMARK_REPORTS),GetDlgItem(hwnd,IDC_EVIDENCE_REPORT),
@@ -3326,9 +3359,13 @@ static int gui_self_test(HWND hwnd) {
     SendDlgItemMessageW(hwnd,IDC_LEARNING_BASELINE,BM_SETCHECK,BST_UNCHECKED,0);
     SendDlgItemMessageW(hwnd,IDC_RESUME,BM_SETCHECK,BST_CHECKED,0);test_click(hwnd,IDC_RESUME);
     REQUIRE_GUI(!IsWindowEnabled(g_lr) && IsWindowEnabled(GetDlgItem(hwnd,IDC_ALLOW_CHANGE)));
+    SetDlgItemTextW(hwnd,IDC_EXTEND_STEPS,L"1000000");
+    g_test_command[0]=0;test_click(hwnd,IDC_START);
+    REQUIRE_GUI(test_option(L"--extend-schedule",L"1000000") && test_option(L"--extension-percent",L"10") &&
+        !test_option(L"--total-steps",NULL) && test_field_equals(GetDlgItem(hwnd,IDC_EXTEND_STEPS),L"0"));
     SendDlgItemMessageW(hwnd,IDC_ALLOW_CHANGE,BM_SETCHECK,BST_CHECKED,0);
     g_test_command[0]=0;test_click(hwnd,IDC_START);
-    REQUIRE_GUI(test_option(L"--allow-training-change",NULL) && test_option(L"--resume",NULL));
+    REQUIRE_GUI(test_option(L"--allow-training-change",NULL) && test_option(L"--resume",NULL) && !test_option(L"--extend-schedule",NULL));
     test_preset(hwnd,3);
     SendDlgItemMessageW(hwnd,IDC_REUSE_TOKENIZER,BM_SETCHECK,BST_CHECKED,0);
     g_test_command[0]=0;test_click(hwnd,IDC_START);

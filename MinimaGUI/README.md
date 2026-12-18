@@ -123,6 +123,16 @@ Tools includes a session-only **Measure learning before and after training** che
 
 The [G5 evaluation](#held-out-evaluation) uses the selected checkpoint architecture, GUI resource limits and generation token limit. The portable build provides the runtime.
 
+### Extending a completed cosine schedule
+
+Ordinary **Resume** keeps the saved end step. To continue after cosine decay reaches zero, copy the entire checkpoint directory, select that copy and the original corpus files in order, enable **Resume**, and keep the original training inputs. Leave intentional input change off. The selected directory receives training saves and normal checkpoint rotation.
+
+In **Tools**, set **Extend by steps** to the full extra budget and **Peak (% of saved base LR)** to 1–100 (default 10). Set the training step count to the portion to run now. For example, extending step 100,000 by 10,000 with 500 steps this run stops at 100,500. The next ordinary resume can run up to 9,500 more steps. The extension field resets to 0 at launch. If no extended checkpoint was saved, request the extension again on the original completed checkpoint.
+
+The equivalent CLI options are `--resume --extend-schedule 10000 --extension-percent 10 --steps 500` alongside the normal matching model, corpus and checkpoint arguments and a new metrics path. Omit `--total-steps`. Use at least two added steps. The first new update peaks at the chosen fraction of the saved base LR (0.00003 for 10% of 0.0003). There is no warmup replay. Cosine decay reaches zero at the new endpoint. Further extensions use the most recently saved base LR. The default is a trial setting, with no guarantee of better validation loss.
+
+Global step, optimizer moments, sampling RNG and target counts carry forward. V8 stores the absolute peak step in its existing warmup field. The initiating metrics sidecar records `schedule_extension` with the old horizon, previous base rate, percentage, peak step and added budget. Active schedules, constant schedules, fallback archives, missing or changed training identities and combined input changes are rejected.
+
 ### Expanded validation
 
 Select the original checkpoint folder and training files in their original order. Match the batch size, accumulation, sequence length, clipping threshold, corpus mixture and source weights. Keep validation batches unchanged to reproduce the usual score. In **Tools**, leave **Windows/source** at 64 (range 1–4096) and click **Expanded validation**. The portable build includes the runtime. This works after the learning rate reaches zero. It evaluates a temporary checkpoint copy without training or changing the best checkpoint.

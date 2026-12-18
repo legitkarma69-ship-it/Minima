@@ -56,6 +56,8 @@ typedef struct {
     float beta1, beta2, epsilon;
     float grad_clip_norm;
     int expanded_windows;
+    int extension_steps, extension_percent;
+    float prior_base_lr;
     float trial_clip; /* negative outside isolated clipping experiments */
     int total_steps;
     bool total_steps_explicit;
@@ -136,6 +138,7 @@ static void print_usage(const char* exe) {
     printf("  --optimizer adamw|lion (Lion uses less optimizer memory; tune --lr)\n");
     printf("  --weight-decay FLOAT --beta1 FLOAT --beta2 FLOAT --epsilon FLOAT\n");
     printf("  --memory-budget-gb N (aggregate arena + tracked heap budget; 0 disables)\n");
+    printf("  --extend-schedule N [--extension-percent P]  completed cosine resume, N >= 2, P=1..100 (default 10)\n");
     printf("  --expanded-validation N (1-4096 held-out windows per source, requires --resume --diagnostics-only)\n");
     printf("  --trial-clip N (isolated clip-input.model only, see tools/clip_lab.py)\n");
     printf("  --grad-clip FLOAT (global gradient norm; 0 disables clipping)\n");
@@ -311,6 +314,10 @@ static bool write_run_metadata(const char* metrics_path,
     write_json_string(file, metrics_path);
     META_PRINT(",\n  \"tokenizer_hash\": \"%016llx\",\n  \"resumed\": %s,\n",
         (unsigned long long)tokenizer_hash, resumed ? "true" : "false");
+    if (options->extension_steps)
+        META_PRINT("  \"schedule_extension\": {\"previous_total_steps\": %lld, \"previous_base_lr\": %.9g, \"added_steps\": %d, \"peak_percent\": %d, \"peak_step\": %lld},\n",
+            (long long)optimizer->step, options->prior_base_lr, options->extension_steps,
+            options->extension_percent, (long long)optimizer->schedule_warmup_steps);
     META_PRINT("  \"initial_counted_targets\": %llu,\n  \"uncounted_steps\": %llu,\n",
         (unsigned long long)optimizer->accounting.counted_targets,
         (unsigned long long)optimizer->accounting.uncounted_steps);
@@ -374,6 +381,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     o->beta1=0.9f; o->beta2=0.95f; o->epsilon=1e-8f;
     o->beta1_explicit=false; o->beta2_explicit=false; o->epsilon_explicit=false;
     o->expanded_windows=0;
+    o->extension_steps=0; o->extension_percent=0; o->prior_base_lr=0.0f;
     o->grad_clip_norm=1.0f; o->trial_clip=-1.0f;
     o->log_interval=DEFAULT_LOG_INTERVAL; o->validation_batches=DEFAULT_VALIDATION_BATCHES;
     o->validation_interval=DEFAULT_LOG_INTERVAL;
@@ -554,6 +562,14 @@ static int parse_arguments(int argc, char** argv, bool* resume,
             o->learning_rate=parse_float_value("--lr",argv[i],1e-7f,1.0f);
             o->learning_rate_explicit=true;
         }
+        else if (strcmp(argv[i], "--extend-schedule") == 0) {
+            if (++i >= argc || o->extension_steps) die("specify --extend-schedule once with a step count");
+            o->extension_steps=(int)parse_long_value("--extend-schedule",argv[i],2,INT_MAX);
+        }
+        else if (strcmp(argv[i], "--extension-percent") == 0) {
+            if (++i >= argc || o->extension_percent) die("specify --extension-percent once with a percentage");
+            o->extension_percent=(int)parse_long_value("--extension-percent",argv[i],1,100);
+        }
         else if (strcmp(argv[i], "--expanded-validation") == 0) {
             if (++i >= argc) die("--expanded-validation requires a window count");
             o->expanded_windows=(int)parse_long_value("--expanded-validation",argv[i],1,4096);
@@ -606,6 +622,15 @@ static int parse_arguments(int argc, char** argv, bool* resume,
                 die("too many corpus paths (maximum 32)");
             corpus_paths[path_count++] = argv[i];
         }
+    }
+    if (o->extension_percent && !o->extension_steps)
+        die("--extension-percent requires --extend-schedule");
+    if (o->extension_steps) {
+        if (!*resume || *diagnostics_only || o->preflight_only || o->chat_mode || o->tokenizer_only ||
+            o->total_steps_explicit || o->allow_training_change || o->trial_clip >= 0 || !path_count)
+            die("--extend-schedule requires a training resume with explicit unchanged inputs and no --total-steps");
+        if (*steps > o->extension_steps) die("--steps exceeds the requested extension");
+        if (!o->extension_percent) o->extension_percent=10;
     }
     if (o->expanded_windows && (!*diagnostics_only || !*resume || !path_count ||
             o->chat_mode || o->preflight_only || o->learning_baseline))
@@ -1442,6 +1467,15 @@ int main(int argc, char** argv) {
         }
         if (!checkpoint_loaded)
             die("checkpoint load failed: current and previous checkpoint are invalid or incompatible");
+        if (options.extension_steps) {
+            if (resume_from_previous || !opt.training_identity || opt.training_identity != requested_identity ||
+                train_source_count != (size_t)user_path_count)
+                die("schedule extension requires the matching primary checkpoint and original training inputs");
+            if (opt.schedule_type != 0 || opt.step != opt.schedule_total_steps)
+                die("schedule extension requires a completed cosine schedule");
+            if (opt.step > INT_MAX - options.extension_steps)
+                die("extended schedule exceeds the supported global step limit");
+        }
         if (options.expanded_windows && (resume_from_previous || opt.training_identity != requested_identity ||
                 train_source_count != (size_t)user_path_count))
             die("expanded validation input mismatch: check original files, order, mixture, weights, batch, accumulation, sequence and clip");
@@ -1477,6 +1511,21 @@ int main(int argc, char** argv) {
         printf("Restored LR schedule: %s, base_lr=%.7g, warmup=%lld, total_steps=%lld\n\n",
             opt.schedule_type==0?"cosine":"constant", opt.schedule_base_lr,
             (long long)opt.schedule_warmup_steps, (long long)opt.schedule_total_steps);
+    }
+
+    if (options.extension_steps) {
+        /* V8 stores the absolute cosine peak and endpoint. Only future steps
+           are evaluated, so no historical warmup or optimizer state is replayed. */
+        options.prior_base_lr = opt.schedule_base_lr;
+        opt.schedule_base_lr = options.prior_base_lr * ((float)options.extension_percent / 100.0f);
+        if (!(opt.schedule_base_lr > 0.0f) || !isfinite(opt.schedule_base_lr))
+            die("invalid extension peak learning rate");
+        opt.schedule_warmup_steps = opt.step + 1;
+        opt.schedule_total_steps = opt.step + options.extension_steps;
+        opt.lr = opt.schedule_base_lr;
+        printf("Cosine extension: peak %.9g at step %lld (%d%% of %.9g), zero at step %lld\n",
+            opt.schedule_base_lr,(long long)opt.schedule_warmup_steps,options.extension_percent,
+            options.prior_base_lr,(long long)opt.schedule_total_steps);
     }
 
     if (options.trial_clip >= 0) {
