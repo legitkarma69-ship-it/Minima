@@ -120,12 +120,18 @@ def main():
     parser.add_argument("--corpus-mix", choices=("sqrt","equal","proportional"), default="sqrt")
     parser.add_argument("--source-weights")
     parser.add_argument("--backend",choices=("auto","portable","avx2-forward","avx2-fma"),default="auto")
-    a = parser.parse_args()
+    try:
+        evaluate(parser.parse_args())
+    except ValueError as exc:
+        parser.error(str(exc))
+
+
+def evaluate(a):
     folder, source, exe = a.output.resolve(), a.checkpoint_dir.resolve(), a.exe.resolve()
     paths = [path.resolve() for path in a.corpus]
     if (not 1 <= a.windows <= 4096 or len(paths)>32 or folder.is_relative_to(source)
             or any(not f.is_file() or not f.stat().st_size for f in paths)):
-        parser.error("Use 1-4096 windows, 1-32 original sources and a new folder outside checkpoints")
+        raise ValueError("Use 1-4096 windows, 1-32 original sources and a new folder outside checkpoints")
     model, tokenizer = resolve_checkpoint_pair(source, source)
     hashes = {str(f):sha256(f) for f in (exe,model,tokenizer,*paths)}
     folder.mkdir(parents=True, exist_ok=False)
@@ -157,6 +163,7 @@ def main():
     for row in report["sources"]:
         print(f"{row['source']}: loss {row['loss']:.5f}, top-1 {row['top1']:.2%}, {row['targets']} targets.")
     print(f"Validation report: {folder/'report.html'}", flush=True)
+    return report
 
 
 if __name__ == "__main__":

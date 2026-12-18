@@ -123,6 +123,18 @@ Tools includes a session-only **Measure learning before and after training** che
 
 The [G5 evaluation](#held-out-evaluation) uses the selected checkpoint architecture, GUI resource limits and generation token limit. The portable build provides the runtime.
 
+### Automatic multi-stage optimization
+
+Choose a completed cosine V8 checkpoint, the original corpus in order and matching training settings, including clipping, batch, accumulation, sequence, mixture and weights. Keep validation batches fixed. In **Tools**, select **Multi-stage search**. The portable build includes the runtime. Allow room for up to 20 screening folders and four additional finalist folders. Every candidate uses a private copy. The search leaves the selected model and settings unchanged.
+
+1. **Screen** every pair in the combined grid for **Trial steps** (default 100). The grid uses the opening portion of the **LR trial horizon** (default 10,000). Lower standard validation loss advances. Exact ties favor a peak not yet represented and then the lower trial number.
+2. **Continue** the best four saved candidates to five times the screening length, capped by the horizon. The horizon must exceed the screening length. The default 16-pair grid runs 16 × 100 + 4 × 400 = 3,200 optimizer updates. The four resumes keep their moments and schedule and must match on sampled windows.
+3. **Validate** the original checkpoint and all four finalists with **Windows/source** (default 64). Rank by pooled expanded loss, with ties sharing a rank. A negative delta means the finalist beat the original on this sample. These windows may overlap the screening sample. A small lead needs confirmation.
+
+Choose **Open experiment reports** and open `staged_search/gui-…/report.html`. The summary links to the grid and source scores. Only use results if `summary.json` says `completed`. `finalists.csv` contains scores and settings. To continue a finalist, select `final-N/checkpoints` with its clip and the original inputs, use ordinary Resume and leave **Extend by steps** at 0 while steps remain. Use the trial number for N, independent of rank. No candidate is automatically promoted.
+
+For CLI runs use `tools/staged_search.py` with the combined grid arguments below. Optional `--keep 4 --final-steps 500 --windows 64` sets the shortlist size, cumulative steps per finalist (up to 10,000 within the horizon) and expanded window cap. Use a new output directory.
+
 ### Comparing learning rates and clipping together
 
 Select a completed V8 cosine checkpoint and match its original files, order, weights, corpus mix, batch, accumulation, sequence and **Grad clip**. Keep validation batches fixed. In **Tools**, set **Trial steps** and **LR trial horizon**, then click **LR + clipping**. The portable build includes the runtime.

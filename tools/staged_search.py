@@ -1,0 +1,213 @@
+"""Screen cosine peaks and clipping limits, continue finalists, then score expanded samples."""
+import csv
+import math
+from copy import copy
+from pathlib import Path
+import shutil
+
+import clip_lab
+import expanded_validation
+from benchmark_training import invoke, sha256
+from evaluate_logic import resolve_checkpoint_pair
+
+
+def shortlist(rows, count):
+    # At an exact tie, try a different peak before another clip at the same peak.
+    chosen = []
+    seen = set()
+    remaining = list(rows)
+    while len(chosen) < count:
+        row = min(remaining, key=lambda r: (r["final_loss"], r["peak_percent"] in seen, r["trial"]))
+        chosen.append(row)
+        seen.add(row["peak_percent"])
+        remaining.remove(row)
+    return chosen
+
+
+def rank(rows, baseline):
+    rows.sort(key=lambda r: (r["expanded_loss"], r["trial"]))
+    for row in rows:
+        row["rank"] = 1 + sum(x["expanded_loss"] < row["expanded_loss"] for x in rows)
+        row["delta_vs_original"] = row["expanded_loss"] - baseline
+    return [r["trial"] for r in rows if r["rank"] == 1 and r["delta_vs_original"] < 0]
+
+
+def verify_inputs(hashes):
+    if any(sha256(Path(path)) != digest for path, digest in hashes.items()):
+        raise ValueError("Original inputs changed during staged optimization")
+
+
+def continue_trial(a, root, screen, common, row):
+    trial = row["trial"]
+    source = root/"screen"/f"trial-{trial}"/"checkpoints"
+    work = root/f"final-{trial}"
+    dest = work/"checkpoints"
+    dest.mkdir(parents=True)
+    model, tok = resolve_checkpoint_pair(source, source)
+    _, original_tok = resolve_checkpoint_pair(a.checkpoint_dir.resolve(), a.checkpoint_dir.resolve())
+    for path, name, expected in ((model, "minima.model", row["checkpoint_sha256"]),
+                                 (tok, "minima.bpe", screen["inputs"][str(original_tok)])):
+        shutil.copyfile(path, dest/name)
+        if sha256(dest/name) != expected:
+            raise ValueError("Screening checkpoint or tokenizer changed")
+    segment = copy(a)
+    segment.steps = a.final_steps - a.steps
+    cmd = common.copy()
+    for key in ("--steps","--log-interval","--checkpoint-interval","--validation-interval"):
+        cmd[cmd.index(key)+1] = str(segment.steps)
+    cmd[cmd.index("--grad-clip")+1] = str(row["clip"])
+    log, _ = invoke(cmd+[str(p.resolve()) for p in a.corpus], work)
+    reference = screen["matched_inputs"]
+    origin = reference["baseline"]["step"]
+    match, result = clip_lab.results(work, log, row["clip"], segment, row["peak_percent"],
+                                     screen["base_lr"], continued_from=origin)
+    if (match["baseline"]["step"] != origin+a.steps
+            or result["training_identity"] != row["training_identity"]
+            or not math.isclose(result["initial_loss"], row["final_loss"], abs_tol=1e-6)
+            or any(match[k] != reference[k] for k in ("training_token_hash","validation_token_hash",
+                   "tokenizer_hash","model","data","cpu_forward_backend","cpu_backward_backend","validation_policy"))):
+        raise ValueError("Continuation did not match the screened candidate")
+    # The weights and hence the baseline and first gradient now differ by candidate.
+    match.pop("baseline")
+    match.pop("first_gradient")
+    return match, dict(trial=trial, peak_percent=row["peak_percent"], clip=row["clip"],
+                       peak_lr=result["peak_lr"], screen_loss=row["final_loss"],
+                       standard_loss=result["final_loss"], targets=row["targets"]+result["targets"],
+                       clipped_steps=row["clipped_steps"]+result["clipped_steps"],
+                       checkpoint_sha256=sha256(dest/"minima.model"))
+
+
+def score(a, root, screen, row=None):
+    job = copy(a)
+    origin = screen["matched_inputs"]["baseline"]
+    expected_step = origin["step"]
+    loss = origin["validation_loss"]
+    job.output = root/"original"
+    if row is not None:
+        job.output = root/f"final-{row['trial']}"/"validation"
+        job.checkpoint_dir = job.output.parent/"checkpoints"
+        job.original_clip = row["clip"]
+        expected_step += a.final_steps
+        loss = row["standard_loss"]
+    model, _ = resolve_checkpoint_pair(job.checkpoint_dir.resolve(), job.checkpoint_dir.resolve())
+    expected_hash = row["checkpoint_sha256"] if row else screen["inputs"][str(model)]
+    measured = expanded_validation.evaluate(job)
+    if (measured["input_sha256"][str(model)] != expected_hash or measured["step"] != expected_step
+            or not math.isclose(measured["standard"]["loss"], loss, abs_tol=1e-6)
+            or any(measured["identity"][key] != screen["matched_inputs"][key]
+                   for key in ("training_token_hash","validation_token_hash","tokenizer_hash","model"))):
+        raise ValueError("Expanded evaluation disagrees with the expected checkpoint or reference")
+    coverage = [(r["index"], r["eligible_targets"], r["targets"]) for r in measured["sources"]]
+    return measured, coverage
+
+
+def publish(root, report):
+    rows = report["finalists"]
+    with (root/"finalists.csv").open("x", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    best = report["improving_leaders"]
+    message = ("Lowest expanded loss below the original · " + ", ".join(f"trial {n}" for n in best)
+               if best else "No finalist improved on the original checkpoint.")
+    table = "".join(
+        f'<tr><td>{r["rank"]}</td><td><a href="final-{r["trial"]}/validation/report.html">Trial {r["trial"]}</a></td>'
+        f'<td>{r["peak_percent"]}%</td><td>{r["clip"]:g}</td><td>{r["screen_loss"]:.7f}</td>'
+        f'<td>{r["standard_loss"]:.7f}</td><td>{r["expanded_loss"]:.7f}</td>'
+        f'<td>{r["delta_vs_original"]:+.7f}</td><td>{r["mean_source_loss"]:.7f}</td></tr>' for r in rows)
+    page = f"""<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Minima · Staged search</title>
+<style>body{{font:16px/1.55 system-ui;background:#f4f7fa;color:#17344b;margin:5vh auto;padding:0 3vw;max-width:1150px}}
+small,a,strong{{color:#006958}}h1{{margin:.25em 0}}p{{max-width:88ch}}div{{overflow:auto}}
+table{{border-collapse:collapse;width:100%;background:white;font-variant-numeric:tabular-nums}}
+td,th{{text-align:right;padding:.8em;white-space:nowrap;border-bottom:1px solid #d5e0e8}}
+thead{{background:#17344b;color:white}}</style>
+<small>PROJECT MINIMA · STAGED SEARCH · STEP {report["initial_step"]:,}</small>
+<h1>Learning rate and clipping</h1>
+<p><strong>{message}</strong></p>
+<p><a href="screen/report.html">{report["screen_count"]} combinations</a> ran for {report["screen_steps"]:,} updates each.
+The {len(rows)} finalists continued to {report["final_steps"]:,} updates on the same
+{report["horizon"]:,}-step extension. Total work was {report["total_updates"]:,} optimizer updates.</p>
+<p><a href="original/report.html">Original expanded loss</a> was <b>{report["original_loss"]:.7f}</b>
+on {report["expanded_targets"]:,} targets. A negative delta means lower loss than the original.</p>
+<div><table><thead><tr><th>Rank</th><th>Details</th><th>Peak</th><th>Clip</th><th>Screen</th>
+<th>Standard</th><th>Expanded</th><th>Δ vs original</th><th>Source mean</th></tr></thead>
+<tbody>{table}</tbody></table></div>
+<p>Screen and standard use the regular sample before and after continuation. Final ranks use pooled
+expanded loss. Source mean gives every file equal weight. Select a trial for its source scores.
+The samples share held-out data, so small differences need confirmation.</p>
+<p>The original is unchanged. To continue a finalist, use its final-N/checkpoints folder with its clip,
+original training inputs and ordinary Resume. Set Extend by steps to 0.
+Remaining schedule budget per finalist is {report["horizon"]-report["final_steps"]:,} updates.</p></html>"""
+    (root/"report.html").write_text(page, encoding="utf-8")
+    print(message, flush=True)
+
+
+def main():
+    parser = clip_lab.make_parser()
+    parser.description = __doc__
+    parser.add_argument("--keep", type=int, default=4)
+    parser.add_argument("--windows", type=int, default=64)
+    parser.add_argument("--final-steps", type=int, help="Cumulative updates per finalist (default 5x screening)")
+    a = parser.parse_args()
+    a.combined = a.staged = True
+    if a.horizon is None:
+        a.horizon = 10000
+    if a.final_steps is None:
+        a.final_steps = min(a.steps*5, a.horizon)
+    count = len(a.percentages or [5,10,20,40])*len(a.clips or set([a.original_clip,1,2,4,8]))
+    if (not 1 <= a.keep <= count or not 1 <= a.windows <= 4096
+            or not 1 <= a.steps <= 2000 or not a.steps < a.final_steps <= min(10000,a.horizon)):
+        parser.error("Use a longer final budget within the horizon (max 10000), 1-4096 windows and a valid shortlist")
+    root = a.output.resolve()
+    if root.is_relative_to(a.checkpoint_dir.resolve()):
+        parser.error("Output must be outside the original checkpoint folder")
+    root.mkdir(parents=True, exist_ok=False)
+    a.output = root/"screen"
+    total = count*a.steps + a.keep*(a.final_steps-a.steps)
+    summary = dict(schema_version=1, status="incomplete", stage="screen", screen_count=count,
+                   screen_steps=a.steps, final_steps=a.final_steps, horizon=a.horizon,
+                   total_updates=total, windows_per_source=a.windows, finalists=[])
+    def save():
+        clip_lab.save(root/"summary.json", summary)
+    save()
+    try:
+        print(f"Screening {count} pairs, then continuing {a.keep}. Total budget {total} updates.", flush=True)
+        screen, common = clip_lab.run(a, parser)
+        chosen = shortlist(screen["results"], a.keep)
+        summary.update(stage="continue", initial_step=screen["matched_inputs"]["baseline"]["step"],
+                       selected_trials=[r["trial"] for r in chosen])
+        save()
+        for row in chosen:
+            print(f"Continuing trial {row['trial']} to {a.final_steps} updates", flush=True)
+            match, result = continue_trial(a, root, screen, common, row)
+            if match != summary.setdefault("continuation_inputs",match):
+                raise ValueError("Continuation workload or sampled stream differs")
+            summary["finalists"].append(result)
+            save()
+        verify_inputs(screen["inputs"])
+        summary["stage"] = "expanded_validation"
+        save()
+        baseline, coverage = score(a, root, screen)
+        summary.update(original_loss=baseline["pooled"]["loss"], expanded_targets=baseline["pooled"]["targets"])
+        for row in summary["finalists"]:
+            measured, sample = score(a, root, screen, row)
+            if sample != coverage:
+                raise ValueError("Expanded validation coverage differs across candidates")
+            row.update(expanded_loss=measured["pooled"]["loss"], mean_source_loss=measured["mean_source_loss"])
+            save()
+        verify_inputs(screen["inputs"])
+        summary["improving_leaders"] = rank(summary["finalists"], summary["original_loss"])
+        publish(root, summary)
+        summary.update(status="completed", stage="finished")
+        save()
+        print(f"Staged search report: {root/'report.html'}", flush=True)
+    except (Exception,SystemExit) as error:
+        summary.update(status="failed", error=str(error))
+        save()
+        raise
+
+
+if __name__ == "__main__":
+    main()

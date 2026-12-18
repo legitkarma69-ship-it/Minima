@@ -17,7 +17,7 @@ def save(path, data):
     tmp.replace(path)
 
 
-def results(folder, log, clip, args, percent=None, base_lr=None):
+def results(folder, log, clip, args, percent=None, base_lr=None, continued_from=None):
     start = record(log, "LEARNING_BASELINE_JSON ")
     end = record(log, "LEARNING_FINAL_JSON ")
     perf = record(log, "PERF_TRAIN_JSON ")
@@ -30,12 +30,16 @@ def results(folder, log, clip, args, percent=None, base_lr=None):
             raise ValueError("Expected a fixed clipping trial rate")
     else:
         peak = train.pop("learning_rate")
-        ext = meta["schedule_extension"]
-        if (train["lr_schedule"] != "cosine" or ext["peak_percent"] != percent
-                or ext["previous_total_steps"] != start["step"]
-                or ext["peak_step"] != start["step"]+1 or ext["added_steps"] != args.horizon
-                or train["total_steps"] != start["step"]+args.horizon
-                or train["warmup_steps"] != ext["peak_step"]
+        origin = start["step"] if continued_from is None else continued_from
+        if continued_from is None:
+            ext = meta["schedule_extension"]
+            if (ext["peak_percent"] != percent or ext["previous_total_steps"] != origin
+                    or ext["peak_step"] != origin+1 or ext["added_steps"] != args.horizon):
+                raise ValueError("Unexpected extension settings")
+        elif "schedule_extension" in meta or start["step"] <= origin:
+            raise ValueError("Expected an ordinary resume of the screened schedule")
+        if (train["lr_schedule"] != "cosine" or train["total_steps"] != origin+args.horizon
+                or train["warmup_steps"] != origin+1
                 or not math.isclose(peak, base_lr*percent/100, rel_tol=1e-6)):
             raise ValueError("Unexpected cosine extension or peak")
     targets = args.batch * args.sequence * args.accumulation_steps * args.steps
@@ -174,7 +178,7 @@ The original checkpoint and settings are unchanged.</p></html>"""
     (out/"report.html").write_text(page, encoding="utf-8")
 
 
-def main():
+def make_parser():
     p = argparse.ArgumentParser(description=__doc__)
     for key in ("exe", "checkpoint-dir", "output"):
         p.add_argument("--"+key, type=Path, required=True)
@@ -195,7 +199,10 @@ def main():
     p.add_argument("--corpus-mix", choices=("sqrt","equal","proportional"), default="sqrt")
     p.add_argument("--source-weights")
     p.add_argument("--backend", choices=("auto","portable","avx2-forward","avx2-fma"), default="auto")
-    a = p.parse_args()
+    return p
+
+
+def run(a, p):
     if a.clips is not None and not a.combined:
         p.error("--clips requires --combined")
     a.lr_trials = a.lr_trials or a.combined
@@ -301,6 +308,8 @@ def main():
                 row["trial"] = i+1
             else:
                 row["loss_vs_control"] = row["final_loss"] - (rows[0] if rows else row)["final_loss"]
+            if getattr(a,"staged",False):
+                row["checkpoint_sha256"] = sha256(private/"minima.model")
             rows.append(row)
             save(out/"summary.json", report)
             print(f"  validation {row['final_loss']:.6f}, clipped {row['clipped_percent']:.1f}%", flush=True)
@@ -322,6 +331,7 @@ def main():
             print(f"Lowest loss vs starting checkpoint: {report['outcome']}. See {out/'report.html'}")
         print(f"Comparison saved to {out/'comparison.csv'}. Negative loss_vs_control is better. "
               "No settings changed.", flush=True)
+        return report, common
     except Exception as error:
         report.update(status="failed", error=str(error))
         save(out/"summary.json", report)
@@ -329,4 +339,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = make_parser()
+    run(parser.parse_args(), parser)
