@@ -96,7 +96,7 @@ def main():
         search = root/"search"
         run(lab+["--pause-after","2"])
         warm = search/"screen/trial-2/engine.log"
-        assert warm.read_text().count("Token cache hit:")==2
+        assert warm.read_text(encoding="utf-8",errors="replace").count("Token cache hit:")==2
         cache = next((root/"token-cache-v1").glob("*/*.bin"))
         cache.write_bytes(b"damaged")
         resume = lab+["--resume-search"]
@@ -116,13 +116,13 @@ def main():
         partial.mkdir()
         (partial/"evidence.txt").write_text("interrupted")
         run(resume+["--pause-after","16"])
-        assert "Token cache invalid" in (search/"screen/trial-3/engine.log").read_text()
+        assert "Token cache invalid" in (search/"screen/trial-3/engine.log").read_text(encoding="utf-8",errors="replace")
         assert state()["reused_units"]==2 and state()["stage"]=="continue"
         assert next((search/"screen").glob("trial-3.partial-*/evidence.txt")).read_text()=="interrupted"
         run(resume+["--pause-after","4"])
         assert state()["stage"]=="expanded_validation" and state()["reused_units"]==18
         run(resume)
-        assert "Token cache invalid" in (search/"screen/trial-3/engine.log").read_text()
+        assert "Token cache invalid" in (search/"screen/trial-3/engine.log").read_text(encoding="utf-8",errors="replace")
         assert state()["reused_units"]==22 and state()["new_units"]==3
         assert evidence.stat().st_mtime_ns==stamp
         run(resume,"already completed")
@@ -154,7 +154,7 @@ def main():
         run(lab,"FileExistsError")
         def seconds(log):
             return record(log,"PERF_ENGINE_JSON ")["corpus_encode_seconds"]
-        print("CI corpus encode seconds, uncached and warm cache:",seconds(direct_log),seconds(warm.read_text()))
+        print("CI corpus encode seconds, uncached and warm cache:",seconds(direct_log),seconds(warm.read_text(encoding="utf-8",errors="replace")))
         assert not (search/"screen/trial-1/checkpoints/clip-input.model").exists()
         run(small+["--pause-after","9"])
         run(small+["--resume-search"])
@@ -162,7 +162,7 @@ def main():
         assert multi["status"]=="completed" and multi["reused_units"]==9
         assert (multi["screen_steps"],multi["final_steps"],multi["total_updates"])==(2,10,64)
         assert multi["allocation"] == dict(screen=8,continuation=16,repeats=40,limit=64,unused=0)
-        assert "Token cache hit:" in (root/"multi/screen/trial-1/engine.log").read_text()
+        assert "Token cache hit:" in (root/"multi/screen/trial-1/engine.log").read_text(encoding="utf-8",errors="replace")
         assert len(multi["repeats"])==4 and len({r["ordered_window_hash"] for r in multi["repeats"]})==2
         for r in multi["finalists"]:
             primary = root/"multi"/f"final-{r['trial']}"/"validation/summary.json"
