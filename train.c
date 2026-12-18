@@ -544,6 +544,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     uint16_t* batch_targets;
 
     const int64_t initial_step = opt->step;
+    uint64_t window_hash = UINT64_C(14695981039346656037);
     const uint64_t initial_targets=opt->accounting.counted_targets;
     const uint64_t targets_per_update=(uint64_t)options.batch_size*options.sequence_length*options.accumulation_steps;
     if(!options.diagnostics_only && options.steps>0 &&
@@ -708,6 +709,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         /* Sample against a tentative RNG. Publish it only after the optimizer
            has committed the corresponding update. */
         Rng next_rng = *rng;
+        uint64_t next_hash = window_hash;
         TrainingAccounting next_accounting=opt->accounting;
         next_accounting.counted_targets+=targets_per_update;
         /* Complete every started group before servicing pause/save/stop.
@@ -722,6 +724,11 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
                 next_accounting.source_targets[source_index]+=(uint64_t)options.sequence_length;
                 const int max_start = source->train_tokens - options.sequence_length - 1;
                 const int start = source->train_start + rng_int(&next_rng, 0, max_start);
+                if (gradient_metrics) {
+                    /* Compare the ordered source and offset stream across trials. */
+                    next_hash = (next_hash ^ (uint64_t)source_index) * UINT64_C(1099511628211);
+                    next_hash = (next_hash ^ (uint64_t)start) * UINT64_C(1099511628211);
+                }
                 for (int t = 0; t < options.sequence_length; t++) {
                     batch_tokens[b * options.sequence_length + t] = all_ids[start + t];
                     batch_targets[b * options.sequence_length + t] = all_ids[start + t + 1];
@@ -814,6 +821,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             die("optimizer numerical update failed");
         }
         *rng = next_rng;
+        window_hash = next_hash;
         opt->accounting = next_accounting;
         profile_optimizer_seconds += now_seconds() - stage_started;
         if(gradient_was_clipped) ++segment_clipped_steps;
@@ -966,6 +974,8 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         }
     }
     if(gradient_metrics) {
+        printf("SAMPLED_WINDOWS_JSON {\"schema_version\":1,\"ordered_hash\":\"%016llx\"}\n",
+            (unsigned long long)window_hash);
         printf("Gradient diagnostics summary: segment clipped %lld/%lld; last sampled update %lld (no unsampled values inferred).\n",
             (long long)segment_clipped_steps,(long long)(final_step-initial_step),(long long)last_gradient_sample);
         const int gradient_close=fclose(gradient_metrics);

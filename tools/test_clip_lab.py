@@ -1,5 +1,8 @@
 """Windows integration with an exhausted tiny checkpoint and the portable runtime."""
 import argparse
+import math
+import shutil
+from clip_lab import rank_rates
 import json
 from pathlib import Path
 import subprocess
@@ -47,7 +50,40 @@ def main():
         assert all(row["targets"]==48 and 0<=row["clipped_steps"]<=3 for row in result["results"])
         assert result["results"][0]["loss_vs_control"]==0
         assert (root/"good/comparison.csv").exists()
+        rates = lab+["--lr-trials","--accumulation-steps","2"]
+        run(rates+["--horizon","2","--output","short"],"horizon must cover")
+        run(rates+["--percentages","10","10","--output","duplicate"],"distinct percentages")
+        run(lab+["--lr-trials","--output","bad"],"original training inputs")
+        assert not (root/"bad/comparison.csv").exists()
+        assert json.loads((root/"bad/summary.json").read_text())["status"]=="failed"
+        run(rates+["--horizon","9","--output","rates"])
+        report = json.loads((root/"rates/summary.json").read_text())
+        assert report["status"]=="completed" and report["horizon"]==9
+        assert len(report["matched_inputs"]["ordered_window_hash"])==16
+        rows = report["results"]
+        assert sorted(r["peak_percent"] for r in rows)==[5,10,20,40]
+        assert rows==sorted(rows,key=lambda r:r["final_loss"])
+        control = next(r for r in rows if r["peak_percent"]==10)
+        for row in rows:
+            assert row["targets"]==48 and row["clip"]==1
+            assert math.isclose(row["peak_lr"], report["base_lr"]*row["peak_percent"]/100,rel_tol=1e-6)
+            assert math.isclose(row["last_lr"],row["peak_lr"]*(1+math.cos(math.pi/4))/2,rel_tol=1e-6)
+            assert row["loss_vs_control"]==row["final_loss"]-control["final_loss"]
+        assert (root/"rates/comparison.csv").exists()
+        assert "Starting validation loss" in (root/"rates/report.html").read_text(encoding="utf-8")
+        # Verify the exact checkpoint against a direct production extension.
+        shutil.copytree(source,root/"direct")
+        run(base+["--resume","--checkpoint-dir","direct","--extend-schedule","9",
+                  "--steps","3","--metrics","direct.csv",str(corpus)])
+        trial = root/"rates"/f"trial-{control['trial']}"/"checkpoints"
+        assert sha256(trial/"minima.model")==sha256(root/"direct/minima.model")
+        active = [str(trial) if arg==str(source) else arg for arg in rates]
+        run(active+["--output","active"],"completed cosine schedule")
+        tied = dict(results=[dict(peak_percent=n,final_loss=3,loss_drop=-1) for n in (5,10)])
+        rank_rates(tied)
+        assert tied["lowest_loss_percentages"]==[5,10] and tied["outcome"]=="worse"
         assert initial==inventory()
+        print("Isolated cosine rates, direct extension parity and ranking passed.")
         print("Isolated V8 clipping trials, input guards and checkpoint preservation passed.")
 
 

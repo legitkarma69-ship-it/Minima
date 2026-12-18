@@ -145,5 +145,8 @@ extern HWND g_status_bar;
 #define IDC_EXTEND_STEPS 1122
 #define IDC_EXTEND_PERCENT_LABEL 1123
 #define IDC_EXTEND_PERCENT 1124
+#define IDC_LR_LAB 1125
+#define IDC_LR_HORIZON_LABEL 1126
+#define IDC_LR_HORIZON 1127
 #endif
 

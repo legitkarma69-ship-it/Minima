@@ -251,7 +251,7 @@ Earlier model-size milestones remain useful experiment points, not final model t
 | ID | Task | Status / acceptance |
 |---|---|---|
 | F1 | Maintain a configurable autoregressive reference training objective and separate objective-specific target preparation from the optimizer. | [~] Existing next-token training is the baseline; establish narrow interfaces without building speculative architectures. |
-| F2 | Add controlled learning-rate, effective-batch, initialization, clipping and optimizer experiment support. | [~] [Compare clipping](#controlled-clipping-trials) runs isolated trials from a trained checkpoint, including completed schedules; extend it to other sweeps and declared comparison budgets. |
+| F2 | Add controlled learning-rate, effective-batch, initialization, clipping and optimizer experiment support. | [~] [Compare clipping](#controlled-clipping-trials) and [compare learning rates](#comparing-learning-rates) run isolated trials with matched budgets. Other sweeps remain open. |
 | F3 | Prepare an assistant-target SFT path and versioned text message serializer. | [ ] Test canonical roles/turn endings/EOS, assistant-target masking and normalization over valid targets, empty/truncated/packed examples, gradients, objective-specific held-out evaluation and checkpoint-derived fine-tuning forks. Share serialization with chat; verify tiny fixtures before full conversational training |
 | F4 | Preserve independent tokenizer rebuild, Basic defaults and Auto settings workflows. | [~] Existing GUI workflows are implemented/documented; add regression coverage for corpus preservation, tokenizer/checkpoint compatibility and estimate behavior. Auto settings currently estimates a token pass from source bytes using an approximate bytes/token ratio; it does not change architecture, batch or sequence length. |
 | F5 | Extend Auto settings into an explainable Compute Budget Advisor. | [ ] Use measured sustained throughput, hardware/thread/backend sweeps, token statistics, memory/disk preflight and candidate architecture/batch/context costs to estimate safe configurations for a user-selected wall-time/step/token budget. Include a 6-hour/10,000-step/100,000-global-step example, uncertainty and overhead margin; compare quality at matched budgets. Never silently change architecture, batch, context, seed, corpus or defaults; explicit adoption only |
@@ -448,6 +448,16 @@ Minima reuses one microbatch of activations, normalizes derivatives over all tar
 For paired clipping trials, pass the same factor via `-AccumulationSteps` to `tools/compare_gradient_clipping.ps1`. It defaults to 1.
 
 Factor one preserves the existing V8 training identity. Use the same factor on resume. Changing it requires an intentional training change. Use separate checkpoint directories for experiments. The Windows validation schedule test compares AdamW and Lion weights and moments (absolute tolerance 2e-7, relative 2e-5), clipping, counts and byte-identical one-thread split resumes.
+
+### Comparing learning rates
+
+Select a completed cosine V8 checkpoint, its original files in order and the same batch, accumulation, sequence length, clip, corpus mix and source weights. Keep validation batches fixed. In **Tools**, set **Trial steps** (default 100, range 1–2000) and **LR trial horizon** (default 10,000, at least 2 and at least the trial length). Click **Compare learning rates**. The portable build includes the runtime.
+
+Each of four sequential runs starts from a separate copy with the same optimizer and RNG state. Peaks are 5%, 10%, 20% and 40% of the saved base rate. The default runs 400 updates total, each trial covering the first 100 updates of a 10,000-step extension. Set the horizon to your planned extension length. The separate **Extend by steps** field applies only to actual training. No trial replaces your checkpoint or changes your settings.
+
+Under **Open experiment reports**, open `lr_lab/gui-…/report.html`. Lower final validation loss ranks first. Negative deltas favor the candidate over the starting model or the 10% control. A first-place trial can still be worse than the original. Ties share a rank. Confirm close results with expanded validation on the saved `trial-N/checkpoints` folders before a long run. Allow disk space for all trial checkpoints and logs.
+
+`comparison.csv` and `summary.json` include per-trial data and comparison results. The runner checks input hashes, the baseline, first gradient, ordered sampled-window fingerprint, final RNG state and equal target counts. Use only completed comparisons. For custom peaks use `tools/clip_lab.py --lr-trials --steps 100 --horizon 10000 --percentages 5 10 15 20` with `--exe`, `--checkpoint-dir`, a new `--output` outside checkpoints, matching settings and `--corpus` files. Supply 2–8 distinct integer percentages from 1 to 100 including 10.
 
 ### Extending a completed cosine schedule
 

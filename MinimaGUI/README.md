@@ -123,6 +123,16 @@ Tools includes a session-only **Measure learning before and after training** che
 
 The [G5 evaluation](#held-out-evaluation) uses the selected checkpoint architecture, GUI resource limits and generation token limit. The portable build provides the runtime.
 
+### Comparing learning rates
+
+Select a completed cosine V8 checkpoint, its original files in order and the same batch, accumulation, sequence length, clip, corpus mix and source weights. Keep validation batches fixed. In **Tools**, set **Trial steps** (default 100, range 1–2000) and **LR trial horizon** (default 10,000, at least 2 and at least the trial length). Click **Compare learning rates**. The portable build includes the runtime.
+
+Each of four sequential runs starts from a separate copy with the same optimizer and RNG state. Peaks are 5%, 10%, 20% and 40% of the saved base rate. The default runs 400 updates total, each trial covering the first 100 updates of a 10,000-step extension. Set the horizon to your planned extension length. The separate **Extend by steps** field applies only to actual training. No trial replaces your checkpoint or changes your settings.
+
+Under **Open experiment reports**, open `lr_lab/gui-…/report.html`. Lower final validation loss ranks first. Negative deltas favor the candidate over the starting model or the 10% control. A first-place trial can still be worse than the original. Ties share a rank. Confirm close results with expanded validation on the saved `trial-N/checkpoints` folders before a long run. Allow disk space for all trial checkpoints and logs.
+
+`comparison.csv` and `summary.json` include per-trial data and comparison results. The runner checks input hashes, the baseline, first gradient, ordered sampled-window fingerprint, final RNG state and equal target counts. Use only completed comparisons. For custom peaks use `tools/clip_lab.py --lr-trials --steps 100 --horizon 10000 --percentages 5 10 15 20` with `--exe`, `--checkpoint-dir`, a new `--output` outside checkpoints, matching settings and `--corpus` files. Supply 2–8 distinct integer percentages from 1 to 100 including 10.
+
 ### Extending a completed cosine schedule
 
 Ordinary **Resume** keeps the saved end step. To continue after cosine decay reaches zero, copy the entire checkpoint directory, select that copy and the original corpus files in order, enable **Resume**, and keep the original training inputs. Leave intentional input change off. The selected directory receives training saves and normal checkpoint rotation.
