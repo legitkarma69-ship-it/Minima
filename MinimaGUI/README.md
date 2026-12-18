@@ -2,6 +2,10 @@
 
 The frontend is a separate native Win32 application written in C. It launches `Minima.exe` as a child process and communicates through standard input/output plus small filesystem signals. The UI does not link into or execute model/training code. Training and inference remain in the engine process, so the window stays responsive.
 
+## Gradient accumulation
+
+**Batch** sets the number of sequences in memory. **Accum** (1–64, default 1) sets how many microbatches contribute to each optimizer step. Batch 4, Accum 4 and Seq 128 process 2,048 targets per update. Validation uses Batch and Val batches independently. Training profiles save Accum, and applying a model preset resets it to 1. Match the original setting when resuming. Pause, stop and save wait for the current update to finish.
+
 ## Build
 
 1. Open `Minima.sln` in Visual Studio 2022.

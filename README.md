@@ -182,7 +182,7 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 | B7 | Establish reproducible Release CPU microbenchmarks and per-kernel profiles. | [~] Isolated CPU sweep, forward/backward/tied-head reference parity benchmarks, repeated trials, binary/corpus hashes and stage timings implemented and CI-verified through `0518b9b`. Training-only kernel timing and backend provenance passed CI 50148534103; attention parity benchmarks passed CI 50156986285. Sustained Ryzen measurements remain |
 | B8 | Develop tiled AVX2/FMA matrix kernels with scalar fallback and safe CPU/OS feature detection. | [~] Release x64 runtime CPUID/XGETBV dispatch, isolated AVX2 backward and tied-head backward (automatic), forward SIMD (opt-in), forced portable mode and parity tests passed Windows CI 50140726783. Opt-in FMA verified by Windows CI 50151452290 with actual fused execution; target-machine benefit remains unmeasured |
 | B9 | Optimize remaining hotspots when B7 justifies them. | [~] Tied LM-head backward AVX2, FMA and parallel AdamW/Lion CI-verified; grouped attention forward/backward parallelism passed CI 50156986285; cross-entropy row parallelism passed CI 50158957628; batched RMSNorm passed CI 50163615930; RoPE and SwiGLU parallelism passed CI 50164714668. Further kernel tuning requires sustained target-device measurements. Preserve zero skipping, numerical contracts and disjoint gradient ownership; no assumed bottleneck order |
-| B10 | Gradient accumulation and effective batch-size controls. | [ ] Separate microbatch, accumulation steps and optimizer steps; normalize gradients correctly, clip once per update, advance schedules once per update, and test equivalent batches, partial accumulation and resume behavior. |
+| B10 | Gradient accumulation and effective batch-size controls. | [x] Separate microbatch, accumulation steps and optimizer steps; normalize gradients correctly, clip once per update, advance schedules once per update, and test equivalent batches, partial accumulation and resume behavior. |
 | B11 | Make long runs and large inputs bounded and measurable. | [~] 64-bit offsets and disk-backed token-ID mappings exist; loader enforces INT_MAX before corpus allocation and mapping checks available temporary disk capacity (Q4). Bounded streaming and end-to-end larger indexing remain. |
 | B12 | Extend architecture and activation capacity safely. | [ ] Current limits: vocab 32,768, dim 512, layers 16, heads 32, FFN 1,024, context 512, physical batch 16, projected activation/logit limit 192 MiB. Replace fixed limits only with checked sizes, resource-aware preflight, compatible format/version handling, allocation and numerical tests. Activation recomputation is conditional on measured need. |
 
@@ -386,7 +386,7 @@ The detailed backlog IDs remain stable. This section records the impact ranking 
 | 2 | Training-objective interfaces, canonical messages and assistant-target SFT | F1/F3/I3; planned |
 | 3 | Compute Budget Advisor | F5; planned |
 | 4 | Document-aware dataset quality and leakage prevention | B2/C5–C13; partial |
-| 5 | Gradient accumulation | B10; planned |
+| 5 | Gradient accumulation | B10; implemented |
 | 6 | Validation correctness and advanced diagnostics/lifetime accounting | G8 scheduling verified. G4/F6 diagnostics and accounting verified for one batch per update |
 | 7 | Overnight training and safe duration/step limits | F7 direct sessions verified. G7 queued resume remains open |
 | 8 | Model library, checkpoint durability and reproducibility | G1/G2/A8–A13; partial |
@@ -430,13 +430,25 @@ The detailed backlog IDs remain stable. This section records the impact ranking 
 
 Keep the A1–A5 and Windows Release regression gates active throughout; A6/A7, A8–A13 and fault-injection work can preempt any phase if correctness is threatened. R1–R9 remain the readiness criteria, not a requirement to finish every research item. Narrow POSIX portability, activation recomputation, quantization and other conditional work may run independently when justified. No requirement to acquire a large corpus or train a full successor to validate software.
 
+### Gradient accumulation (B10)
+
+Set **Accum** on the training page or pass `--accumulation-steps N` (1–64, default 1). Batch is the number of sequences held in memory at a time. Steps count optimizer updates. Each update uses **Batch × Accum × Seq** target tokens.
+
+| Batch | Accum | Seq | Sequences per update | Targets per update |
+|---:|---:|---:|---:|---:|
+| 4 | 1 | 128 | 4 | 512 |
+| 1 | 4 | 128 | 4 | 512 |
+| 4 | 4 | 128 | 16 | 2,048 |
+
+The first two configurations have the same training budget. To match validation windows too, multiply validation batches by four when switching from Batch 4 to 1. The third processes four times as many targets per step. Measure elapsed time and memory before choosing a setting.
+
+Minima reuses one microbatch of activations, normalizes derivatives over all targets and clips once. Each completed group advances the optimizer, schedule, RNG and source counters together. A failed group leaves the previous committed state intact. Stop, pause, time limit and manual save take effect at update boundaries, so a long group can delay them. Gradient diagnostics cover the whole update. Activation and attention samples describe the last microbatch.
+
+Factor one preserves the existing V8 training identity. Use the same factor on resume. Changing it requires an intentional training change. Use separate checkpoint directories for experiments. The Windows validation schedule test compares AdamW and Lion weights and moments (absolute tolerance 2e-7, relative 2e-5), clipping, counts and byte-identical one-thread split resumes.
+
 ### Next implementation milestone
 
-**Phase 7 · Gradient accumulation (B10)** is the next proposed implementation. Keep the current default of one microbatch per optimizer update. For example, four microbatches of one sequence each at length 128 would contribute 512 target tokens to one update, matching the current batch-four example while reducing peak activation storage. Measure the actual memory and time cost before recommending a setting.
-
-1. Replay identical windows in identical order. Compare one batch of four against four microbatches of one for both AdamW and Lion. Check gradients, clipping, weights and moments with documented floating-point tolerances.
-2. Normalize by the actual target count, clip once and advance the optimizer, schedule and accounting once per committed update. Define partial-update and stop behavior before exposing the control.
-3. Test accumulation factor one against the current baseline. Verify deterministic one-thread resume at an update boundary, rejected-update rollback and compatibility checks when accumulation settings change.
+**Phase 8** covers model isolation and checkpoint recovery.
 
 Run the [Ryzen Release benchmark](#first-hardware-tuning-pass) in parallel with this work. Preserve the exploratory checkpoint and use isolated trial directories. Phase 8 covers artifact isolation and recovery. Phase 9 uses measurements to inform the Compute Budget Advisor.
 

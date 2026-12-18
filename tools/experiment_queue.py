@@ -39,6 +39,7 @@ INTS = {
     "heads": (4, 1, 32),
     "ffn-dim": (256, 1, 1024),
     "max-seq": (128, 32, 512),
+    "accumulation-steps": (1, 1, 64),
     "batch-size": (4, 1, 16),
     "sequence-length": (128, 8, 512),
     "threads": (4, 1, 256),
@@ -124,6 +125,9 @@ def settings_from(args):
 
 
 def validate_settings(s, count):
+    # Jobs saved by older engines omit the option. Leave their commands intact.
+    if "accumulation-steps" not in s:
+        s = {**s, "accumulation-steps": 1}
     if set(s) != set(INTS) | set(FLOATS) | set(CHOICES) | {"source-weights"}:
         raise ValueError("unknown or missing training setting")
     for k, (_, lo, hi) in INTS.items():
@@ -302,7 +306,7 @@ def validate_result(path,job):
     step=t["final_step"]
     s=job["settings"]
     if (type(step) is not int or not 0<=step<=s["steps"] or t["initial_step"]!=0
-            or t["target_tokens"]!=step*s["batch-size"]*s["sequence-length"]
+            or t["target_tokens"]!=step*s["batch-size"]*s["sequence-length"]*s.get("accumulation-steps",1)
             or meta["resumed"] is not False or meta["training"]["requested_steps"]!=s["steps"]
             or meta["training"]["threads"]!=s["threads"] or meta["data"]["source_count"]!=len(job["sources"])
             or e["rejected_allocations"]!=0):

@@ -54,6 +54,8 @@ bool train_run_validate_inputs(const Model* model, const Optim* opt,
     if (options.corpus_source_count > TRAIN_MAX_SOURCES ||
         (options.corpus_source_count > 0 && !options.corpus_sources))
         return validation_fail(reason_out, "corpus source metadata is invalid");
+    if (options.accumulation_steps < 0 || options.accumulation_steps > 64)
+        return validation_fail(reason_out, "accumulation exceeds supported range");
     if (options.batch_size <= 0 || options.sequence_length <= 0)
         return validation_fail(reason_out, "batch size and sequence length must be positive");
     if (!isfinite(options.grad_clip_norm) || options.grad_clip_norm < 0.0f)

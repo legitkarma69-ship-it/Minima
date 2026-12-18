@@ -13,6 +13,7 @@ typedef struct {
     HWND* ffn;
     HWND* max_seq;
     HWND* batch_size;
+    HWND* accumulation_steps;
     HWND* sequence_length;
     HWND* lr;
     HWND* warmup;

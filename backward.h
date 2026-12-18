@@ -38,9 +38,13 @@ float loss_cross_entropy(const float* logits, const uint16_t* targets,
 float loss_cross_entropy_rows(const float* logits, const uint16_t* targets,
     float* dlogits, int batch, int seq, int vocab, float* losses);
 
+/* Microbatch mean loss, but derivatives normalized over the whole update. */
+float loss_cross_entropy_microbatch(const float* logits, const uint16_t* targets,
+    float* dlogits, int batch, int seq, int vocab, float* losses, int accumulation_steps);
+
 // Full backward pass.
 // Must be called after model_forward with the same activations.
-// Fills the Gradients structure.
+// Adds to the Gradients structure. Zero once before each update.
 void model_backward(Model* model, Gradients* grads, Activations* act,
     const float* dlogits, const uint16_t* tokens,
     int batch, int seq);

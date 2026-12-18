@@ -39,6 +39,7 @@ typedef struct {
     int checkpoint_interval;
     int checkpoint_retention; /* archived previous checkpoints; 0 disables */
     int batch_size;
+    int accumulation_steps; /* zero-initialized C callers default to one */
     int sequence_length;
     float grad_clip_norm;
     uint64_t seed;

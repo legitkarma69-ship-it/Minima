@@ -90,6 +90,7 @@ void gui_pages_create_content(HWND parent, GuiPageControls* page_controls,
     REQUIRE_SLOT(ffn);
     REQUIRE_SLOT(max_seq);
     REQUIRE_SLOT(batch_size);
+    REQUIRE_SLOT(accumulation_steps);
     REQUIRE_SLOT(sequence_length);
     REQUIRE_SLOT(lr);
     REQUIRE_SLOT(warmup);
@@ -142,6 +143,7 @@ void gui_pages_create_content(HWND parent, GuiPageControls* page_controls,
 #define g_heads (*page_controls->heads)
 #define g_ffn (*page_controls->ffn)
 #define g_max_seq (*page_controls->max_seq)
+#define g_accumulation_steps (*page_controls->accumulation_steps)
 #define g_batch_size (*page_controls->batch_size)
 #define g_sequence_length (*page_controls->sequence_length)
 #define g_lr (*page_controls->lr)
@@ -209,16 +211,18 @@ void gui_pages_create_content(HWND parent, GuiPageControls* page_controls,
     g_max_seq=CreateWindowW(L"EDIT",L"128",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,540,173,42,23,parent,NULL,NULL,NULL);
 
     CreateWindowW(L"STATIC",L"Steps",WS_CHILD|WS_VISIBLE,12,210,42,18,parent,NULL,NULL,NULL);
-    g_steps=CreateWindowW(L"EDIT",L"10000",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,56,207,58,23,parent,(HMENU)(INT_PTR)IDC_STEPS,NULL,NULL);
-    g_resume=CreateWindowW(L"BUTTON",L"Resume",WS_CHILD|WS_VISIBLE|BS_AUTOCHECKBOX,118,208,75,23,parent,(HMENU)(INT_PTR)IDC_RESUME,NULL,NULL);
-    CreateWindowW(L"STATIC",L"Batch",WS_CHILD|WS_VISIBLE,198,210,38,18,parent,NULL,NULL,NULL);
-    g_batch_size=CreateWindowW(L"EDIT",L"4",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,237,207,35,23,parent,NULL,NULL,NULL);
-    CreateWindowW(L"STATIC",L"Seq",WS_CHILD|WS_VISIBLE,278,210,30,18,parent,NULL,NULL,NULL);
-    g_sequence_length=CreateWindowW(L"EDIT",L"128",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,309,207,40,23,parent,NULL,NULL,NULL);
-    CreateWindowW(L"STATIC",L"LR",WS_CHILD|WS_VISIBLE,355,210,22,18,parent,NULL,NULL,NULL);
-    g_lr=create_verified_edit(parent,L"0.0002",WS_CHILD|WS_VISIBLE|WS_BORDER,379,207,65,23,IDC_LR);
-    CreateWindowW(L"STATIC",L"Warmup",WS_CHILD|WS_VISIBLE,450,210,52,18,parent,NULL,NULL,NULL);
-    g_warmup=create_verified_edit(parent,L"3000",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,503,207,45,23,IDC_WARMUP);
+    g_steps=CreateWindowW(L"EDIT",L"10000",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,51,207,58,23,parent,(HMENU)(INT_PTR)IDC_STEPS,NULL,NULL);
+    g_resume=CreateWindowW(L"BUTTON",L"Resume",WS_CHILD|WS_VISIBLE|BS_AUTOCHECKBOX,112,208,72,23,parent,(HMENU)(INT_PTR)IDC_RESUME,NULL,NULL);
+    CreateWindowW(L"STATIC",L"Batch",WS_CHILD|WS_VISIBLE,186,210,36,18,parent,NULL,NULL,NULL);
+    g_batch_size=CreateWindowW(L"EDIT",L"4",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,222,207,28,23,parent,NULL,NULL,NULL);
+    CreateWindowW(L"STATIC",L"Seq",WS_CHILD|WS_VISIBLE,254,210,25,18,parent,NULL,NULL,NULL);
+    g_sequence_length=CreateWindowW(L"EDIT",L"128",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,279,207,35,23,parent,NULL,NULL,NULL);
+    CreateWindowW(L"STATIC",L"LR",WS_CHILD|WS_VISIBLE,319,210,21,18,parent,NULL,NULL,NULL);
+    g_lr=create_verified_edit(parent,L"0.0002",WS_CHILD|WS_VISIBLE|WS_BORDER,340,207,65,23,IDC_LR);
+    CreateWindowW(L"STATIC",L"Warmup",WS_CHILD|WS_VISIBLE,409,210,52,18,parent,NULL,NULL,NULL);
+    CreateWindowW(L"STATIC",L"Accum",WS_CHILD|WS_VISIBLE,511,210,49,18,parent,NULL,NULL,NULL);
+    g_accumulation_steps=CreateWindowW(L"EDIT",L"1",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,561,207,32,23,parent,NULL,NULL,NULL);
+    g_warmup=create_verified_edit(parent,L"3000",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,461,207,45,23,IDC_WARMUP);
 
     REGISTER_ADVANCED(CreateWindowW(L"STATIC",L"Log every",WS_CHILD|WS_VISIBLE,12,264,60,18,parent,NULL,NULL,NULL));
     g_log_interval=CreateWindowW(L"EDIT",L"1000",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,74,261,48,23,parent,(HMENU)(INT_PTR)IDC_LOG_INTERVAL,NULL,NULL); REGISTER_ADVANCED(g_log_interval);
@@ -328,6 +332,7 @@ void gui_pages_create_content(HWND parent, GuiPageControls* page_controls,
 #undef g_ffn
 #undef g_max_seq
 #undef g_batch_size
+#undef g_accumulation_steps
 #undef g_sequence_length
 #undef g_lr
 #undef g_warmup

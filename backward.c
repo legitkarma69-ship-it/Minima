@@ -255,6 +255,12 @@ float loss_cross_entropy(const float* logits, const uint16_t* targets,
 
 float loss_cross_entropy_rows(const float* logits, const uint16_t* targets,
     float* dlogits, int batch, int seq, int vocab, float* losses) {
+    return loss_cross_entropy_microbatch(logits, targets, dlogits, batch, seq, vocab, losses, 1);
+}
+
+float loss_cross_entropy_microbatch(const float* logits, const uint16_t* targets,
+    float* dlogits, int batch, int seq, int vocab, float* losses, int accumulation_steps) {
+    if (accumulation_steps < 1) return NAN;
     if (!logits || !targets || !dlogits || batch<=0 || seq<=0 ||
         vocab<=0 || batch>INT_MAX/seq) return NAN;
     const int count=batch*seq;
@@ -264,6 +270,7 @@ float loss_cross_entropy_rows(const float* logits, const uint16_t* targets,
         if ((int)targets[i]>=vocab) return NAN;
 
     const float inv_count=1.0f/(float)count;
+    const float grad_scale=1.0f/(float)((uint64_t)count * accumulation_steps);
     float loss=0.0f;
 #ifdef _OPENMP
     enum { LOSS_BLOCK_ROWS=512 };
@@ -284,7 +291,7 @@ float loss_cross_entropy_rows(const float* logits, const uint16_t* targets,
             for (i=0;i<rows;++i) {
                 const int index=base+i;
                 row_losses[i]=cross_entropy_row(logits+(size_t)index*vocab,
-                    dlogits+(size_t)index*vocab,targets[index],vocab,inv_count);
+                    dlogits+(size_t)index*vocab,targets[index],vocab,grad_scale);
             }
             for (int j=0;j<rows;++j) {
                 if(losses) losses[base+j]=row_losses[j];
@@ -297,7 +304,7 @@ float loss_cross_entropy_rows(const float* logits, const uint16_t* targets,
 #endif
     for (int i=0;i<count;++i) {
         const float value=cross_entropy_row(logits+(size_t)i*vocab,
-            dlogits+(size_t)i*vocab,targets[i],vocab,inv_count);
+            dlogits+(size_t)i*vocab,targets[i],vocab,grad_scale);
         if(losses) losses[i]=value;
         loss+=value;
     }

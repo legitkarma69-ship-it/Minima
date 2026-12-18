@@ -47,7 +47,7 @@ HWND g_graph;
 static HWND g_temperature, g_top_k, g_top_p, g_repetition, g_max_tokens;
 HWND g_chat_input, g_chat_test;
 static HWND g_vocab, g_dim, g_layers, g_heads, g_ffn, g_max_seq;
-static HWND g_lr_schedule, g_tokenizer_sampling, g_corpus_mix, g_batch_size, g_sequence_length;
+static HWND g_lr_schedule, g_tokenizer_sampling, g_corpus_mix, g_accumulation_steps, g_batch_size, g_sequence_length;
 static HWND g_optimizer, g_weight_decay, g_threads, g_source_weights, g_beta1, g_beta2, g_epsilon, g_checkpoint_retention;
 static HWND g_min_p, g_frequency_penalty, g_presence_penalty, g_no_repeat_ngram;
 static HWND g_min_new_tokens, g_sampling_seed, g_stop_sequence;
@@ -701,7 +701,7 @@ static void set_running(BOOL running) {
         if(id!=IDC_QUEUE_FOLDER) EnableWindow(GetDlgItem(g_window,id),!running);
     HWND fields[]={g_lr,g_warmup,g_total_steps,g_log_interval,g_validation_batches,g_checkpoint_interval,
         g_seed,g_tokenizer_bytes,g_validation_interval,g_vocab,g_dim,g_layers,g_heads,g_ffn,g_max_seq,
-        g_batch_size,g_sequence_length,g_lr_schedule,g_tokenizer_sampling,g_corpus_mix,g_grad_clip,
+        g_batch_size,g_sequence_length,g_accumulation_steps,g_lr_schedule,g_tokenizer_sampling,g_corpus_mix,g_grad_clip,
         g_optimizer,g_weight_decay,g_threads,g_cpu_limit,g_ram_limit,g_arena_budget,g_cpu_warning,g_ram_warning,g_resource_profile,g_source_weights,g_beta1,g_beta2,g_epsilon,g_checkpoint_retention,g_compare_runs_button,g_min_p,g_frequency_penalty,g_presence_penalty,g_no_repeat_ngram,g_min_new_tokens,g_sampling_seed,g_stop_sequence};
     for(int i=0;i<(int)_countof(fields);i++)if(fields[i])EnableWindow(fields[i],!running);
     EnableWindow(g_chat_input, !running || g_chat_mode);
@@ -1370,6 +1370,7 @@ static BOOL validate_launch_fields(BOOL chat, BOOL tokenizer_only, BOOL resume) 
         !read_bounded_integer(g_seed,2147483647u,&value)) goto invalid;
     if (chat) return TRUE;
     if (!read_bounded_integer(g_batch_size,16,&batch) || !batch ||
+        !read_bounded_integer(g_accumulation_steps,64,&value) || !value ||
         !read_bounded_integer(g_sequence_length,512,&seq) || seq<8 || seq>context ||
         !read_bounded_integer(g_steps,2147483647u,&steps) || !steps ||
         !read_bounded_integer(g_log_interval,2147483647u,&value) || !value ||
@@ -1535,6 +1536,7 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
         !append_option(command,_countof(command),L"--ffn-dim",g_ffn) ||
         !append_option(command,_countof(command),L"--max-seq",g_max_seq) ||
            !append_option(command,_countof(command),L"--batch-size",g_batch_size) ||
+           !append_option(command,_countof(command),L"--accumulation-steps",g_accumulation_steps) ||
            !append_option(command,_countof(command),L"--sequence-length",g_sequence_length) ||
            !append_combo_option(command,_countof(command),L"--lr-schedule",g_lr_schedule) ||
            !append_combo_option(command,_countof(command),L"--corpus-mix",g_corpus_mix) ||
@@ -1964,6 +1966,7 @@ static void start_g6_utility(BOOL evidence) {
            !append_option(command,_countof(command),L"--ffn",g_ffn) ||
            !append_option(command,_countof(command),L"--context",g_max_seq) ||
            !append_option(command,_countof(command),L"--batch",g_batch_size) ||
+           !append_option(command,_countof(command),L"--accumulation-steps",g_accumulation_steps) ||
            !append_option(command,_countof(command),L"--sequence",g_sequence_length) ||
            !append_option(command,_countof(command),L"--sample-bytes",g_tokenizer_bytes) ||
            !append_option(command,_countof(command),L"--seed",g_seed) ||
@@ -2084,6 +2087,7 @@ static void start_queue_utility(int operation) {
            !append_option(command,_countof(command),L"--ffn-dim",g_ffn) ||
            !append_option(command,_countof(command),L"--max-seq",g_max_seq) ||
            !append_option(command,_countof(command),L"--batch-size",g_batch_size) ||
+           !append_option(command,_countof(command),L"--accumulation-steps",g_accumulation_steps) ||
            !append_option(command,_countof(command),L"--sequence-length",g_sequence_length) ||
            !append_combo_option(command,_countof(command),L"--lr-schedule",g_lr_schedule) ||
            !append_combo_option(command,_countof(command),L"--corpus-mix",g_corpus_mix) ||
@@ -2179,14 +2183,15 @@ static void apply_auto_settings(void) {
         MessageBoxW(g_window,L"Could not estimate the corpus size. Check that the selected text files exist and are accessible.",L"ProjectMinima",MB_ICONWARNING);
         return;
     }
-    long batch=0,sequence=0;
-    if(!get_positive_control_value(g_batch_size,&batch) || !get_positive_control_value(g_sequence_length,&sequence)) {
-        MessageBoxW(g_window,L"Enter valid Batch and Seq values before applying automatic settings.",L"ProjectMinima",MB_ICONWARNING);
+    long batch=0,sequence=0,accum=0;
+    if(!get_positive_control_value(g_batch_size,&batch) || !get_positive_control_value(g_sequence_length,&sequence) ||
+       !get_positive_control_value(g_accumulation_steps,&accum) || accum>64) {
+        MessageBoxW(g_window,L"Enter valid Batch, Accum and Seq values before applying automatic settings.",L"ProjectMinima",MB_ICONWARNING);
         return;
     }
     /* Current BPE experiments average about three source bytes per token. This is an estimate only. */
     long double estimated_train_tokens=((long double)corpus_bytes/3.0L)*0.95L;
-    long double raw_steps=estimated_train_tokens/((long double)batch*(long double)sequence);
+    long double raw_steps=estimated_train_tokens/((long double)batch*accum*(long double)sequence);
     if(raw_steps<1.0L)raw_steps=1.0L;
     if(raw_steps>2147483647.0L) {
         MessageBoxW(g_window,L"The estimated training schedule exceeds the supported step limit.",L"ProjectMinima",MB_ICONWARNING);
@@ -2409,7 +2414,7 @@ static void initialize_settings_context(HWND hwnd) {
     g_settings_context.set_advanced_expanded = set_advanced_expanded;
     g_settings_context.update_fresh_only_controls = update_fresh_only_controls;
 
-    HWND edits[43] = {
+    HWND edits[44] = {
         g_steps, g_vocab, g_dim, g_layers, g_heads, g_ffn, g_max_seq,
         g_batch_size, g_sequence_length, g_lr, g_warmup, g_total_steps,
         g_log_interval, g_validation_interval, g_validation_batches,
@@ -2418,7 +2423,7 @@ static void initialize_settings_context(HWND hwnd) {
         g_weight_decay, g_threads, g_cpu_limit, g_ram_limit, g_arena_budget,
         g_cpu_warning, g_ram_warning, g_source_weights, g_beta1, g_beta2, g_epsilon,
         g_min_p, g_frequency_penalty, g_presence_penalty, g_no_repeat_ngram,
-        g_min_new_tokens, g_sampling_seed, g_stop_sequence, g_checkpoint_retention
+        g_min_new_tokens, g_sampling_seed, g_stop_sequence, g_checkpoint_retention, g_accumulation_steps
     };
     HWND combos[5] = { g_lr_schedule, g_tokenizer_sampling, g_corpus_mix, g_optimizer, g_resource_profile };
     CopyMemory(g_settings_context.edit_controls, edits, sizeof(edits));
@@ -2453,6 +2458,7 @@ static void create_controls(HWND hwnd) {
     page_controls.heads = &g_heads;
     page_controls.ffn = &g_ffn;
     page_controls.max_seq = &g_max_seq;
+    page_controls.accumulation_steps = &g_accumulation_steps;
     page_controls.batch_size = &g_batch_size;
     page_controls.sequence_length = &g_sequence_length;
     page_controls.lr = &g_lr;
@@ -2621,7 +2627,7 @@ static void create_controls(HWND hwnd) {
         g_validation_batches,g_validation_interval,g_checkpoint_interval,g_seed,g_tokenizer_bytes,g_graph,
         g_temperature,g_top_k,g_top_p,g_repetition,g_max_tokens,g_chat_input,
         g_vocab,g_dim,g_layers,g_heads,g_ffn,g_max_seq,g_lr_schedule,g_tokenizer_sampling,g_corpus_mix,g_grad_clip,
-        g_batch_size,g_sequence_length,g_total_steps,g_optimizer,g_weight_decay,g_threads,g_cpu_limit,g_ram_limit,g_arena_budget,g_cpu_warning,g_ram_warning,g_resource_profile,g_resource_status,GetDlgItem(hwnd,IDC_PAUSE),GetDlgItem(hwnd,IDC_SAVE_PROFILE),GetDlgItem(hwnd,IDC_LOAD_PROFILE),g_source_weights,g_beta1,g_beta2,g_epsilon,g_checkpoint_retention,g_compare_runs_button,g_min_p,g_frequency_penalty,g_presence_penalty,g_no_repeat_ngram,g_min_new_tokens,g_sampling_seed,g_stop_sequence,g_group_generation,g_status_bar };
+        g_batch_size,g_sequence_length,g_accumulation_steps,g_total_steps,g_optimizer,g_weight_decay,g_threads,g_cpu_limit,g_ram_limit,g_arena_budget,g_cpu_warning,g_ram_warning,g_resource_profile,g_resource_status,GetDlgItem(hwnd,IDC_PAUSE),GetDlgItem(hwnd,IDC_SAVE_PROFILE),GetDlgItem(hwnd,IDC_LOAD_PROFILE),g_source_weights,g_beta1,g_beta2,g_epsilon,g_checkpoint_retention,g_compare_runs_button,g_min_p,g_frequency_penalty,g_presence_penalty,g_no_repeat_ngram,g_min_new_tokens,g_sampling_seed,g_stop_sequence,g_group_generation,g_status_bar };
     for (int i = 0; i < (int)_countof(controls); ++i)
         SendMessageW(controls[i], WM_SETFONT, (WPARAM)font, TRUE);
     EnumChildWindows(hwnd, set_child_font, (LPARAM)font);
@@ -2635,7 +2641,8 @@ static void create_controls(HWND hwnd) {
         add_tooltip(g_steps, L"Number of additional optimizer updates in this run.");
         add_tooltip(g_total_steps, L"Global learning-rate schedule horizon for a fresh run. Resume restores the horizon stored in the checkpoint.");
         add_tooltip(g_log_interval, L"Optimizer steps between progress summaries. Long runs default to 1,000 steps; you can change this value at any time before training.");
-        add_tooltip(g_batch_size, L"Number of independent training sequences in each update.");
+        add_tooltip(g_batch_size, L"Sequences in each microbatch. Validation uses this batch size too.");
+        add_tooltip(g_accumulation_steps, L"Microbatches per optimizer update (1-64). Targets per update = Batch x Seq x Accum. Higher values increase time per step.");
         add_tooltip(g_sequence_length, L"Number of tokens processed per sequence. Must not exceed model context length.");
         add_tooltip(g_lr, L"Base learning rate. The cosine or constant schedule is applied to this value.");
         add_tooltip(g_warmup, L"Number of initial optimizer steps used for linear learning-rate warmup.");
@@ -2692,7 +2699,7 @@ static void create_controls(HWND hwnd) {
         g_corpus, GetDlgItem(hwnd,IDC_ADD), GetDlgItem(hwnd,IDC_REMOVE),
         GetDlgItem(hwnd,IDC_MODEL_PRESET),GetDlgItem(hwnd,IDC_BASIC_DEFAULTS),
         g_vocab,g_dim,g_layers,g_heads,g_ffn,g_max_seq,g_steps,g_resume,
-        g_batch_size,g_sequence_length,g_lr,g_warmup,g_log_interval,
+        g_batch_size,g_sequence_length,g_accumulation_steps,g_lr,g_warmup,g_log_interval,
         g_validation_interval,g_validation_batches,g_checkpoint_interval,
         g_seed,g_tokenizer_bytes,g_temperature,g_top_k,g_top_p,g_repetition,
         g_max_tokens,g_lr_schedule,g_tokenizer_sampling,g_corpus_mix,g_grad_clip,g_total_steps,
@@ -2795,6 +2802,7 @@ static void action_basic_defaults(HWND hwnd) {
     SetWindowTextW(g_vocab,p->vocab); SetWindowTextW(g_dim,p->dim);
     SetWindowTextW(g_layers,p->layers); SetWindowTextW(g_heads,p->heads);
     SetWindowTextW(g_ffn,p->ffn); SetWindowTextW(g_max_seq,p->context);
+    SetWindowTextW(g_accumulation_steps,L"1");
     SetWindowTextW(g_batch_size,p->batch); SetWindowTextW(g_sequence_length,p->sequence);
     g_applying_resource_profile=FALSE;
     SendDlgItemMessageW(hwnd,IDC_REUSE_TOKENIZER,BM_SETCHECK,BST_UNCHECKED,0);
@@ -3097,6 +3105,7 @@ static int gui_self_test(HWND hwnd) {
         REQUIRE_GUI(test_field_equals(g_vocab,p->vocab) && test_field_equals(g_dim,p->dim));
         REQUIRE_GUI(test_field_equals(g_layers,p->layers) && test_field_equals(g_heads,p->heads));
         REQUIRE_GUI(test_field_equals(g_ffn,p->ffn) && test_field_equals(g_max_seq,p->context));
+        REQUIRE_GUI(test_field_equals(g_accumulation_steps,L"1"));
         REQUIRE_GUI(test_field_equals(g_batch_size,p->batch) && test_field_equals(g_sequence_length,p->sequence));
         REQUIRE_GUI(test_field_equals(g_lr,L"0.0003") && test_field_equals(g_steps,L"2000"));
         REQUIRE_GUI(test_field_equals(g_total_steps,L"100000") && test_field_equals(g_threads,L"8"));

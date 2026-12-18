@@ -58,7 +58,7 @@ typedef struct {
     int total_steps;
     bool total_steps_explicit;
     int warmup_steps, log_interval, validation_batches, validation_interval, checkpoint_interval, checkpoint_retention;
-    int batch_size, sequence_length;
+    int batch_size, sequence_length, accumulation_steps;
     uint64_t seed;
     size_t tokenizer_sample_bytes;
     int threads;
@@ -127,6 +127,7 @@ static void print_usage(const char* exe) {
     printf("  Defaults: 10,000 steps in a 100,000-step schedule; warmup 3,000\n");
     printf("  --validation-batches N --validation-interval N --checkpoint-interval N --seed N\n");
     printf("  --tokenizer-sample-bytes N --vocab-size N --dim N --layers N\n");
+    printf("  --accumulation-steps N (1-64, default 1) microbatches per optimizer update\n");
     printf("  --heads N --ffn-dim N --max-seq N --batch-size N --sequence-length N\n");
     printf("  --lr-schedule cosine|constant --tokenizer-sampling spread|prefix\n");
     printf("  --corpus-mix proportional|sqrt|equal (default: sqrt)\n");
@@ -145,7 +146,7 @@ static void print_usage(const char* exe) {
     printf("  --source-weights CSV (positive multipliers, one per non-empty corpus file)\n");
     printf("  --retrain-tokenizer-only (rebuild minima.bpe from corpus and exit)\n");
     printf("  --use-existing-tokenizer (fresh model using a previously rebuilt minima.bpe)\n");
-    printf("  --allow-training-change (explicitly allow changed data or batch/mix/clipping on resume)\n");
+    printf("  --allow-training-change (explicitly allow changed data or batch/accumulation/mix/clipping on resume)\n");
     printf("  --preflight-only (read-only resource estimate; no training or artifact writes)\n");
     printf("  --cpu-backend auto|portable|avx2-forward|avx2-fma (override inherited backend for this process)\n");
     printf("  --gradient-diagnostics (sampled gradient, update, activation and attention diagnostic CSVs)\n");
@@ -264,6 +265,9 @@ static uint64_t training_identity_for(const TrainOptions* options,
     hash = hash_bytes(hash, &training_hash, sizeof(training_hash));
     hash = hash_bytes(hash, &validation_hash, sizeof(validation_hash));
     hash = hash_bytes(hash, &mix, sizeof(mix));
+    /* Keep the legacy identity byte stream for ordinary single batches. */
+    if (options->accumulation_steps > 1)
+        hash = hash_bytes(hash, &options->accumulation_steps, sizeof(options->accumulation_steps));
     hash = hash_bytes(hash, &options->batch_size, sizeof(options->batch_size));
     hash = hash_bytes(hash, &options->sequence_length, sizeof(options->sequence_length));
     hash = hash_bytes(hash, &options->grad_clip_norm, sizeof(options->grad_clip_norm));
@@ -320,12 +324,13 @@ static bool write_run_metadata(const char* metrics_path,
     META_PRINT("  \"model\": {\"vocab_size\": %d, \"dim\": %d, \"layers\": %d, \"heads\": %d, \"ffn_dim\": %d, \"max_seq\": %d},\n",
         options->model.vocab_size, options->model.dim, options->model.n_layers,
         options->model.n_heads, options->model.ffn_dim, options->model.max_seq);
-    META_PRINT("  \"training\": {\"optimizer\": \"%s\", \"learning_rate\": %.9g, \"weight_decay\": %.9g, \"beta1\": %.9g, \"beta2\": %.9g, \"epsilon\": %.9g, \"grad_clip_norm\": %.9g, \"lr_schedule\": \"%s\", \"initial_step\": %lld, \"requested_steps\": %d, \"total_steps\": %lld, \"warmup_steps\": %lld, \"batch_size\": %d, \"sequence_length\": %d, \"seed\": %llu, \"threads\": %d, \"memory_budget_gb\": %d, \"checkpoint_retention\": %d, \"log_interval\": %d, \"validation_batches\": %d, \"validation_interval\": %d, \"checkpoint_interval\": %d, \"tokenizer_sample_bytes\": %zu, \"tokenizer_spread\": %s},\n",
+    META_PRINT("  \"training\": {\"optimizer\": \"%s\", \"learning_rate\": %.9g, \"weight_decay\": %.9g, \"beta1\": %.9g, \"beta2\": %.9g, \"epsilon\": %.9g, \"grad_clip_norm\": %.9g, \"lr_schedule\": \"%s\", \"initial_step\": %lld, \"requested_steps\": %d, \"total_steps\": %lld, \"warmup_steps\": %lld, \"batch_size\": %d, \"accumulation_steps\": %d, \"effective_batch_size\": %d, \"sequence_length\": %d, \"seed\": %llu, \"threads\": %d, \"memory_budget_gb\": %d, \"checkpoint_retention\": %d, \"log_interval\": %d, \"validation_batches\": %d, \"validation_interval\": %d, \"checkpoint_interval\": %d, \"tokenizer_sample_bytes\": %zu, \"tokenizer_spread\": %s},\n",
         optimizer_name, optimizer->schedule_base_lr, optimizer->weight_decay,
         optimizer->beta1, optimizer->beta2, optimizer->eps, options->grad_clip_norm,
         schedule_name, (long long)optimizer->step, requested_steps,
         (long long)optimizer->schedule_total_steps,
         (long long)optimizer->schedule_warmup_steps, options->batch_size,
+        options->accumulation_steps, options->batch_size * options->accumulation_steps,
         options->sequence_length, (unsigned long long)options->seed, threads,
         options->memory_budget_gb, options->checkpoint_retention,
         options->log_interval, options->validation_batches,
@@ -356,7 +361,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     *resume = false; *diagnostics_only = false; *steps = DEFAULT_STEPS;
     ModelConfig default_model=MODEL_CONFIG_DEFAULT;
     o->model=default_model;
-    o->batch_size=DEFAULT_BATCH_SIZE; o->sequence_length=DEFAULT_SEQUENCE_LENGTH;
+    o->accumulation_steps=1; o->batch_size=DEFAULT_BATCH_SIZE; o->sequence_length=DEFAULT_SEQUENCE_LENGTH;
     o->learning_rate=DEFAULT_LR; o->warmup_steps=DEFAULT_WARMUP_STEPS;
     o->weight_decay=0.01f; o->weight_decay_explicit=false;
     o->beta1=0.9f; o->beta2=0.95f; o->epsilon=1e-8f;
@@ -430,6 +435,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
             strcmp(argv[i], "--heads") == 0 ||
             strcmp(argv[i], "--ffn-dim") == 0 ||
             strcmp(argv[i], "--max-seq") == 0 ||
+            strcmp(argv[i], "--accumulation-steps") == 0 ||
             strcmp(argv[i], "--batch-size") == 0 ||
             strcmp(argv[i], "--sequence-length") == 0) {
             const char* opt=argv[i];
@@ -447,6 +453,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
             if (strcmp(opt,"--heads")==0) { lo=1; hi=32; }
             if (strcmp(opt,"--ffn-dim")==0) { lo=1; hi=1024; }
             if (strcmp(opt,"--max-seq")==0) { lo=32; hi=512; }
+            if (strcmp(opt,"--accumulation-steps")==0) { lo=1; hi=64; }
             if (strcmp(opt,"--batch-size")==0) { lo=1; hi=16; }
             if (strcmp(opt,"--sequence-length")==0) { lo=8; hi=512; }
             long v=parse_long_value(opt,argv[i],lo,hi);
@@ -465,6 +472,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
             else if (strcmp(opt,"--heads")==0) o->model.n_heads=(int)v;
             else if (strcmp(opt,"--ffn-dim")==0) o->model.ffn_dim=(int)v;
             else if (strcmp(opt,"--max-seq")==0) o->model.max_seq=(int)v;
+            else if (strcmp(opt,"--accumulation-steps")==0) o->accumulation_steps=(int)v;
             else if (strcmp(opt,"--batch-size")==0) o->batch_size=(int)v;
             else if (strcmp(opt,"--sequence-length")==0) o->sequence_length=(int)v;
             else if (strcmp(opt,"--threads")==0) o->threads=(int)v;
@@ -752,7 +760,7 @@ static void report_resource_preflight(const TrainOptions* options,
             checkpoint_payload / mib, options->checkpoint_retention);
         printf("  Requested training targets: %llu tokens (%d steps; validation and preprocessing excluded)\n",
             (unsigned long long)steps * (unsigned long long)options->batch_size *
-                (unsigned long long)options->sequence_length, steps);
+                (unsigned long long)options->sequence_length * options->accumulation_steps, steps);
     }
     if (budget > 0) {
         printf("  Managed budget: %.2f MiB\n", budget / mib);
@@ -1407,7 +1415,7 @@ int main(int argc, char** argv) {
         if (!options.chat_mode && !diagnostics_only) {
             if (opt.training_identity && opt.training_identity != requested_identity) {
                 if (!options.allow_training_change)
-                    die("training identity mismatch: encoded data, source mix, batch, sequence or clipping changed; use --allow-training-change for an intentional continuation");
+                    die("training identity mismatch: encoded data, source mix, batch, accumulation, sequence or clipping changed; use --allow-training-change for an intentional continuation");
                 printf("WARNING: intentional training identity change accepted; this is not an equivalent resume.\n");
             } else if (!opt.training_identity) {
                 printf("WARNING: legacy checkpoint has unknown training identity; adopting current inputs, prior equivalence cannot be established.\n");
@@ -1568,6 +1576,7 @@ int main(int argc, char** argv) {
         .checkpoint_interval = options.checkpoint_interval,
         .checkpoint_retention = options.checkpoint_retention,
         .batch_size = options.batch_size,
+        .accumulation_steps = options.accumulation_steps,
         .sequence_length = options.sequence_length,
         .grad_clip_norm = options.grad_clip_norm,
         .seed = options.seed,

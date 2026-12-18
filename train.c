@@ -445,7 +445,7 @@ static void session_report(const TrainRunOptions* o, const char* reason, int64_t
         "  \"final_train_loss\": %.9g, \"final_validation_loss\": %.9g,\n"
         "  \"segment_best\": {\"step\": %lld, \"loss\": %.9g},\n  \"comparable_best\": ",
         reason,(long long)initial,(long long)opt->step,o->steps,o->time_limit_seconds,
-        wall,paused,(unsigned long long)(opt->step-initial)*o->batch_size*o->sequence_length,
+        wall,paused,(unsigned long long)(opt->step-initial)*o->batch_size*o->sequence_length*o->accumulation_steps,
         (unsigned long long)opt->accounting.counted_targets,
         (unsigned long long)opt->accounting.uncounted_steps,
         train_loss,valid_loss,(long long)segment_step,segment_loss)>=0;
@@ -470,6 +470,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         ? options.checkpoint_path : MINIMA_MODEL_PATH;
     const char* best_checkpoint_path = options.best_checkpoint_path
         ? options.best_checkpoint_path : MINIMA_BEST_MODEL_PATH;
+    if (!options.accumulation_steps) options.accumulation_steps = 1;
     const char* validation_error = NULL;
     if (!train_run_validate_inputs(model, opt, grads, temp, all_ids,
             train_tokens, validation_tokens, rng, options, &validation_error))
@@ -499,7 +500,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
 
     const int64_t initial_step = opt->step;
     const uint64_t initial_targets=opt->accounting.counted_targets;
-    const uint64_t targets_per_update=(uint64_t)options.batch_size*options.sequence_length;
+    const uint64_t targets_per_update=(uint64_t)options.batch_size*options.sequence_length*options.accumulation_steps;
     if(!options.diagnostics_only && options.steps>0 &&
         (uint64_t)options.steps>(UINT64_MAX-initial_targets)/targets_per_update)
         die("training target counter would overflow");
@@ -584,9 +585,12 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         opt->schedule_base_lr,opt->schedule_type==0?"cosine":"constant",(long long)opt->schedule_warmup_steps,(long long)opt->schedule_total_steps,options.log_interval,options.validation_interval,options.validation_batches,
         options.checkpoint_interval,(unsigned long long)options.seed,options.tokenizer_sample_bytes,
         options.tokenizer_spread?"spread":"prefix",corpus_mix_name(options.corpus_mix),options.grad_clip_norm,options.batch_size,options.sequence_length);
+    printf("Effective batch: %d sequences (%d x %d microbatches), %llu targets per optimizer update\n",
+        options.batch_size * options.accumulation_steps, options.batch_size,
+        options.accumulation_steps, (unsigned long long)targets_per_update);
     printf("Training data mixture (%s source weighting):\n", corpus_mix_name(options.corpus_mix));
     const double planned_training_tokens = options.diagnostics_only ? 0.0 :
-        (double)options.steps * options.batch_size * options.sequence_length;
+        (double)options.steps * (double)targets_per_update;
     for (size_t i = 0; i < training_plan.count; ++i) {
         const SourceChoice* choice = &training_plan.choices[i];
         const TrainSourceSpan* source = &options.corpus_sources[choice->source_index];
@@ -661,45 +665,58 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         Rng next_rng = *rng;
         TrainingAccounting next_accounting=opt->accounting;
         next_accounting.counted_targets+=targets_per_update;
-        for (int b = 0; b < options.batch_size; b++) {
-            const size_t source_index = source_plan_select(&training_plan,
-                (double)rng_f32(&next_rng));
-            const TrainSourceSpan* source = &options.corpus_sources[source_index];
-            next_accounting.source_targets[source_index]+=(uint64_t)options.sequence_length;
-            const int max_start = source->train_tokens - options.sequence_length - 1;
-            const int start = source->train_start + rng_int(&next_rng, 0, max_start);
-            for (int t = 0; t < options.sequence_length; t++) {
-                batch_tokens[b * options.sequence_length + t] = all_ids[start + t];
-                batch_targets[b * options.sequence_length + t] = all_ids[start + t + 1];
+        /* Complete every started group before servicing pause/save/stop.
+           Reuse the same activations, and publish no partial RNG or counts. */
+        double update_loss = 0.0;
+        for (int micro = 0; micro < options.accumulation_steps; ++micro) {
+            if (micro > 0) stage_started = now_seconds();
+            for (int b = 0; b < options.batch_size; b++) {
+                const size_t source_index = source_plan_select(&training_plan,
+                    (double)rng_f32(&next_rng));
+                const TrainSourceSpan* source = &options.corpus_sources[source_index];
+                next_accounting.source_targets[source_index]+=(uint64_t)options.sequence_length;
+                const int max_start = source->train_tokens - options.sequence_length - 1;
+                const int start = source->train_start + rng_int(&next_rng, 0, max_start);
+                for (int t = 0; t < options.sequence_length; t++) {
+                    batch_tokens[b * options.sequence_length + t] = all_ids[start + t];
+                    batch_targets[b * options.sequence_length + t] = all_ids[start + t + 1];
+                }
             }
-        }
-        profile_sampling_seconds += now_seconds() - stage_started;
+            profile_sampling_seconds += now_seconds() - stage_started;
 
+            stage_started = now_seconds();
+            minima_kernel_profile_active = options.profile_kernels;
+            float* logits = model_forward(model, &act,
+                batch_tokens, options.batch_size, options.sequence_length);
+            minima_kernel_profile_active = false;
+            profile_forward_seconds += now_seconds() - stage_started;
+            if (!logits) die("model_forward failed");
+
+            /* Reuse the logits allocation for the gradient; no second
+               vocabulary-sized temporary buffer is needed during training. */
+            stage_started = now_seconds();
+            const float loss = loss_cross_entropy_microbatch(logits, batch_targets, logits,
+                options.batch_size, options.sequence_length, model->vocab_size, NULL, options.accumulation_steps);
+            profile_loss_seconds += now_seconds() - stage_started;
+            if (!isfinite(loss)) {
+                save_recovery_checkpoint(checkpoint_path, "non-finite training loss",
+                    model, opt, rng, tokenizer_hash);
+                die("training loss became non-finite; model and optimizer were not updated");
+            }
+
+            stage_started = now_seconds();
+            minima_kernel_profile_active = options.profile_kernels;
+            if (micro == 0) {
+                MINIMA_PROFILE_KERNEL(KP_GRADIENT_ZERO, gradients_zero(grads, model));
+            }
+            model_backward(model, grads, &act, logits,
+                batch_tokens, options.batch_size, options.sequence_length);
+            minima_kernel_profile_active = false;
+            profile_backward_seconds += now_seconds() - stage_started;
+            update_loss += loss;
+        }
         stage_started = now_seconds();
         minima_kernel_profile_active = options.profile_kernels;
-        float* logits = model_forward(model, &act,
-            batch_tokens, options.batch_size, options.sequence_length);
-        minima_kernel_profile_active = false;
-        profile_forward_seconds += now_seconds() - stage_started;
-        if (!logits) die("model_forward failed");
-
-        /* Reuse the logits allocation for the gradient; no second
-           vocabulary-sized temporary buffer is needed during training. */
-        stage_started = now_seconds();
-        const float loss = loss_cross_entropy(logits, batch_targets, logits,
-            options.batch_size, options.sequence_length, model->vocab_size);
-        profile_loss_seconds += now_seconds() - stage_started;
-        if (!isfinite(loss)) {
-            save_recovery_checkpoint(checkpoint_path, "non-finite training loss",
-                model, opt, rng, tokenizer_hash);
-            die("training loss became non-finite; model and optimizer were not updated");
-        }
-
-        stage_started = now_seconds();
-        minima_kernel_profile_active = options.profile_kernels;
-        MINIMA_PROFILE_KERNEL(KP_GRADIENT_ZERO, gradients_zero(grads, model));
-        model_backward(model, grads, &act, logits,
-            batch_tokens, options.batch_size, options.sequence_length);
         bool gradient_was_clipped = false;
         double gradient_norm;
         MINIMA_PROFILE_KERNEL(KP_GRADIENT_CLIP,
@@ -794,7 +811,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         }
         profile_checkpoint_seconds += now_seconds() - stage_started;
 
-        train_loss_sum += loss;
+        train_loss_sum += update_loss / options.accumulation_steps;
         train_loss_count++;
 
         /* Validation uses global optimizer steps, independently of the
@@ -850,10 +867,8 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             const int64_t completed_steps = opt->step - initial_step;
             const double steps_per_second = active_seconds > 0.0
                 ? (double)completed_steps / active_seconds : 0.0;
-            const double tokens_per_second = steps_per_second *
-                options.batch_size * options.sequence_length;
-            const double tokens_processed = (double)completed_steps *
-                options.batch_size * options.sequence_length;
+            const double tokens_per_second = steps_per_second * (double)targets_per_update;
+            const double tokens_processed = (double)completed_steps * (double)targets_per_update;
             const int remaining_steps = options.steps - (local_step + 1);
             const double eta_seconds = steps_per_second > 0.0
                 ? (double)remaining_steps / steps_per_second : 0.0;
@@ -1017,7 +1032,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     printf("PERF_TRAIN_JSON {\"schema_version\":1,\"initial_step\":%lld,\"final_step\":%lld,\"target_tokens\":%llu,\"segment_wall_seconds\":%.9g,\"paused_seconds\":%.9g,\"sampling_seconds\":%.9g,\"forward_seconds\":%.9g,\"loss_seconds\":%.9g,\"backward_seconds\":%.9g,\"optimizer_seconds\":%.9g,\"validation_seconds\":%.9g,\"checkpoint_seconds\":%.9g,\"final_train_loss\":%.9g,\"final_validation_loss\":%.9g}\n",
         (long long)initial_step, (long long)final_step,
         (unsigned long long)(final_step - initial_step) *
-            (unsigned long long)options.batch_size * (unsigned long long)options.sequence_length,
+            (unsigned long long)targets_per_update,
         segment_wall_seconds, segment_pause_seconds,
         profile_sampling_seconds, profile_forward_seconds, profile_loss_seconds,
         profile_backward_seconds, profile_optimizer_seconds,

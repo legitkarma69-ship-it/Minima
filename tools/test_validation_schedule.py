@@ -5,6 +5,7 @@ import csv
 import json
 import math
 import queue
+import struct
 import subprocess
 import tempfile
 import threading
@@ -65,7 +66,7 @@ def read_metrics(path):
         assert math.isclose(float(row["equivalent_passes"]),
                             int(row["identity_targets"])/int(row["eligible_train_tokens"]))
         if path.name!="changed.csv":
-            assert total==int(row["step"])*8==int(row["identity_targets"])
+            assert total==int(row["step"])*cfg["batch_size"]*cfg["sequence_length"]*cfg["accumulation_steps"]==int(row["identity_targets"])
     return rows, fresh_steps
 
 
@@ -93,6 +94,70 @@ def main():
                            (["--profile-kernels", "--gradient-diagnostics"] if profile else [])+[str(corpus)],
                            cwd=root, check=True, timeout=120)
             return read_metrics(root/(name+".csv"))
+        # Same sampled windows, same validation window count, one CPU worker.
+        def accumulated(name, optimizer, batch, factor, steps=1, folder=None, resume=False):
+            directory = root/(folder or name)
+            cmd = command(name, steps, 1, 1, directory, resume)
+            cmd[cmd.index("--batch-size")+1] = str(batch)
+            cmd[cmd.index("--validation-batches")+1] = str(4//batch)
+            cmd += ["--optimizer", optimizer, "--grad-clip", "0.1",
+                    "--gradient-diagnostics", "--profile-kernels"]
+            if factor is not None:
+                cmd += ["--accumulation-steps", str(factor)]
+            result = subprocess.run(cmd+[str(corpus)], cwd=root, timeout=120,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    encoding="utf-8", errors="replace")
+            assert result.returncode == 0, result.stdout[-2500:]
+            def record(prefix):
+                return json.loads(next(line[len(prefix):] for line in result.stdout.splitlines()
+                                       if line.startswith(prefix)))
+            size = batch * (factor or 1)
+            assert record("PERF_TRAIN_JSON ")["target_tokens"] == steps*size*8
+            assert report(name)["segment_targets"] == steps*size*8
+            kernels = record("PERF_KERNEL_JSON ")["kernels"]
+            for key in ("gradient_clip", "gradient_zero", "forward_head", "backward_head"):
+                assert kernels[key]["calls"] == steps*(1 if key.startswith("gradient") else factor or 1)
+            cfg = json.loads((root/(name+".csv.meta.json")).read_text())["training"]
+            assert cfg["effective_batch_size"] == size
+            rows, _ = read_metrics(root/(name+".csv"))
+            with (root/(name+".csv.gradients.csv")).open(newline="") as stream:
+                groups = list(csv.DictReader(stream))
+            return (directory/"minima.model").read_bytes(), rows, groups
+
+        for optimizer in ("adamw", "lion"):
+            full, rows, groups = accumulated(optimizer+"full", optimizer, 4, None)
+            explicit, _, _ = accumulated(optimizer+"one", optimizer, 4, 1)
+            assert full == explicit
+            micro, small_rows, small_groups = accumulated(optimizer+"micro", optimizer, 1, 4)
+            assert math.isclose(float(rows[0]["train_loss"]), float(small_rows[0]["train_loss"]),
+                                rel_tol=2e-6)
+            assert len(groups) == len(small_groups) == 3
+            for left, right in zip(groups, small_groups):
+                assert left["clipped"] == right["clipped"] == "1"
+                for k in ("global_gradient_l2_pre_clip", "gradient_l2_post_clip", "update_l2"):
+                    assert math.isclose(float(left[k]), float(right[k]), rel_tol=2e-5, abs_tol=1e-7), k
+            # V8 header includes optimizer step, schedule, and RNG. Compare all
+            # weights and moments, then source counters. Identity and checksum differ.
+            assert full[:116] == micro[:116]
+            n = int.from_bytes(full[36:44], "little") * (3 if optimizer=="adamw" else 2)
+            end = 116 + 4*n
+            assert len(full) == len(micro) == end + 34*8 + 16
+            assert full[end:-16] == micro[end:-16] and full[-16:-8] != micro[-16:-8]
+            for (x,), (y,) in zip(struct.iter_unpack("<f", full[116:end]),
+                                  struct.iter_unpack("<f", micro[116:end])):
+                assert math.isclose(x, y, rel_tol=2e-5, abs_tol=2e-7), (optimizer, x, y)
+            whole, _, _ = accumulated(optimizer+"whole", optimizer, 1, 3, 5)
+            folder = optimizer+"parts"
+            before, _, _ = accumulated(optimizer+"first", optimizer, 1, 3, 2, folder)
+            rejected = command(optimizer+"reject", 1, 1, 1, root/folder, True)
+            rejected += ["--optimizer", optimizer, "--grad-clip", "0.1",
+                         "--accumulation-steps", "2", str(corpus)]
+            bad = subprocess.run(rejected, cwd=root, timeout=120, capture_output=True)
+            assert bad.returncode and b"identity mismatch" in bad.stdout + bad.stderr
+            assert (root/folder/"minima.model").read_bytes() == before
+            split, _, _ = accumulated(optimizer+"last", optimizer, 1, 3, 3, folder, True)
+            assert split == whole
+        print("B10 effective batch, clipping, optimizer state and resume: PASS")
         rows, fresh = run("whole", 11, 4, 3, root/"whole", profile=True)
         assert fresh == [3,6,9,11], fresh
         with (root/"whole.csv.gradients.csv").open(newline="", encoding="utf-8") as stream:
@@ -212,7 +277,7 @@ def main():
         # exercising the between-step final evaluation path.
         pause, stop = root/"pause", root/"stop"
         cmd = command("stopped", 9000, 1, 1000, root/"stopped") + [
-            "--pause-file", str(pause), "--stop-file", str(stop), str(corpus)]
+            "--accumulation-steps", "3", "--pause-file", str(pause), "--stop-file", str(stop), str(corpus)]
         with subprocess.Popen(cmd, cwd=root, stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace") as proc:
             messages = queue.Queue()

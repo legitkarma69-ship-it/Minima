@@ -66,7 +66,10 @@ def _comparison_key(metadata: dict[str, Any], rows: list[tuple],
                 or type(valid) is not int or min(train, valid) <= settings[2]:
             return None
         weights.append((weight, train, valid))
-    return tokenizer, validation, settings, steps, mix, tuple(weights)
+    accumulation = training.get("accumulation_steps", 1)
+    if type(accumulation) is not int or not 1 <= accumulation <= 64:
+        return None
+    return tokenizer, validation, settings, steps, mix, tuple(weights), accumulation
 
 
 def load_run(metrics_path: str | Path) -> dict[str, Any]:
@@ -154,6 +157,7 @@ def load_run(metrics_path: str | Path) -> dict[str, Any]:
     rankable = provenance == "fresh-marked" and final_row.get("validation_fresh") == "1"
     initial_step = int(_number(training.get("initial_step"), valid_rows[0][0] - 1))
     steps_completed = max(0, final_step - initial_step)
+    accumulation = int(_number(training.get("accumulation_steps", 1), 1))
     batch_size = int(_number(training.get("batch_size"), 0))
     sequence_length = int(_number(training.get("sequence_length"), 0))
     elapsed = _number(final_row.get("elapsed_seconds"))
@@ -181,6 +185,7 @@ def load_run(metrics_path: str | Path) -> dict[str, Any]:
         "optimizer": training.get("optimizer", "unknown"),
         "model": model_label,
         "batch_size": batch_size or "",
+        "accumulation_steps": accumulation,
         "sequence_length": sequence_length or "",
         "corpus_mix": data.get("mix", "unknown"),
         "source_count": data.get("source_count", len(sources) or ""),
@@ -201,7 +206,7 @@ def load_run(metrics_path: str | Path) -> dict[str, Any]:
         "initial_step": initial_step,
         "final_step": final_step,
         "steps_completed": steps_completed,
-        "estimated_tokens": steps_completed * batch_size * sequence_length,
+        "estimated_tokens": steps_completed * batch_size * sequence_length * accumulation,
         "best_validation_loss": best[2],
         "best_validation_step": best[0],
         "final_train_loss": final_train,
@@ -220,7 +225,7 @@ def load_run(metrics_path: str | Path) -> dict[str, Any]:
 FIELDS = [
     "run", "comparison_group", "rank", "comparison_status",
     "tokenizer_hash", "validation_token_hash", "training_token_hash",
-    "optimizer", "model", "batch_size", "sequence_length",
+    "optimizer", "model", "batch_size", "accumulation_steps", "sequence_length",
     "corpus_mix", "source_count", "source_weights", "lr_schedule",
     "total_steps", "warmup_steps", "grad_clip_norm", "threads",
     "memory_budget_gb", "checkpoint_retention", "log_interval",

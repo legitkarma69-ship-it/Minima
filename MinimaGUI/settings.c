@@ -8,7 +8,7 @@
 #define _countof(array) (sizeof(array) / sizeof((array)[0]))
 #endif
 
-static const wchar_t* const g_edit_keys[43] = {
+static const wchar_t* const g_edit_keys[44] = {
     L"steps", L"vocab", L"dim", L"layers", L"heads", L"ffn", L"context",
     L"batch", L"sequence", L"learning_rate", L"warmup", L"total_steps",
     L"log_interval", L"validation_interval", L"validation_batches",
@@ -18,14 +18,14 @@ static const wchar_t* const g_edit_keys[43] = {
     L"cpu_warning_percent", L"ram_warning_gb", L"source_weights",
     L"beta1", L"beta2", L"epsilon",
     L"min_p", L"frequency_penalty", L"presence_penalty", L"no_repeat_ngram",
-    L"min_new_tokens", L"sampling_seed", L"stop_sequence", L"checkpoint_retention"
+    L"min_new_tokens", L"sampling_seed", L"stop_sequence", L"checkpoint_retention", L"accumulation_steps"
 };
-static const wchar_t* const g_edit_defaults[43] = {
+static const wchar_t* const g_edit_defaults[44] = {
     L"2000", L"4096", L"128", L"2", L"4", L"256", L"128", L"4", L"128",
     L"0.0003", L"500", L"100000", L"500", L"1000", L"8", L"1000", L"1234",
     L"4194304", L"0.8", L"40", L"0.9", L"1.1", L"64", L"1.0",
     L"0.01", L"8", L"85", L"10", L"8", L"95", L"8", L"", L"0.9", L"0.95", L"0.00000001",
-    L"0", L"0", L"0", L"0", L"0", L"0", L"", L"3"
+    L"0", L"0", L"0", L"0", L"0", L"0", L"", L"3", L"1"
 };
 static const wchar_t* const g_combo_keys[5] = {
     L"lr_schedule", L"tokenizer_sampling", L"corpus_mix", L"optimizer",
@@ -98,7 +98,7 @@ static void save_combo_setting(const wchar_t* path, const wchar_t* key, HWND con
 
 void minima_settings_load(const MinimaSettingsContext* context) {
     if (!context || !context->path || !context->path[0]) return;
-    for (int i = 0; i < 43; ++i)
+    for (int i = 0; i < 44; ++i)
         load_edit_setting(context->path, g_edit_keys[i],
             context->edit_controls[i], g_edit_defaults[i]);
     if (!GetPrivateProfileIntW(L"UI", L"training_defaults_version", 0, context->path))
@@ -151,7 +151,7 @@ void minima_settings_load(const MinimaSettingsContext* context) {
        the user's selected corpus list while applying the full 4,096 preset. */
     if (GetPrivateProfileIntW(L"UI", L"training_defaults_version", 0,
         context->path) < 1) {
-        for (int i = 0; i < 43; ++i)
+        for (int i = 0; i < 44; ++i)
             SetWindowTextW(context->edit_controls[i], g_edit_defaults[i]);
         for (int i = 0; i < 5; ++i) {
             LRESULT index = SendMessageW(context->combo_controls[i],
@@ -175,7 +175,7 @@ void minima_settings_load(const MinimaSettingsContext* context) {
 
 void minima_settings_reset_defaults(const MinimaSettingsContext* context) {
     if (!context) return;
-    for (int i = 0; i < 43; ++i)
+    for (int i = 0; i < 44; ++i)
         SetWindowTextW(context->edit_controls[i], g_edit_defaults[i]);
     for (int i = 0; i < 5; ++i) {
         LRESULT index = SendMessageW(context->combo_controls[i],
@@ -197,7 +197,7 @@ void minima_settings_reset_defaults(const MinimaSettingsContext* context) {
 
 void minima_settings_save(const MinimaSettingsContext* context) {
     if (!context || !context->path || !context->path[0]) return;
-    for (int i = 0; i < 43; ++i)
+    for (int i = 0; i < 44; ++i)
         save_edit_setting(context->path, g_edit_keys[i], context->edit_controls[i]);
     for (int i = 0; i < 5; ++i)
         save_combo_setting(context->path, g_combo_keys[i], context->combo_controls[i]);

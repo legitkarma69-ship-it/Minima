@@ -53,7 +53,7 @@ def nonnegative(obj: dict, key: str) -> float:
 KERNELS = ("forward_embedding", "forward_norm", "forward_qkv", "forward_rope", "forward_attention", "forward_attention_output", "forward_ffn", "forward_swiglu", "forward_head", "backward_head", "backward_norm", "backward_norm_recompute", "backward_ffn", "backward_swiglu", "backward_attention_output", "backward_attention", "backward_rope", "backward_qkv", "backward_embedding", "gradient_zero", "gradient_clip",)
 
 
-def kernel_measurements(log: str, steps: int, layers: int, train: dict) -> dict:
+def kernel_measurements(log: str, steps: int, layers: int, train: dict, accumulation: int = 1) -> dict:
     profile = record(log, "PERF_KERNEL_JSON ")
     if (profile.get("initial_step"), profile.get("final_step")) != (0, steps):
         raise ValueError("kernel profile workload mismatch")
@@ -70,6 +70,8 @@ def kernel_measurements(log: str, steps: int, layers: int, train: dict) -> dict:
                       2 * layers if name == "backward_norm_recompute" else
                       1 if name in ("forward_embedding", "forward_head", "backward_head",
                                    "backward_embedding", "gradient_zero", "gradient_clip") else layers)
+        if name not in ("gradient_zero", "gradient_clip"):
+            multiplier *= accumulation
         if type(row.get("calls")) is not int or row["calls"] != steps * multiplier:
             raise ValueError(f"kernel call count mismatch: {name}")
         result["kernel_" + name + "_seconds"] = nonnegative(row, "seconds")
@@ -86,7 +88,7 @@ def kernel_measurements(log: str, steps: int, layers: int, train: dict) -> dict:
 
 
 def summarize(log: str, meta: dict, threads: int, steps: int,
-              batch: int, sequence: int, process_wall: float) -> dict:
+              batch: int, sequence: int, process_wall: float, accumulation: int = 1) -> dict:
     t = record(log, "PERF_TRAIN_JSON ")
     e = record(log, "PERF_ENGINE_JSON ")
     for k in (*CORE, "validation_seconds", "checkpoint_seconds",
@@ -96,9 +98,11 @@ def summarize(log: str, meta: dict, threads: int, steps: int,
     for k in ENGINE:
         nonnegative(e, k)
     if (t.get("initial_step"), t.get("final_step"), t.get("target_tokens")) != (
-            0, steps, steps * batch * sequence):
+            0, steps, steps * batch * sequence * accumulation):
         raise ValueError("incomplete or unexpected training workload")
     settings = meta["training"]
+    if settings.get("accumulation_steps", 1) != accumulation:
+        raise ValueError("engine accumulation does not match requested workload")
     if (settings["threads"], settings["batch_size"],
             settings["sequence_length"], settings["requested_steps"]) != (
             threads, batch, sequence, steps):
@@ -119,7 +123,7 @@ def summarize(log: str, meta: dict, threads: int, steps: int,
             os_stats["openmp_max_threads"] != threads or os_stats["pointer_bits"] != 64):
         raise ValueError("missing or inconsistent Windows process measurements")
     cpu_seconds = os_stats["user_cpu_seconds"] + os_stats["kernel_cpu_seconds"]
-    kernels = kernel_measurements(log, steps, meta["model"]["layers"], t) if meta.get("kernel_profile") else {}
+    kernels = kernel_measurements(log, steps, meta["model"]["layers"], t, accumulation) if meta.get("kernel_profile") else {}
     return {**t, **e, **os_stats, **kernels, "threads": threads,
             "cpu_forward_backend": meta.get("cpu_forward_backend", "unknown"),
             "cpu_backward_backend": meta.get("cpu_backward_backend", "unknown"), "process_wall_seconds": process_wall,
@@ -179,6 +183,7 @@ def main() -> int:
     p.add_argument("--layers", type=int, default=2)
     p.add_argument("--heads", type=int, default=4)
     p.add_argument("--ffn", type=int, default=256)
+    p.add_argument("--accumulation-steps", type=int, default=1)
     p.add_argument("--batch", type=int, default=4)
     p.add_argument("--sequence", type=int, default=128)
     p.add_argument("--context", type=int, default=None)
@@ -226,6 +231,7 @@ def main() -> int:
             "--layers", str(a.layers), "--heads", str(a.heads),
             "--ffn-dim", str(a.ffn), "--sequence-length", str(a.sequence),
             "--max-seq", str(a.context if a.context is not None else max(32, a.sequence)), "--batch-size", str(a.batch),
+            "--accumulation-steps", str(a.accumulation_steps),
             "--tokenizer-sample-bytes", str(a.sample_bytes),
             "--memory-budget-gb", str(a.memory_budget_gb),
             "--optimizer", a.optimizer, "--seed", str(a.seed), "--corpus-mix", a.corpus_mix]
@@ -305,7 +311,7 @@ def main() -> int:
                     reference = key
                 elif reference != key:
                     raise ValueError("benchmark inputs or recorded settings differ; results not comparable")
-                row = summarize(log, meta, threads, a.steps, a.batch, a.sequence, elapsed)
+                row = summarize(log, meta, threads, a.steps, a.batch, a.sequence, elapsed, a.accumulation_steps)
                 row.update(repeat=repeat + 1, directory=directory.name,
                            checkpoint_sha256=sha256(directory / "checkpoints" / "minima.model"))
                 rows.append(row)
