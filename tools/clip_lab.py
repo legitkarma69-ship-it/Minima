@@ -274,6 +274,8 @@ def run(a, p):
                        "validation_batches":a.validation_batches, "log_interval":a.steps,
                        "checkpoint_interval":a.steps, "validation_interval":a.steps}.items():
         common.extend(("--"+key.replace("_","-"), str(value)))
+    if getattr(a,"token_cache",None):
+        common.extend(("--token-cache-dir",str(a.token_cache)))
     if a.source_weights:
         common.extend(("--source-weights", a.source_weights))
     try:
@@ -295,6 +297,9 @@ def run(a, p):
             private = folder/"checkpoints"
             if journal and journal.ready(folder):
                 log = (folder/"engine.log").read_text(encoding="utf-8",errors="replace")
+            elif journal:
+                log = journal.train(folder,common+flags+list(map(str,files)),model,tokenizer,
+                                    hashes[str(model)],hashes[str(tokenizer)],True)
             else:
                 private.mkdir(parents=True)
                 for src, name in ((model, "minima.model" if a.lr_trials and not a.combined else "clip-input.model"), (tokenizer, "minima.bpe")):

@@ -135,6 +135,16 @@ Choose **Open experiment reports** and open `staged_search/gui-…/report.html`.
 
 For CLI runs use `tools/staged_search.py` with the combined grid arguments below. Optional `--keep 4 --final-steps 500 --windows 64` sets the shortlist size, cumulative steps per finalist (up to 10,000 within the horizon) and expanded window cap. Use a new output directory.
 
+#### Search budget, storage and stability
+
+**Search seeds** defaults to 1 (the checkpoint sampling stream). Select 2–4 to repeat shortlisted pairs from the original checkpoint with matched alternate sampling seeds 1, 2 and 3 as needed. The same fixed expanded sample scores every stream. Ranking uses the arithmetic mean of expanded losses. Check the worst loss and how many streams beat the original. This measures training sample sensitivity with the same initial weights and validation data. Only the original stream screens all pairs.
+
+**Search budget** defaults to 0 for manual Trial steps. A positive value allocates planned optimizer updates across screening, continuation and repeats. The search takes the longest screen up to 2,000 updates that fits, with finalist length capped at the LR horizon. Each extra stream trains shortlisted pairs from the beginning of the extension. For 16 pairs, four finalists and two streams, 5,200 buys 100 screening and 500 cumulative finalist updates. Evaluation, interrupted work and retries cost extra. The CLI equivalents are `--seeds 2 --budget 5200`. Omit `--final-steps` when budgeting automatically.
+
+The search estimates output and temporary disk needs before training, accounts for a shared volume and skips caching when estimated headroom is low. Estimates cannot reserve space. It removes redundant private staging inputs after successful runs and keeps actual checkpoints and reports. The sibling `token-cache-v1` directory holds reusable encoded partitions by engine build, tokenizer and text content. Each read checks length, token bounds and a checksum. Damaged entries rebuild automatically. Protect cached text like the corpus. You can delete this cache between runs. Use `--no-cache` for staged search or pass `--token-cache-dir` with an existing directory to the native trainer.
+
+A numerical training failure in a staged trial archives its working folder and retries the unit once from verified inputs with the same settings. Repeated failure stops the search. An input mismatch or ordinary I/O error does not trigger a numerical retry. This recovery applies to staged trials only. Old interrupted searches require their original build and matching settings. See `summary.json` for disk estimates, stream results and archived incidents.
+
 #### Resuming an interrupted search
 
 Use **Cancel utility** to stop the active search. To continue, keep the same build, files, paths and settings, click **Tools → Resume search**, and select `search-plan.json` from the interrupted `runs/staged_search/gui-…` folder. This option applies to searches created with a search plan. It works independently of training Resume.

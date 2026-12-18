@@ -150,6 +150,8 @@ def evaluate(a):
                 "validation_batches":a.validation_batches, "grad_clip":a.original_clip,
                 "expanded_validation":a.windows}.items():
             cmd.extend(("--"+key.replace("_","-"), str(value)))
+        if getattr(a,"token_cache",None):
+            cmd.extend(("--token-cache-dir",str(a.token_cache)))
         if a.source_weights:
             cmd.extend(("--source-weights",a.source_weights))
         log, elapsed = invoke(cmd+list(map(str, paths)), folder)

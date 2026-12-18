@@ -1,6 +1,8 @@
 """Windows integration with an exhausted tiny checkpoint and the portable runtime."""
 import argparse
 import shutil
+from unittest.mock import patch
+import staged_search as search_api
 from staged_search import rank, shortlist, search_lock
 import json
 from pathlib import Path
@@ -8,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-from benchmark_training import sha256
+from benchmark_training import sha256, record
 
 
 def main():
@@ -31,6 +33,7 @@ def main():
                 assert proc.returncode != 0 and failure in proc.stdout, proc.stdout[-2000:]
             else:
                 assert proc.returncode == 0, proc.stdout[-3000:]
+            return proc.stdout
         run(base+["--steps", "3", "--total-steps", "3", str(corpus)])
         def inventory():
             return {f.name:sha256(f) for f in source.iterdir() if f.is_file()}
@@ -40,14 +43,21 @@ def main():
                "--exe", str(exe), "--checkpoint-dir", str(source), "--batch", "1",
                "--sequence", "8", "--threads", "1", "--steps", "3", "--validation-batches", "2",
                "--corpus", str(corpus)]
+        small = lab+["--accumulation-steps","2","--windows","6","--horizon","12",
+                     "--seeds","3","--budget","64","--keep","2","--percentages","10","20",
+                     "--clips","1","2","--output","multi"]
         run(lab+["--output","invalid","--horizon","3"],"longer final budget")
-        run(lab+["--output","wrong"],"original training inputs")
+        run(lab+["--output","wrong","--no-cache"],"original training inputs")
         assert json.loads((root/"wrong/summary.json").read_text())["status"]=="failed"
         assert not (root/"wrong/report.html").exists()
         lab += ["--accumulation-steps","2","--output","search","--windows","6",
                 "--final-steps","7","--horizon","12"]
         search = root/"search"
         run(lab+["--pause-after","2"])
+        warm = search/"screen/trial-2/engine.log"
+        assert warm.read_text().count("Token cache hit:")==2
+        cache = next((root/"token-cache-v1").glob("*/*.bin"))
+        cache.write_bytes(b"damaged")
         resume = lab+["--resume-search"]
         def state():
             return json.loads((search/"summary.json").read_text())
@@ -65,11 +75,13 @@ def main():
         partial.mkdir()
         (partial/"evidence.txt").write_text("interrupted")
         run(resume+["--pause-after","16"])
+        assert "Token cache invalid" in (search/"screen/trial-3/engine.log").read_text()
         assert state()["reused_units"]==2 and state()["stage"]=="continue"
         assert next((search/"screen").glob("trial-3.partial-*/evidence.txt")).read_text()=="interrupted"
         run(resume+["--pause-after","4"])
         assert state()["stage"]=="expanded_validation" and state()["reused_units"]==18
         run(resume)
+        assert "Token cache invalid" in (search/"screen/trial-3/engine.log").read_text()
         assert state()["reused_units"]==22 and state()["new_units"]==3
         assert evidence.stat().st_mtime_ns==stamp
         run(resume,"already completed")
@@ -93,12 +105,46 @@ def main():
             direct.mkdir()
             shutil.copyfile(source/"minima.model",direct/"clip-input.model")
             shutil.copyfile(source/"minima.bpe",direct/"minima.bpe")
-            run(base+["--resume","--extend-schedule","12","--extension-percent",str(row["peak_percent"]),
+            direct_log = run(base+["--resume","--extend-schedule","12","--extension-percent",str(row["peak_percent"]),
                       "--trial-clip",str(row["clip"]),"--checkpoint-dir",str(direct),
                       "--metrics",str(direct/"direct.csv"),"--steps","7",str(corpus)])
             assert sha256(direct/"minima.model")==sha256(dest/"checkpoints/minima.model")
         assert (search/"report.html").exists() and (search/"finalists.csv").exists()
         run(lab,"FileExistsError")
+        def seconds(log):
+            return record(log,"PERF_ENGINE_JSON ")["corpus_encode_seconds"]
+        print("CI corpus encode seconds, uncached and warm cache:",seconds(direct_log),seconds(warm.read_text()))
+        assert not (search/"screen/trial-1/checkpoints/clip-input.model").exists()
+        run(small+["--pause-after","9"])
+        run(small+["--resume-search"])
+        multi = json.loads((root/"multi/summary.json").read_text())
+        assert multi["status"]=="completed" and multi["reused_units"]==9
+        assert (multi["screen_steps"],multi["final_steps"],multi["total_updates"])==(2,10,64)
+        assert len(multi["repeats"])==4 and len({r["ordered_window_hash"] for r in multi["repeats"]})==2
+        for r in multi["finalists"]:
+            primary = root/"multi"/f"final-{r['trial']}"/"validation/summary.json"
+            scores = [json.loads(primary.read_text())["pooled"]["loss"]]
+            scores.extend(x["expanded_loss"] for x in multi["repeats"] if x["trial"]==r["trial"])
+            assert sum(scores)/3==r["expanded_loss"] and max(scores)==r["worst_loss"]
+        run(base+["--resume","--trial-seed","1","--steps","1",str(corpus)],"private cosine")
+        model, tok = source/"minima.model", source/"minima.bpe"
+        def simulate(cmd,folder):
+            if not list(root.glob("retry.unstable-*")):
+                (folder/"engine.log").write_text("optimizer numerical update failed")
+                (folder/"checkpoints/minima.model").write_bytes(b"bad")
+                raise RuntimeError()
+            assert sha256(folder/"checkpoints/minima.model")==sha256(model)
+            return "recovered",0
+        with patch.object(search_api,"invoke",simulate):
+            assert search_api.Journal.train(None,root/"retry",[],model,tok,sha256(model),sha256(tok),False)=="recovered"
+        with patch.object(shutil,"disk_usage",return_value=argparse.Namespace(free=0)):
+            a=argparse.Namespace(checkpoint_dir=source,corpus=[corpus],keep=2,seeds=3,journal=argparse.Namespace(done={}))
+            try:
+                search_api.resources(a,root,4)
+            except ValueError as e:
+                assert "Insufficient estimated space" in str(e)
+            else:
+                raise AssertionError("disk guard did not fire")
         assert initial==inventory()
         print("Multi-stage screening, uninterrupted checkpoint parity and expanded ranking passed.")
 

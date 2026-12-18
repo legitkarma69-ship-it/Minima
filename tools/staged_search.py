@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import time
+import tempfile
 from contextlib import contextmanager
 import benchmark_training
 import evaluate_logic
@@ -89,6 +90,33 @@ class Journal:
             "checkpoints/minima.model","checkpoints/minima.bpe")
         return {name:sha256(folder/name) for name in names}
 
+    def train(self,folder,cmd,model,tok,expected_model,expected_tok,private):
+        for attempt in range(2):
+            dest=folder/"checkpoints"
+            dest.mkdir(parents=True)
+            name="clip-input.model" if private else "minima.model"
+            for src,target,expected in ((model,dest/name,expected_model),(tok,dest/"minima.bpe",expected_tok)):
+                shutil.copyfile(src,target)
+                if sha256(target)!=expected:
+                    raise ValueError("Private training input changed")
+            try:
+                log,_=invoke(cmd,folder)
+            except RuntimeError:
+                error=(folder/"engine.log").read_text(encoding="utf-8",errors="replace")
+                if not any(marker in error for marker in ("training loss became non-finite",
+                        "gradient norm became non-finite","optimizer numerical update failed",
+                        "validation loss evaluation failed")):
+                    raise
+                incident=folder.with_name(folder.name+f".unstable-{time.time_ns()}")
+                folder.rename(incident)
+                if attempt:
+                    raise RuntimeError(f"Repeated numerical failure. Search stopped. Inspect {incident}")
+                print(f"Numerical failure in {folder.name}. Retrying once from verified inputs.",flush=True)
+                continue
+            if private and sha256(dest/name)==expected_model:
+                (dest/name).unlink()
+            return log
+
     def ready(self, folder):
         key = folder.relative_to(self.root).as_posix()
         if folder.resolve() != folder:
@@ -149,13 +177,6 @@ def continue_trial(a, root, screen, common, row):
     model, tok = resolve_checkpoint_pair(source, source)
     _, original_tok = resolve_checkpoint_pair(a.checkpoint_dir.resolve(), a.checkpoint_dir.resolve())
     cached = a.journal.ready(work)
-    if not cached:
-        dest.mkdir(parents=True)
-        for path, name, expected in ((model, "minima.model", row["checkpoint_sha256"]),
-                                     (tok, "minima.bpe", screen["inputs"][str(original_tok)])):
-            shutil.copyfile(path, dest/name)
-            if sha256(dest/name) != expected:
-                raise ValueError("Screening checkpoint or tokenizer changed")
     segment = copy(a)
     segment.steps = a.final_steps - a.steps
     cmd = common.copy()
@@ -165,7 +186,8 @@ def continue_trial(a, root, screen, common, row):
     if cached:
         log = (work/"engine.log").read_text(encoding="utf-8",errors="replace")
     else:
-        log, _ = invoke(cmd+[str(p.resolve()) for p in a.corpus], work)
+        log = a.journal.train(work,cmd+[str(p.resolve()) for p in a.corpus],model,tok,
+                              row["checkpoint_sha256"],screen["inputs"][str(original_tok)],False)
     reference = screen["matched_inputs"]
     origin = reference["baseline"]["step"]
     match, result = clip_lab.results(work, log, row["clip"], segment, row["peak_percent"],
@@ -193,7 +215,7 @@ def score(a, root, screen, row=None):
     loss = origin["validation_loss"]
     job.output = root/"original"
     if row is not None:
-        job.output = root/f"final-{row['trial']}"/"validation"
+        job.output = root/row.get("folder",f"final-{row['trial']}")/"validation"
         job.checkpoint_dir = job.output.parent/"checkpoints"
         job.original_clip = row["clip"]
         expected_step += a.final_steps
@@ -221,13 +243,15 @@ def publish(root, report):
         writer.writeheader()
         writer.writerows(rows)
     best = report["improving_leaders"]
-    message = ("Lowest expanded loss below the original · " + ", ".join(f"trial {n}" for n in best)
+    links = " · ".join(f'<a href="{r["folder"]}/validation/report.html">Trial {r["trial"]} seed {r["seed"]}</a>'
+                       for r in report["repeats"])
+    message = ("Lowest mean expanded loss below the original · " + ", ".join(f"trial {n}" for n in best)
                if best else "No finalist improved on the original checkpoint.")
     table = "".join(
         f'<tr><td>{r["rank"]}</td><td><a href="final-{r["trial"]}/validation/report.html">Trial {r["trial"]}</a></td>'
         f'<td>{r["peak_percent"]}%</td><td>{r["clip"]:g}</td><td>{r["screen_loss"]:.7f}</td>'
         f'<td>{r["standard_loss"]:.7f}</td><td>{r["expanded_loss"]:.7f}</td>'
-        f'<td>{r["delta_vs_original"]:+.7f}</td><td>{r["mean_source_loss"]:.7f}</td></tr>' for r in rows)
+        f'<td>{r["worst_loss"]:.7f}</td><td>{r["improved_streams"]}/{report["seeds"]}</td><td>{r["delta_vs_original"]:+.7f}</td><td>{r["mean_source_loss"]:.7f}</td></tr>' for r in rows)
     page = f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Minima · Staged search</title>
@@ -241,20 +265,92 @@ thead{{background:#17344b;color:white}}</style>
 <p><strong>{message}</strong></p>
 <p><a href="screen/report.html">{report["screen_count"]} combinations</a> ran for {report["screen_steps"]:,} updates each.
 The {len(rows)} finalists continued to {report["final_steps"]:,} updates on the same
-{report["horizon"]:,}-step extension. Total work was {report["total_updates"]:,} optimizer updates.</p>
+{report["horizon"]:,}-step extension. Finalists used {report["seeds"]} training streams each. Planned work was {report["total_updates"]:,} optimizer updates.
+Numerical failures archived: {len(report["numerical_retries"])}.</p>
 <p><a href="original/report.html">Original expanded loss</a> was <b>{report["original_loss"]:.7f}</b>
 on {report["expanded_targets"]:,} targets. A negative delta means lower loss than the original.</p>
 <div><table><thead><tr><th>Rank</th><th>Details</th><th>Peak</th><th>Clip</th><th>Screen</th>
-<th>Standard</th><th>Expanded</th><th>Δ vs original</th><th>Source mean</th></tr></thead>
+<th>Standard</th><th>Mean expanded</th><th>Worst</th><th>Improved</th><th>Δ vs original</th><th>Source mean</th></tr></thead>
 <tbody>{table}</tbody></table></div>
-<p>Screen and standard use the regular sample before and after continuation. Final ranks use pooled
-expanded loss. Source mean gives every file equal weight. Select a trial for its source scores.
+<p>{links}</p><p>Screen and standard use the regular sample before and after continuation. Final ranks use mean pooled expanded loss across training streams. Trial links show the original stream. Source mean gives every file equal weight. Select a trial for its source scores.
 The samples share held-out data, so small differences need confirmation.</p>
 <p>The original is unchanged. To continue a finalist, use its final-N/checkpoints folder with its clip,
 original training inputs and ordinary Resume. Set Extend by steps to 0.
 Remaining schedule budget per finalist is {report["horizon"]-report["final_steps"]:,} updates.</p></html>"""
     (root/"report.html").write_text(page, encoding="utf-8")
     print(message, flush=True)
+
+
+def allocate(count, keep, seeds, steps, final, horizon, budget):
+    """Find the longest screen within the planned update budget."""
+    if not 1 <= seeds <= 4 or not 1 <= keep <= count or budget < 0 or horizon < 2:
+        raise ValueError("Invalid seeds, shortlist, horizon or budget")
+    if budget and final is not None:
+        raise ValueError("Use --budget or --final-steps separately")
+    candidates = range(min(2000,horizon-1),0,-1) if budget else [steps]
+    for screen in candidates:
+        length = min(screen*5,horizon) if final is None else final
+        cost = (count-keep)*screen + keep*seeds*length
+        if (not budget or cost <= budget) and 1 <= screen <= 2000 and screen < length <= min(10000,horizon):
+            return screen,length,cost
+    raise ValueError("Use a longer final budget within the horizon or increase the update budget")
+
+
+def resources(a,root,count):
+    model, tok = resolve_checkpoint_pair(a.checkpoint_dir.resolve(),a.checkpoint_dir.resolve())
+    temp = Path(tempfile.gettempdir())
+    raw = sum(p.stat().st_size for p in a.corpus)
+    pair = model.stat().st_size + tok.stat().st_size
+    units = count+a.keep*a.seeds
+    trained = sum(not key.endswith("validation") and key!="original" for key in a.journal.done)
+    remaining = max(0,units-trained)
+    # Primary and best copies, transient checkpoint writes and diagnostic reports.
+    output = (remaining*2+2)*pair + (remaining+1)*2**20
+    scratch = 3*raw+pair
+    shared = root.stat().st_dev==temp.stat().st_dev
+    free, temp_free = shutil.disk_usage(root).free, shutil.disk_usage(temp).free
+    required = output+(scratch if shared else 0)
+    if required > free or scratch > temp_free:
+        raise ValueError(f"Insufficient estimated space. Output needs {output/2**20:.1f} MiB, "
+                         f"temporary files {scratch/2**20:.1f} MiB. Free {free/2**20:.1f} / {temp_free/2**20:.1f} MiB.")
+    cache = root.parent/"token-cache-v1"/a.journal.inputs[str(a.exe.resolve())][:16]
+    a.token_cache = None
+    if not a.no_cache and free >= required+3*raw:
+        try:
+            cache.mkdir(parents=True,exist_ok=True)
+            a.token_cache = cache
+        except OSError:
+            pass
+    print(f"Estimated output {output/2**20:.1f} MiB plus {scratch/2**20:.1f} MiB temporary. "
+          f"Token cache {a.token_cache or 'disabled'}.",flush=True)
+    return dict(output_bytes=output,temporary_bytes=scratch,shared_volume=shared,
+                free_output=free,free_temp=temp_free,cache=str(a.token_cache or ""))
+
+
+def repeat_trial(a, root, screen, common, row, seed):
+    trial = row["trial"]
+    work = root/f"seed-{seed}-{trial}"
+    source = a.checkpoint_dir.resolve()
+    model,tok = resolve_checkpoint_pair(source,source)
+    segment = copy(a)
+    segment.steps = a.final_steps
+    cmd = common.copy()
+    for key in ("--steps","--log-interval","--checkpoint-interval","--validation-interval"):
+        cmd[cmd.index(key)+1] = str(segment.steps)
+    cmd += ["--extend-schedule",str(a.horizon),"--extension-percent",str(row["peak_percent"]),
+            "--trial-clip",str(row["clip"]),"--trial-seed",str(seed),*[str(p.resolve()) for p in a.corpus]]
+    if a.journal.ready(work):
+        log = (work/"engine.log").read_text(encoding="utf-8",errors="replace")
+    else:
+        log = a.journal.train(work,cmd,model,tok,screen["inputs"][str(model)],screen["inputs"][str(tok)],True)
+    match,result = clip_lab.results(work,log,row["clip"],segment,row["peak_percent"],screen["base_lr"])
+    meta=json.loads((work/"metrics.csv.meta.json").read_text(encoding="utf-8"))
+    if (meta.get("trial_sampling_seed")!=seed or result["training_identity"]!=row["training_identity"]
+            or match["baseline"]!=screen["matched_inputs"]["baseline"]):
+        raise ValueError("Seed repeat changed initial state or training inputs")
+    return match,dict(trial=trial,seed=seed,clip=row["clip"],standard_loss=result["final_loss"],
+                      clipped_steps=result["clipped_steps"],folder=work.name,
+                      checkpoint_sha256=sha256(work/"checkpoints/minima.model"))
 
 
 def main():
@@ -265,15 +361,20 @@ def main():
     parser.add_argument("--final-steps", type=int, help="Cumulative updates per finalist (default 5x screening)")
     parser.add_argument("--resume-search", action="store_true", help="Reuse verified work from the same output folder")
     parser.add_argument("--pause-after", type=int, help="Pause after N newly completed units")
+    parser.add_argument("--seeds",type=int,default=1,help="Finalist training streams including original (1-4)")
+    parser.add_argument("--budget",type=int,default=0,help="Auto-allocate planned optimizer updates (0 uses Trial steps)")
+    parser.add_argument("--no-cache",action="store_true")
     a = parser.parse_args()
     if a.pause_after is not None and a.pause_after < 1:
         parser.error("--pause-after must be positive")
     a.combined = a.staged = True
     if a.horizon is None:
         a.horizon = 10000
-    if a.final_steps is None:
-        a.final_steps = min(a.steps*5, a.horizon)
     count = len(a.percentages or [5,10,20,40])*len(a.clips or set([a.original_clip,1,2,4,8]))
+    try:
+        a.steps,a.final_steps,a.planned = allocate(count,a.keep,a.seeds,a.steps,a.final_steps,a.horizon,a.budget)
+    except ValueError as exc:
+        parser.error(str(exc))
     if (not 1 <= a.keep <= count or not 1 <= a.windows <= 4096
             or not 1 <= a.steps <= 2000 or not a.steps < a.final_steps <= min(10000,a.horizon)):
         parser.error("Use a longer final budget within the horizon (max 10000), 1-4096 windows and a valid shortlist")
@@ -285,21 +386,23 @@ def main():
     elif not (root/"search-plan.json").is_file():
         parser.error("Select an existing staged search with search-plan.json")
     with search_lock(root):
-        a.journal = Journal(root,a,count+2*a.keep+1)
+        a.journal = Journal(root,a,count+2*a.keep*a.seeds+1)
         run_search(a,root,count,parser)
 
 
 def run_search(a,root,count,parser):
     a.output = root/"screen"
-    total = count*a.steps + a.keep*(a.final_steps-a.steps)
+    total = a.planned
     summary = dict(schema_version=1, status="incomplete", stage="screen", screen_count=count,
                    screen_steps=a.steps, final_steps=a.final_steps, horizon=a.horizon,
-                   total_updates=total, windows_per_source=a.windows, finalists=[])
+                   total_updates=total, windows_per_source=a.windows, finalists=[], seeds=a.seeds, repeats=[])
     def save():
         summary.update(reused_units=a.journal.reused, new_units=a.journal.finished)
         clip_lab.save(root/"summary.json", summary)
     save()
     try:
+        summary["disk_estimate"] = resources(a,root,count)
+        save()
         print(f"Screening {count} pairs, then continuing {a.keep}. Total budget {total} updates.", flush=True)
         screen, common = clip_lab.run(a, parser)
         chosen = shortlist(screen["results"], a.keep)
@@ -326,6 +429,34 @@ def run_search(a,root,count,parser):
             row.update(expanded_loss=measured["pooled"]["loss"], mean_source_loss=measured["mean_source_loss"])
             save()
         verify_inputs(screen["inputs"])
+        for seed in range(1,a.seeds):
+            summary["stage"] = f"repeat-{seed}"
+            save()
+            stream = None
+            for candidate in chosen:
+                print(f"Seed {seed}, trial {candidate['trial']}",flush=True)
+                match,repeat = repeat_trial(a,root,screen,common,candidate,seed)
+                if stream is None:
+                    stream = match
+                elif stream != match:
+                    raise ValueError("Sampling mismatch within seed repeat")
+                a.journal.commit(root/repeat["folder"])
+                measured,sample = score(a,root,screen,repeat)
+                if sample != coverage:
+                    raise ValueError("Seed repeat validation coverage changed")
+                repeat.update(expanded_loss=measured["pooled"]["loss"],mean_source_loss=measured["mean_source_loss"],
+                              ordered_window_hash=match["ordered_window_hash"])
+                summary["repeats"].append(repeat)
+                save()
+        verify_inputs(screen["inputs"])
+        for row in summary["finalists"]:
+            group = [row]+[r for r in summary["repeats"] if r["trial"]==row["trial"]]
+            losses = [r["expanded_loss"] for r in group]
+            row.update(primary_loss=losses[0],expanded_loss=sum(losses)/len(losses),
+                       mean_source_loss=sum(r["mean_source_loss"] for r in group)/len(group),
+                       worst_loss=max(losses),best_loss=min(losses),
+                       improved_streams=sum(v<summary["original_loss"] for v in losses))
+        summary["numerical_retries"] = [p.name for p in root.glob("**/*.unstable-*") if p.is_dir()]
         summary["improving_leaders"] = rank(summary["finalists"], summary["original_loss"])
         publish(root, summary)
         summary.update(status="completed", stage="finished")

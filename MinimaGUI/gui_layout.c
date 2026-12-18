@@ -37,7 +37,7 @@ static BOOL is_tools_page_control(HWND child) {
     const int id = GetDlgCtrlID(child);
     return (id >= IDC_PREFLIGHT && id <= IDC_TOOLS_CANCEL) ||
         (id >= IDC_CHECKPOINT_PATH_LABEL && id <= IDC_QUEUE_REJECT) ||
-        (id >= IDC_CPU_BACKEND_SELECT && id <= IDC_RESUME_SEARCH);
+        (id >= IDC_CPU_BACKEND_SELECT && id <= IDC_SEARCH_BUDGET);
 }
 
 static BOOL CALLBACK apply_page_visibility(HWND child, LPARAM page_parameter) {
@@ -211,7 +211,9 @@ void gui_layout_layout_controls(HWND hwnd) {
     MoveWindow(GetDlgItem(hwnd,IDC_TOOLS_NOTE),pad+scale_px(16),scale_px(72),inner-scale_px(32),scale_px(43),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_CPU_BACKEND_LABEL),pad+scale_px(16),scale_px(125),scale_px(110),scale_px(20),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_CPU_BACKEND_SELECT),pad+scale_px(128),scale_px(120),scale_px(156),scale_px(126),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_PROFILE_KERNELS),pad+scale_px(300),scale_px(120),inner-scale_px(316),scale_px(26),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_PROFILE_KERNELS),pad+scale_px(300),scale_px(120),scale_px(370),scale_px(26),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_SEARCH_SEEDS_LABEL),pad+scale_px(680),scale_px(125),scale_px(154),scale_px(22),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_SEARCH_SEEDS),pad+scale_px(838),scale_px(120),scale_px(72),scale_px(26),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_PREFLIGHT),pad+scale_px(16),scale_px(158),scale_px(160),scale_px(32),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_DIAGNOSTICS),pad+scale_px(184),scale_px(158),scale_px(160),scale_px(32),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_TOOLS_CANCEL),pad+scale_px(352),scale_px(158),scale_px(160),scale_px(32),TRUE);
@@ -229,7 +231,9 @@ void gui_layout_layout_controls(HWND hwnd) {
     MoveWindow(GetDlgItem(hwnd,IDC_METRICS_PATH_LABEL),pad+scale_px(16),scale_px(330),scale_px(160),scale_px(20),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_METRICS_PATH),pad+scale_px(180),scale_px(326),inner-scale_px(198),scale_px(26),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_LEARNING_BASELINE),pad+scale_px(16),scale_px(368),scale_px(320),scale_px(24),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GRADIENT_DIAGNOSTICS),pad+scale_px(344),scale_px(368),inner-scale_px(360),scale_px(24),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_GRADIENT_DIAGNOSTICS),pad+scale_px(344),scale_px(368),scale_px(213),scale_px(24),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_SEARCH_BUDGET_LABEL),pad+scale_px(562),scale_px(370),scale_px(234),scale_px(22),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_SEARCH_BUDGET),pad+scale_px(798),scale_px(365),scale_px(112),scale_px(26),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_LEARNING_LAB),pad+scale_px(16),scale_px(408),scale_px(180),scale_px(32),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_LEARNING_REPORTS),pad+scale_px(204),scale_px(408),scale_px(190),scale_px(32),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_BEHAVIOR_REPORTS),pad+scale_px(402),scale_px(408),scale_px(190),scale_px(32),TRUE);

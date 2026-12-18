@@ -694,6 +694,8 @@ static void set_running(BOOL running) {
     EnableWindow(GetDlgItem(g_window,IDC_PROFILE_KERNELS),!running);
     EnableWindow(GetDlgItem(g_window,IDC_EXPANDED_VALIDATION),!running);
     EnableWindow(GetDlgItem(g_window,IDC_SOURCE_WINDOWS),!running);
+    EnableWindow(GetDlgItem(g_window,IDC_SEARCH_SEEDS),!running);
+    EnableWindow(GetDlgItem(g_window,IDC_SEARCH_BUDGET),!running);
     EnableWindow(GetDlgItem(g_window,IDC_RESUME_SEARCH),!running);
     EnableWindow(GetDlgItem(g_window,IDC_STAGED_SEARCH),!running);
     EnableWindow(GetDlgItem(g_window,IDC_JOINT_LAB),!running);
@@ -2106,10 +2108,14 @@ static void start_g6_utility(int action) {
             wchar_t selected[MAX_PATH];
             DWORD steps = 0;
             if (rates) {
-                DWORD horizon=0, budget=0;
+                DWORD horizon=0, budget=0, auto_budget=0, seeds=0;
+                if (staged && (!read_bounded_integer(GetDlgItem(g_window,IDC_SEARCH_SEEDS),4,&seeds) || !seeds ||
+                    !read_bounded_integer(GetDlgItem(g_window,IDC_SEARCH_BUDGET),2147483647u,&auto_budget) ||
+                    !append_option(command,_countof(command),L"--seeds",GetDlgItem(g_window,IDC_SEARCH_SEEDS)) ||
+                    !append_option(command,_countof(command),L"--budget",GetDlgItem(g_window,IDC_SEARCH_BUDGET)))) goto invalid;
                 if (!read_bounded_integer(GetDlgItem(g_window,IDC_LR_HORIZON),2147483647u,&horizon) ||
                     !read_bounded_integer(GetDlgItem(g_window,IDC_BENCHMARK_STEPS),2000,&budget) ||
-                    horizon<2 || horizon<budget || (staged && horizon==budget) || !append_argument(command,_countof(command),joint?L"--combined":L"--lr-trials") ||
+                    horizon<2 || (!auto_budget && (horizon<budget || (staged && horizon==budget))) || !append_argument(command,_countof(command),joint?L"--combined":L"--lr-trials") ||
                     !append_option(command,_countof(command),L"--horizon",GetDlgItem(g_window,IDC_LR_HORIZON))) goto invalid;
             }
             if (expanded || staged) {
@@ -2162,7 +2168,7 @@ static void start_g6_utility(int action) {
     start_python_experiment(command,_countof(command),root,staged?10:joint?9:rates?8:expanded?7:clip_lab?6:evidence?3:2);
     return;
 invalid:
-    if(!g_gui_self_test) MessageBoxW(g_window,staged?L"Use 1-2000 trial steps, a longer LR horizon, 1-4096 windows per source and original training settings.":rates?L"Use 1-2000 trial steps, an LR horizon of at least 2 covering those steps and original training inputs.":expanded?L"Use 1-4096 windows per source and the original training settings.":clip_lab?L"Use 1-2000 Trial steps and valid original training settings.":L"Invalid benchmark fields or command length.",L"G6 benchmark",MB_ICONWARNING);
+    if(!g_gui_self_test) MessageBoxW(g_window,staged?L"Check 1-4 seeds, a nonnegative search budget, 1-2000 trial steps, a longer horizon and 1-4096 windows per source.":rates?L"Use 1-2000 trial steps, an LR horizon of at least 2 covering those steps and original training inputs.":expanded?L"Use 1-4096 windows per source and the original training settings.":clip_lab?L"Use 1-2000 Trial steps and valid original training settings.":L"Invalid benchmark fields or command length.",L"G6 benchmark",MB_ICONWARNING);
 }
 
 static void open_g6_reports(void) {
@@ -2714,6 +2720,10 @@ static void create_controls(HWND hwnd) {
     CreateWindowW(L"BUTTON",L"Expanded validation",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_EXPANDED_VALIDATION,NULL,NULL);
     CreateWindowW(L"STATIC",L"Windows/source",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_SOURCE_WINDOWS_LABEL,NULL,NULL);
     CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"64",WS_CHILD|WS_TABSTOP|ES_NUMBER,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_SOURCE_WINDOWS,NULL,NULL);
+    CreateWindowW(L"STATIC",L"Search seeds (1-4)",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_SEARCH_SEEDS_LABEL,NULL,NULL);
+    CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"1",WS_CHILD|WS_TABSTOP|ES_NUMBER,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_SEARCH_SEEDS,NULL,NULL);
+    CreateWindowW(L"STATIC",L"Search budget (0 = manual)",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_SEARCH_BUDGET_LABEL,NULL,NULL);
+    CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"0",WS_CHILD|WS_TABSTOP|ES_NUMBER,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_SEARCH_BUDGET,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Resume search",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_RESUME_SEARCH,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Multi-stage search",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_STAGED_SEARCH,NULL,NULL);
     CreateWindowW(L"BUTTON",L"LR + clipping",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_JOINT_LAB,NULL,NULL);
@@ -2864,6 +2874,8 @@ static void create_controls(HWND hwnd) {
         add_tooltip(GetDlgItem(hwnd,IDC_CPU_BACKEND_SELECT),L"Session-only selection for direct engine runs and G6 benchmark. auto uses backward AVX2 where supported; portable forces C; avx2-forward and avx2-fma are experimental and change rounding; unsupported hardware falls back.");
         add_tooltip(GetDlgItem(hwnd,IDC_EXPANDED_VALIDATION),L"Read-only held-out evaluation. Use original training files and settings. Open experiment reports, then validation.");
         add_tooltip(GetDlgItem(hwnd,IDC_SOURCE_WINDOWS),L"Maximum non-overlapping target windows per source (1-4096). Short sources are capped automatically.");
+        add_tooltip(GetDlgItem(hwnd,IDC_SEARCH_SEEDS),L"Multi-stage search only. 1 keeps the saved stream. 2-4 add matched training streams from the original checkpoint for every finalist.");
+        add_tooltip(GetDlgItem(hwnd,IDC_SEARCH_BUDGET),L"Multi-stage search only. Set a planned total optimizer update limit to size all trials automatically. 0 uses Trial steps. Retries and validation are extra.");
         add_tooltip(GetDlgItem(hwnd,IDC_RESUME_SEARCH),L"Choose search-plan.json for an interrupted multi-stage search. Match the original settings and files. Only verified completed trials are reused.");
         add_tooltip(GetDlgItem(hwnd,IDC_STAGED_SEARCH),L"Screen 16-20 LR and clipping pairs. Continue four to 5x Trial steps (capped by LR trial horizon), then compare expanded validation with the original. Reports in staged_search.");
         add_tooltip(GetDlgItem(hwnd,IDC_JOINT_LAB),L"Test 4 peaks with clips 1, 2, 4, 8 and the original threshold. Runs 16-20 separate checkpoint copies using Trial steps and LR trial horizon. Reports in joint_lab.");
@@ -2903,7 +2915,7 @@ static void create_controls(HWND hwnd) {
         GetDlgItem(hwnd,IDC_PREFLIGHT),GetDlgItem(hwnd,IDC_DIAGNOSTICS),GetDlgItem(hwnd,IDC_EXPANDED_VALIDATION),GetDlgItem(hwnd,IDC_SOURCE_WINDOWS),GetDlgItem(hwnd,IDC_EXTEND_STEPS),GetDlgItem(hwnd,IDC_EXTEND_PERCENT),GetDlgItem(hwnd,IDC_TOOLS_CANCEL),GetDlgItem(hwnd,IDC_ALLOW_CHANGE),GetDlgItem(hwnd,IDC_REUSE_TOKENIZER),g_checkpoint_directory,g_metrics_file,
         GetDlgItem(hwnd,IDC_LEARNING_BASELINE),GetDlgItem(hwnd,IDC_LEARNING_LAB),GetDlgItem(hwnd,IDC_LEARNING_REPORTS),GetDlgItem(hwnd,IDC_BEHAVIOR_REPORTS),
         GetDlgItem(hwnd,IDC_CPU_BACKEND_SELECT),GetDlgItem(hwnd,IDC_PROFILE_KERNELS),GetDlgItem(hwnd,IDC_GRADIENT_DIAGNOSTICS),GetDlgItem(hwnd,IDC_LIMIT_MINUTES),
-        GetDlgItem(hwnd,IDC_BENCHMARK_THREADS),GetDlgItem(hwnd,IDC_BENCHMARK_STEPS),GetDlgItem(hwnd,IDC_BENCHMARK_REPEATS),GetDlgItem(hwnd,IDC_BENCHMARK_RUN),GetDlgItem(hwnd,IDC_CLIP_LAB),GetDlgItem(hwnd,IDC_RESUME_SEARCH),GetDlgItem(hwnd,IDC_STAGED_SEARCH),GetDlgItem(hwnd,IDC_JOINT_LAB),GetDlgItem(hwnd,IDC_LR_LAB),GetDlgItem(hwnd,IDC_LR_HORIZON),GetDlgItem(hwnd,IDC_BENCHMARK_REPORTS),GetDlgItem(hwnd,IDC_EVIDENCE_REPORT),
+        GetDlgItem(hwnd,IDC_BENCHMARK_THREADS),GetDlgItem(hwnd,IDC_BENCHMARK_STEPS),GetDlgItem(hwnd,IDC_BENCHMARK_REPEATS),GetDlgItem(hwnd,IDC_BENCHMARK_RUN),GetDlgItem(hwnd,IDC_CLIP_LAB),GetDlgItem(hwnd,IDC_SEARCH_BUDGET),GetDlgItem(hwnd,IDC_SEARCH_SEEDS),GetDlgItem(hwnd,IDC_RESUME_SEARCH),GetDlgItem(hwnd,IDC_STAGED_SEARCH),GetDlgItem(hwnd,IDC_JOINT_LAB),GetDlgItem(hwnd,IDC_LR_LAB),GetDlgItem(hwnd,IDC_LR_HORIZON),GetDlgItem(hwnd,IDC_BENCHMARK_REPORTS),GetDlgItem(hwnd,IDC_EVIDENCE_REPORT),
         GetDlgItem(hwnd,IDC_QUEUE_LABEL_EDIT),GetDlgItem(hwnd,IDC_QUEUE_ADD),GetDlgItem(hwnd,IDC_QUEUE_RUN),GetDlgItem(hwnd,IDC_QUEUE_STATUS),GetDlgItem(hwnd,IDC_QUEUE_FOLDER),GetDlgItem(hwnd,IDC_QUEUE_ID),GetDlgItem(hwnd,IDC_QUEUE_ACCEPT),GetDlgItem(hwnd,IDC_QUEUE_REJECT)
     };
     g_tab_control_count=(int)_countof(tab_controls);
@@ -3386,7 +3398,7 @@ static int gui_self_test(HWND hwnd) {
     REQUIRE_GUI(wcsstr(g_test_command,L"staged_search.py") && test_option(L"--resume-search",NULL) &&
         test_option(L"--windows",L"64") && !test_option(L"--resume",NULL));
     g_test_command[0]=0;test_click(hwnd,IDC_STAGED_SEARCH);
-    REQUIRE_GUI(!test_option(L"--resume-search",NULL));
+    REQUIRE_GUI(!test_option(L"--resume-search",NULL) && test_option(L"--seeds",L"1") && test_option(L"--budget",L"0"));
     REQUIRE_GUI(wcsstr(g_test_command,L"staged_search.py") && test_option(L"--combined",NULL) &&
         test_option(L"--windows",L"64") && test_option(L"--horizon",L"10000") &&
         test_option(L"--steps",L"100") && test_option(L"--original-clip",NULL) &&

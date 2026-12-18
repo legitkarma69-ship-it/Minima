@@ -55,7 +55,8 @@ typedef struct {
     float weight_decay;
     float beta1, beta2, epsilon;
     float grad_clip_norm;
-    int expanded_windows;
+    int expanded_windows, trial_seed;
+    const char* token_cache_dir;
     int extension_steps, extension_percent;
     float prior_base_lr;
     float trial_clip; /* negative outside isolated clipping experiments */
@@ -140,6 +141,8 @@ static void print_usage(const char* exe) {
     printf("  --memory-budget-gb N (aggregate arena + tracked heap budget; 0 disables)\n");
     printf("  --extend-schedule N [--extension-percent P]  completed cosine resume, N >= 2, P=1..100 (default 10)\n");
     printf("  --expanded-validation N (1-4096 held-out windows per source, requires --resume --diagnostics-only)\n");
+    printf("  --token-cache-dir PATH (existing folder for optional encoded partitions)\n");
+    printf("  --trial-seed N (private cosine clip trials only, 1-2147483647)\n");
     printf("  --trial-clip N (private clip-input.model only, optionally with --extend-schedule)\n");
     printf("  --grad-clip FLOAT (global gradient norm; 0 disables clipping)\n");
     printf("  --temperature F --top-k N --top-p F --min-p F --repetition-penalty F\n");
@@ -242,6 +245,55 @@ static bool reserve_run_outputs(const char* metrics_path) {
     return true;
 }
 
+
+/* Reuse one encoded partition at a time. Source split, EOS boundaries and
+   training identity checks still run on every invocation. */
+static int encode_partition(const char* dir, uint64_t tokenizer_hash, const Tokenizer* tok,
+    const uint8_t* text, size_t length, uint16_t* ids, int capacity, bool* chat) {
+    if (!dir) return corpus_encode_training_source(tok,text,length,ids,capacity,chat);
+    uint64_t key=hash_bytes(tokenizer_hash,&length,sizeof(length));
+    key=hash_bytes(key,text,length);
+    char path[4096], tmp[4096];
+    if (_snprintf_s(path,sizeof(path),_TRUNCATE,"%s\\tokens-v1-%016llx.bin",dir,
+            (unsigned long long)key)<0)
+        return corpus_encode_training_source(tok,text,length,ids,capacity,chat);
+    uint64_t h[5]={0};
+    FILE* f=fopen(path,"rb");
+    if (f) {
+        bool ok=fread(h,sizeof(h),1,f)==1 && h[0]==key && h[1]==tokenizer_hash &&
+            h[2]>0 && h[2]<=(uint64_t)capacity && h[3]<=1 &&
+            fread(ids,sizeof(*ids),(size_t)h[2],f)==(size_t)h[2] && fgetc(f)==EOF && !ferror(f) &&
+            hash_bytes(hash_bytes(key,h,4*sizeof(*h)),ids,(size_t)h[2]*sizeof(*ids))==h[4];
+        fclose(f);
+        for (size_t i=0; ok && i<(size_t)h[2]; ++i)
+            if ((int)ids[i]>=tok->vocab_size) ok=false;
+        if (ok) {
+            *chat=h[3]!=0;
+            printf("Token cache hit: %llu tokens\n",(unsigned long long)h[2]);
+            return (int)h[2];
+        }
+        printf("Token cache invalid, re-encoding partition.\n");
+    }
+    const int count=corpus_encode_training_source(tok,text,length,ids,capacity,chat);
+    if (count<=0) return count;
+    h[0]=key; h[1]=tokenizer_hash; h[2]=(uint64_t)count; h[3]=*chat?1:0;
+    h[4]=hash_bytes(hash_bytes(key,h,4*sizeof(*h)),ids,(size_t)count*sizeof(*ids));
+    if (_snprintf_s(tmp,sizeof(tmp),_TRUNCATE,"%s.%lu.tmp",path,(unsigned long)GetCurrentProcessId())<0)
+        return count;
+    f=fopen(tmp,"wbx");
+    if (f) {
+        bool ok=fwrite(h,sizeof(h),1,f)==1 && fwrite(ids,sizeof(*ids),(size_t)count,f)==(size_t)count;
+        if (fclose(f)!=0) ok=false;
+        if (ok && MoveFileExA(tmp,path,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) {
+            printf("Token cache stored: %d tokens\n",count);
+            return count;
+        }
+        remove(tmp);
+    }
+    printf("Token cache write skipped, using fresh partition.\n");
+    return count;
+}
+
 /* Identity of the exact encoded partitions, including source boundaries.
    FNV-1a is a reproducibility fingerprint, not a security checksum. */
 static uint64_t partition_fingerprint(const uint16_t* ids,
@@ -314,6 +366,7 @@ static bool write_run_metadata(const char* metrics_path,
     write_json_string(file, metrics_path);
     META_PRINT(",\n  \"tokenizer_hash\": \"%016llx\",\n  \"resumed\": %s,\n",
         (unsigned long long)tokenizer_hash, resumed ? "true" : "false");
+    if (options->trial_seed) META_PRINT("  \"trial_sampling_seed\": %d,\n",options->trial_seed);
     if (options->extension_steps)
         META_PRINT("  \"schedule_extension\": {\"previous_total_steps\": %lld, \"previous_base_lr\": %.9g, \"added_steps\": %d, \"peak_percent\": %d, \"peak_step\": %lld},\n",
             (long long)optimizer->step, options->prior_base_lr, options->extension_steps,
@@ -380,7 +433,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     o->weight_decay=0.01f; o->weight_decay_explicit=false;
     o->beta1=0.9f; o->beta2=0.95f; o->epsilon=1e-8f;
     o->beta1_explicit=false; o->beta2_explicit=false; o->epsilon_explicit=false;
-    o->expanded_windows=0;
+    o->expanded_windows=0; o->trial_seed=0; o->token_cache_dir=NULL;
     o->extension_steps=0; o->extension_percent=0; o->prior_base_lr=0.0f;
     o->grad_clip_norm=1.0f; o->trial_clip=-1.0f;
     o->log_interval=DEFAULT_LOG_INTERVAL; o->validation_batches=DEFAULT_VALIDATION_BATCHES;
@@ -574,6 +627,14 @@ static int parse_arguments(int argc, char** argv, bool* resume,
             if (++i >= argc) die("--expanded-validation requires a window count");
             o->expanded_windows=(int)parse_long_value("--expanded-validation",argv[i],1,4096);
         }
+        else if (strcmp(argv[i], "--token-cache-dir") == 0) {
+            if (++i>=argc || !argv[i][0]) die("--token-cache-dir needs an existing directory");
+            o->token_cache_dir=argv[i];
+        }
+        else if (strcmp(argv[i], "--trial-seed") == 0) {
+            if (++i>=argc || o->trial_seed) die("specify --trial-seed once");
+            o->trial_seed=(int)parse_long_value("--trial-seed",argv[i],1,INT_MAX);
+        }
         else if (strcmp(argv[i], "--trial-clip") == 0) {
             if (++i >= argc || !argv[i][0]) die("--trial-clip requires a value");
             o->trial_clip=parse_float_value("--trial-clip",argv[i],0.0f,1000.0f);
@@ -635,10 +696,12 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     if (o->expanded_windows && (!*diagnostics_only || !*resume || !path_count ||
             o->chat_mode || o->preflight_only || o->learning_baseline))
         die("--expanded-validation requires --resume --diagnostics-only and explicit corpus files");
+    if (o->trial_seed && (o->trial_clip < 0 || !o->extension_steps))
+        die("--trial-seed requires a private cosine clipping trial");
     if (o->trial_clip >= 0 && (!*resume || o->allow_training_change || o->chat_mode ||
             *diagnostics_only || o->preflight_only || o->tokenizer_only || o->total_steps_explicit ||
-            o->learning_rate_explicit || *steps < 1 || *steps > 2000 || !path_count))
-        die("--trial-clip requires an isolated resume with explicit corpus and 1-2000 trial steps");
+            o->learning_rate_explicit || *steps < 1 || *steps > (o->trial_seed?10000:2000) || !path_count))
+        die("--trial-clip requires an isolated resume with explicit corpus and 1-2000 trial steps (up to 10000 for seeded repeats)");
     if(o->time_limit_seconds && (o->chat_mode || o->tokenizer_only || *diagnostics_only))
         die("--time-limit-seconds requires training mode");
     if (o->gradient_diagnostics && (o->chat_mode || o->tokenizer_only || o->preflight_only || *diagnostics_only))
@@ -1327,7 +1390,7 @@ int main(int argc, char** argv) {
         if (token_capacity - token_cursor < 2u)
             die("token mapping has no room for source boundary markers");
         bool train_is_chat = false, validation_is_chat = false;
-        const int source_train_text_count = corpus_encode_training_source(&tok,
+        const int source_train_text_count = encode_partition(options.token_cache_dir,tokenizer_hash,&tok,
             source_text, train_bytes, all_ids + token_cursor,
             (int)(token_capacity - token_cursor - 2u), &train_is_chat);
         if (source_train_text_count < 0)
@@ -1341,7 +1404,7 @@ int main(int argc, char** argv) {
         if (train_boundary_extra) all_ids[validation_start - 1u] = TOK_EOS_ID;
         if (validation_start >= token_capacity)
             die("token mapping has no room for validation partition");
-        const int validation_text_count = corpus_encode_training_source(&tok,
+        const int validation_text_count = encode_partition(options.token_cache_dir,tokenizer_hash,&tok,
             source_text + train_bytes, source_bytes - train_bytes,
             all_ids + validation_start,
             (int)(token_capacity - validation_start - 1u), &validation_is_chat);
@@ -1539,6 +1602,10 @@ int main(int argc, char** argv) {
         /* Original inputs were verified before switching the private copy's
            clip threshold. Keep the extension schedule for paired trials. */
         if (opt.step > INT64_MAX - steps_to_run) die("clip trial step overflow");
+        if (options.trial_seed) {
+            rng_seed(&rng,(uint64_t)options.trial_seed);
+            printf("Private sampling seed: %d\n",options.trial_seed);
+        }
         options.grad_clip_norm = options.trial_clip;
         requested_identity = training_identity_for(&options, training_token_hash,
             validation_token_hash, train_sources, train_source_count);
