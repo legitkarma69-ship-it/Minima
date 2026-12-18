@@ -123,6 +123,12 @@ Tools includes a session-only **Measure learning before and after training** che
 
 The [G5 evaluation](#held-out-evaluation) uses the selected checkpoint architecture, GUI resource limits and generation token limit. The portable build provides the runtime.
 
+### Comparing gradient clipping
+
+Select the original corpus files in order and the folder containing the V8 checkpoint. Keep the original Batch, Accum, Seq, mixture, source weights and gradient clip. Choose **Tools → Trial steps** (default 100 per threshold) and click **Compare clipping**. This launches short training runs on private copies, including when the source schedule has ended. The original threshold serves as control alongside 1, 2, 4 and 8 with duplicates removed. Each run uses 10% of the saved base learning rate. Thread sweep and Repeats apply only to the CPU benchmark.
+
+Use **Open experiment reports → clip_lab** to review `comparison.csv` and `summary.json`. Negative loss_vs_control means lower validation loss. No trial changes the selected checkpoint or training settings. **Cancel utility** stops the trial process group. See [experiment details](../README.md#controlled-clipping-trials).
+
 ### G6 benchmarking and evidence
 
 Tools > **Run G6 benchmark** uses the selected explicit corpus files and current model/tokenizer/optimizer settings with a fresh fixed schedule (warmup 1, horizon equal to trial steps, one validation batch, one final logged/checkpoint interval). Configure thread sweep, trial steps and repeats separately; default 1,2,4,8,16 / 100 / 3. The selected CPU/commit caps remain active and are recorded as claimed external limits; disable the CPU cap for unrestricted scaling. Every trial uses private artifacts and does not use the selected production checkpoint. **Build evidence report** collects independent G4/G5/G6 results under runs; **Open experiment reports** opens that directory. Tools > Cancel utility stops the Python process tree. Python 3.11+ required for benchmark SHA-256. Defaults are session-only.

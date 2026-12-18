@@ -137,5 +137,6 @@ extern HWND g_status_bar;
 #define IDC_GRADIENT_DIAGNOSTICS 1114
 #define IDC_LIMIT_LABEL 1115
 #define IDC_LIMIT_MINUTES 1116
+#define IDC_CLIP_LAB 1117
 #endif
 

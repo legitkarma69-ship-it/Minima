@@ -625,6 +625,9 @@ jobs:
             runs/learning_lab/ci/**/metrics.csv.meta.json
           if-no-files-found: ignore
 
+      - name: Compare isolated clipping trials after schedule exhaustion
+        run: python tools/test_clip_lab.py --exe x64/Release/Minima.exe --corpus minima_ci_corpus.txt
+
       - name: Test G5 behavioral scorecard
         run: python tools/test_behavior_lab.py
 

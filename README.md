@@ -251,7 +251,7 @@ Earlier model-size milestones remain useful experiment points, not final model t
 | ID | Task | Status / acceptance |
 |---|---|---|
 | F1 | Maintain a configurable autoregressive reference training objective and separate objective-specific target preparation from the optimizer. | [~] Existing next-token training is the baseline; establish narrow interfaces without building speculative architectures. |
-| F2 | Add controlled learning-rate, effective-batch, initialization, clipping and optimizer experiment support. | [~] Paired gradient-clipping experiment script already copies checkpoints and records manifests; extend it to other sweeps and declared comparison budgets. |
+| F2 | Add controlled learning-rate, effective-batch, initialization, clipping and optimizer experiment support. | [~] [Compare clipping](#controlled-clipping-trials) runs isolated trials from a trained checkpoint, including completed schedules; extend it to other sweeps and declared comparison budgets. |
 | F3 | Prepare an assistant-target SFT path and versioned text message serializer. | [ ] Test canonical roles/turn endings/EOS, assistant-target masking and normalization over valid targets, empty/truncated/packed examples, gradients, objective-specific held-out evaluation and checkpoint-derived fine-tuning forks. Share serialization with chat; verify tiny fixtures before full conversational training |
 | F4 | Preserve independent tokenizer rebuild, Basic defaults and Auto settings workflows. | [~] Existing GUI workflows are implemented/documented; add regression coverage for corpus preservation, tokenizer/checkpoint compatibility and estimate behavior. Auto settings currently estimates a token pass from source bytes using an approximate bytes/token ratio; it does not change architecture, batch or sequence length. |
 | F5 | Extend Auto settings into an explainable Compute Budget Advisor. | [ ] Use measured sustained throughput, hardware/thread/backend sweeps, token statistics, memory/disk preflight and candidate architecture/batch/context costs to estimate safe configurations for a user-selected wall-time/step/token budget. Include a 6-hour/10,000-step/100,000-global-step example, uncertainty and overhead margin; compare quality at matched budgets. Never silently change architecture, batch, context, seed, corpus or defaults; explicit adoption only |
@@ -448,6 +448,20 @@ Minima reuses one microbatch of activations, normalizes derivatives over all tar
 For paired clipping trials, pass the same factor via `-AccumulationSteps` to `tools/compare_gradient_clipping.ps1`. It defaults to 1.
 
 Factor one preserves the existing V8 training identity. Use the same factor on resume. Changing it requires an intentional training change. Use separate checkpoint directories for experiments. The Windows validation schedule test compares AdamW and Lion weights and moments (absolute tolerance 2e-7, relative 2e-5), clipping, counts and byte-identical one-thread split resumes.
+
+### Controlled clipping trials
+
+Use **Tools → Compare clipping** with a V8 checkpoint and the same training inputs. The GUI uses **Trial steps** (1–2,000, default 100) for each threshold. Keep the original Grad clip, Batch, Accum, Seq, corpus order, mixture and weights. The engine checks these against the checkpoint before changing the trial threshold. Model dimensions, optimizer state, step and sampling RNG come from the copied checkpoint. Validation batches set the evaluation sample size independently.
+
+The first trial uses the original threshold as control. The others use 1, 2, 4 and 8, skipping duplicates. Every trial gets the same constant learning rate of 10% of the saved base rate, even after a completed cosine schedule. This is an experimental choice. Results describe short continuation at that rate. Ordinary resume still enforces the original schedule.
+
+Open **Tools → Open experiment reports → clip_lab**. Each run has a new folder. Use `comparison.csv` to compare clipping percentage, validation loss, top-1 accuracy, bits per byte and training time. Negative `loss_vs_control` means lower final validation loss than the control. Small differences on a single sampling stream need replication. No winner is promoted. Each trial stores its own inputs, checkpoints, metrics and logs, so allow disk space for multiple checkpoint copies. An interrupted comparison can leave an incomplete summary.
+
+The portable runtime includes `tools/clip_lab.py`. Example for the 100,000-step experiment, replacing the corpus list with the original files in order:
+
+```powershell
+.\runtime\python.exe tools/clip_lab.py --exe x64/Release/Minima.exe --checkpoint-dir checkpoints --output runs/clip_lab/test01 --steps 100 --batch 4 --sequence 128 --accumulation-steps 1 --original-clip 1 --corpus data/first.txt data/second.txt
+```
 
 ### Next implementation milestone
 

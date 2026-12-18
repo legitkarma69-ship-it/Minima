@@ -55,6 +55,7 @@ typedef struct {
     float weight_decay;
     float beta1, beta2, epsilon;
     float grad_clip_norm;
+    float trial_clip; /* negative outside isolated clipping experiments */
     int total_steps;
     bool total_steps_explicit;
     int warmup_steps, log_interval, validation_batches, validation_interval, checkpoint_interval, checkpoint_retention;
@@ -134,6 +135,7 @@ static void print_usage(const char* exe) {
     printf("  --optimizer adamw|lion (Lion uses less optimizer memory; tune --lr)\n");
     printf("  --weight-decay FLOAT --beta1 FLOAT --beta2 FLOAT --epsilon FLOAT\n");
     printf("  --memory-budget-gb N (aggregate arena + tracked heap budget; 0 disables)\n");
+    printf("  --trial-clip N (isolated clip-input.model only, see tools/clip_lab.py)\n");
     printf("  --grad-clip FLOAT (global gradient norm; 0 disables clipping)\n");
     printf("  --temperature F --top-k N --top-p F --min-p F --repetition-penalty F\n");
     printf("  --frequency-penalty F --presence-penalty F --no-repeat-ngram N\n");
@@ -366,7 +368,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     o->weight_decay=0.01f; o->weight_decay_explicit=false;
     o->beta1=0.9f; o->beta2=0.95f; o->epsilon=1e-8f;
     o->beta1_explicit=false; o->beta2_explicit=false; o->epsilon_explicit=false;
-    o->grad_clip_norm=1.0f;
+    o->grad_clip_norm=1.0f; o->trial_clip=-1.0f;
     o->log_interval=DEFAULT_LOG_INTERVAL; o->validation_batches=DEFAULT_VALIDATION_BATCHES;
     o->validation_interval=DEFAULT_LOG_INTERVAL;
     o->checkpoint_interval=DEFAULT_CHECKPOINT_INTERVAL; o->checkpoint_retention=3; o->seed=1234;
@@ -546,6 +548,10 @@ static int parse_arguments(int argc, char** argv, bool* resume,
             o->learning_rate=parse_float_value("--lr",argv[i],1e-7f,1.0f);
             o->learning_rate_explicit=true;
         }
+        else if (strcmp(argv[i], "--trial-clip") == 0) {
+            if (++i >= argc || !argv[i][0]) die("--trial-clip requires a value");
+            o->trial_clip=parse_float_value("--trial-clip",argv[i],0.0f,1000.0f);
+        }
         else if (strcmp(argv[i], "--grad-clip") == 0) {
             if (++i >= argc) die("--grad-clip requires a value");
             o->grad_clip_norm=parse_float_value("--grad-clip",argv[i],0.0f,1000.0f);
@@ -591,6 +597,10 @@ static int parse_arguments(int argc, char** argv, bool* resume,
             corpus_paths[path_count++] = argv[i];
         }
     }
+    if (o->trial_clip >= 0 && (!*resume || o->allow_training_change || o->chat_mode ||
+            *diagnostics_only || o->preflight_only || o->tokenizer_only || o->total_steps_explicit ||
+            o->learning_rate_explicit || *steps < 1 || *steps > 2000 || !path_count))
+        die("--trial-clip requires an isolated resume with explicit corpus and 1-2000 trial steps");
     if(o->time_limit_seconds && (o->chat_mode || o->tokenizer_only || *diagnostics_only))
         die("--time-limit-seconds requires training mode");
     if (o->gradient_diagnostics && (o->chat_mode || o->tokenizer_only || o->preflight_only || *diagnostics_only))
@@ -859,7 +869,14 @@ int main(int argc, char** argv) {
     char previous_model_path[4096];
     ensure_checkpoint_storage(options.checkpoint_dir,
         model_path, sizeof(model_path), tokenizer_path, sizeof(tokenizer_path),
-        best_model_path, sizeof(best_model_path), options.preflight_only);
+        best_model_path, sizeof(best_model_path), options.preflight_only || options.trial_clip >= 0);
+    if (options.trial_clip >= 0) {
+        /* Never start a trial in a normal training directory, even by mistake. */
+        if (_access(model_path,0)==0 ||
+            _snprintf_s(model_path,sizeof(model_path),_TRUNCATE,
+                "%s\\clip-input.model",options.checkpoint_dir)<0 || _access(model_path,0)!=0)
+            die("clip trials require a private clip-input.model and no minima.model");
+    }
     const int previous_path_len = snprintf(previous_model_path,
         sizeof(previous_model_path), "%s.prev.1", model_path);
     if (previous_path_len < 0 ||
@@ -1373,7 +1390,7 @@ int main(int argc, char** argv) {
         all_ids, train_sources, train_source_count, false);
     const uint64_t validation_token_hash = partition_fingerprint(
         all_ids, train_sources, train_source_count, true);
-    const uint64_t requested_identity = options.chat_mode ? 0 :
+    uint64_t requested_identity = options.chat_mode ? 0 :
         training_identity_for(&options, training_token_hash, validation_token_hash,
             train_sources, train_source_count);
     if (!resume) opt.training_identity = requested_identity;
@@ -1412,6 +1429,8 @@ int main(int argc, char** argv) {
         }
         if (!checkpoint_loaded)
             die("checkpoint load failed: current and previous checkpoint are invalid or incompatible");
+        if (options.trial_clip >= 0 && (resume_from_previous || opt.training_identity != requested_identity))
+            die("clip trial input mismatch: restore original files, order, mix, weights, batch, accumulation, sequence and clip setting");
         if (!options.chat_mode && !diagnostics_only) {
             if (opt.training_identity && opt.training_identity != requested_identity) {
                 if (!options.allow_training_change)
@@ -1442,6 +1461,28 @@ int main(int argc, char** argv) {
         printf("Restored LR schedule: %s, base_lr=%.7g, warmup=%lld, total_steps=%lld\n\n",
             opt.schedule_type==0?"cosine":"constant", opt.schedule_base_lr,
             (long long)opt.schedule_warmup_steps, (long long)opt.schedule_total_steps);
+    }
+
+    if (options.trial_clip >= 0) {
+        /* Keep moments, absolute step and sampling RNG. Every trial gets the
+           same short constant schedule, even after a completed cosine run. */
+        if (opt.step > INT64_MAX - steps_to_run) die("clip trial step overflow");
+        options.grad_clip_norm = options.trial_clip;
+        requested_identity = training_identity_for(&options, training_token_hash,
+            validation_token_hash, train_sources, train_source_count);
+        if (opt.training_identity != requested_identity)
+            memset(opt.accounting.source_targets,0,sizeof(opt.accounting.source_targets));
+        opt.training_identity = requested_identity;
+        opt.schedule_type = 1;
+        opt.schedule_warmup_steps = 0;
+        opt.schedule_total_steps = opt.step + steps_to_run;
+        opt.schedule_base_lr *= 0.1f;
+        opt.lr = opt.schedule_base_lr;
+        if (_snprintf_s(model_path,sizeof(model_path),_TRUNCATE,
+                "%s\\minima.model",options.checkpoint_dir)<0)
+            die("clip trial output path too long");
+        printf("Isolated clipping trial: clip %.9g, constant LR %.9g, %d updates\n",
+            options.grad_clip_norm, opt.lr, steps_to_run);
     }
 
     printf("Effective optimizer settings: beta1=%.7g beta2=%.7g epsilon=%.7g weight_decay=%.7g\n",
