@@ -110,7 +110,7 @@ def main():
     cases = ([] if args.objective_only else load_cases(DEFAULT_DATASET)) + probes(args.seed)
     dataset = output / "cases.jsonl"
     dataset.write_text("".join(json.dumps(c, ensure_ascii=False)+"\n" for c in cases), encoding="utf-8")
-    command = [sys.executable, str(ROOT/"tools/evaluate_logic.py"), "--exe", str(args.exe.resolve()),
+    command = [sys.executable, "-X", "utf8", str(ROOT/"tools/evaluate_logic.py"), "--exe", str(args.exe.resolve()),
                "--checkpoint-dir", str(args.checkpoint_dir.resolve()), "--workdir", str(args.workdir.resolve()),
                "--dataset", str(dataset), "--output", str(output/"answers.jsonl"),
                "--transcript", str(output/"engine.log"), "--threads", str(args.threads),

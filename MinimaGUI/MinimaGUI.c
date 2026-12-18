@@ -789,6 +789,75 @@ static BOOL get_repository_root(wchar_t* root, size_t capacity) {
     return FALSE;
 }
 
+/* All GUI tools use the same interpreter. A successful process start alone
+   does not establish that a launcher can actually run Python 3.11+. */
+static BOOL python_candidate(const wchar_t* path, BOOL launcher,
+    wchar_t* command, size_t capacity) {
+    DWORD attr = GetFileAttributesW(path);
+    if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_DIRECTORY)) return FALSE;
+    if (_snwprintf_s(command, capacity, _TRUNCATE, L"\"%s\"%s -E -s -B -X utf8",
+        path, launcher ? L" -3" : L"") < 0) return FALSE;
+    wchar_t probe[MAX_PATH * 2];
+    if (_snwprintf_s(probe, _countof(probe), _TRUNCATE,
+        L"%s -I -c \"import sys,json,subprocess;sys.exit(0 if sys.version_info >= (3,11) else 1)\"",
+        command) < 0) return FALSE;
+    STARTUPINFOW si = {0};
+    PROCESS_INFORMATION pi = {0};
+    si.cb = sizeof(si);
+    if (!CreateProcessW(path, probe, NULL, NULL, FALSE, CREATE_NO_WINDOW,
+            NULL, NULL, &si, &pi)) return FALSE;
+    CloseHandle(pi.hThread);
+    DWORD code = 1;
+    if (WaitForSingleObject(pi.hProcess, 3000) == WAIT_OBJECT_0)
+        GetExitCodeProcess(pi.hProcess, &code);
+    else
+        TerminateProcess(pi.hProcess, 1);
+    CloseHandle(pi.hProcess);
+    if (code != 0) return FALSE;
+    if (!g_gui_self_test) {
+        append_log(L"Tool runtime: "); append_log(path); append_log(L"\r\n");
+    }
+    return TRUE;
+}
+
+static BOOL python_command(const wchar_t* root, wchar_t* command, size_t capacity) {
+    wchar_t path[MAX_PATH];
+    const wchar_t* local[] = { L"runtime\\python.exe", L".venv\\Scripts\\python.exe" };
+    for (size_t i=0; i<_countof(local); ++i) {
+        if (_snwprintf_s(path,_countof(path),_TRUNCATE,L"%s\\%s",root,local[i])<0) continue;
+        if (i==0 && g_gui_self_test && GetFileAttributesW(path)==INVALID_FILE_ATTRIBUTES)
+            return wcscpy_s(command,capacity,L"python.exe")==0; /* command-only unit test */
+        if (python_candidate(path,FALSE,command,capacity)) return TRUE;
+    }
+    /* Search explicit PATH directories only, never a file dialog's current directory.
+       Skip Windows Store placeholder aliases that can open the installer. */
+    wchar_t dirs[32768];
+    DWORD length = GetEnvironmentVariableW(L"PATH",dirs,_countof(dirs));
+    if (length && length < _countof(dirs)) {
+        wchar_t* state = NULL;
+        for (wchar_t* dir=wcstok_s(dirs,L";",&state); dir; dir=wcstok_s(NULL,L";",&state)) {
+            size_t n=wcslen(dir);
+            if (n>=2 && dir[0]==L'"' && dir[n-1]==L'"') { dir[n-1]=0; ++dir; }
+            if (!dir[0] || dir[1]!=L':' || (dir[2]!=L'\\' && dir[2]!=L'/')) continue;
+            const wchar_t* names[]={L"python.exe",L"python3.exe",L"py.exe"};
+            for (size_t i=0;i<_countof(names);++i) {
+                if (_snwprintf_s(path,_countof(path),_TRUNCATE,L"%s\\%s",dir,names[i])<0) continue;
+                DWORD attr=GetFileAttributesW(path);
+                if (attr==INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_REPARSE_POINT)) continue;
+                if (python_candidate(path,i==2,command,capacity)) return TRUE;
+            }
+        }
+    }
+    if (!g_gui_self_test)
+        MessageBoxW(g_window,
+            L"No working Python 3.11+ runtime was found.\n\n"
+            L"Extract the full ProjectMinima-Portable-Windows-x64 package, or copy its runtime folder "
+            L"next to the repository's tools folder. No system installation is needed.\n\n"
+            L"Alternatively, install Python 3.11+ on PATH and restart MinimaGUI.",
+            L"ProjectMinima tools",MB_ICONERROR);
+    return FALSE;
+}
+
 static void start_run_comparison(void) {
     wchar_t root[MAX_PATH], script_path[MAX_PATH * 2], output_path[MAX_PATH * 2];
     if (!get_repository_root(root, _countof(root))) {
@@ -848,7 +917,8 @@ static void start_run_comparison(void) {
         return;
     }
 
-    wchar_t command[32768] = L"py -3";
+    wchar_t command[32768];
+    if (!python_command(root,command,_countof(command))) return;
     if (!append_argument(command, _countof(command), script_path)) {
         MessageBoxW(g_window, L"Could not build the comparison script command.", L"Compare runs", MB_ICONERROR);
         return;
@@ -1817,8 +1887,12 @@ static void start_python_experiment(wchar_t* command, size_t capacity,
     si.cb = sizeof(si); si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE;
     si.hStdInput = nul; si.hStdOutput = wr; si.hStdError = wr;
     if (!CreateProcessW(NULL, command, NULL, NULL, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, NULL, root, &si, &pi)) {
+        DWORD error=GetLastError();
         CloseHandle(eval_job); CloseHandle(nul); CloseHandle(rd); CloseHandle(wr);
-        MessageBoxW(g_window, L"Could not launch Python. Install Python 3 and ensure the 'py' launcher is available.", L"25-question evaluation", MB_ICONERROR);
+        wchar_t message[256];
+        _snwprintf_s(message,_countof(message),_TRUNCATE,
+            L"Tool runtime passed its version check but launch failed (Windows error %lu).", error);
+        MessageBoxW(g_window,message,L"ProjectMinima tools",MB_ICONERROR);
         return;
     }
     CloseHandle(nul); CloseHandle(wr);
@@ -1863,9 +1937,10 @@ static void start_logic_evaluation(void) {
         _snwprintf_s(output,_countof(output),_TRUNCATE,L"%s\\runs\\behavior_lab\\gui-%lu-%llu",root,
             (unsigned long)GetCurrentProcessId(),(unsigned long long)GetTickCount64())<0) return;
     if (!g_gui_self_test && GetFileAttributesW(script)==INVALID_FILE_ATTRIBUTES) {
-        MessageBoxW(g_window,L"Behavior Lab script is missing.",L"G5 Behavior Lab",MB_ICONERROR); return;
+        MessageBoxW(g_window,L"Behavior Lab script is missing. Extract the complete portable package or build from the full repository.",L"G5 Behavior Lab",MB_ICONERROR); return;
     }
-    wchar_t command[8192]=L"py -3";
+    wchar_t command[8192];
+    if (!python_command(root,command,_countof(command))) return;
     if (!append_argument(command,_countof(command),script) ||
         !append_argument(command,_countof(command),L"--exe") ||
         !append_argument(command,_countof(command),g_engine_path) ||
@@ -1905,7 +1980,8 @@ static void start_learning_lab(void) {
     if (!g_gui_self_test && GetFileAttributesW(script)==INVALID_FILE_ATTRIBUTES) {
         MessageBoxW(g_window,L"Learning Lab script is missing. Keep the repository tools folder beside the build.",L"Learning Lab",MB_ICONERROR); return;
     }
-    wchar_t command[8192]=L"py -3";
+    wchar_t command[8192];
+    if (!python_command(root,command,_countof(command))) return;
     if (!append_argument(command,_countof(command),script) ||
         !append_argument(command,_countof(command),L"--exe") ||
         !append_argument(command,_countof(command),g_engine_path) ||
@@ -1931,13 +2007,14 @@ static void open_learning_reports(void) {
 
 static void start_g6_utility(BOOL evidence) {
     if (InterlockedCompareExchange(&g_running,0,0)) return;
-    wchar_t root[MAX_PATH], script[MAX_PATH], output[MAX_PATH], command[32768]=L"py -3";
+    wchar_t root[MAX_PATH], script[MAX_PATH], output[MAX_PATH], command[32768];
     if (!repository_root_path(root,_countof(root)) ||
         _snwprintf_s(script,_countof(script),_TRUNCATE,L"%s\\tools\\%s",root,evidence?L"experiment_report.py":L"benchmark_training.py")<0 ||
         _snwprintf_s(output,_countof(output),_TRUNCATE,L"%s\\runs\\%s\\gui-%lu-%llu",root,evidence?L"evidence":L"benchmark", (unsigned long)GetCurrentProcessId(),(unsigned long long)GetTickCount64())<0) return;
     if (!g_gui_self_test && GetFileAttributesW(script)==INVALID_FILE_ATTRIBUTES) {
         MessageBoxW(g_window,L"G6 script missing. Keep the repository tools folder beside the build.",L"G6 benchmark",MB_ICONERROR); return;
     }
+    if (!python_command(root,command,_countof(command))) return;
     if (!append_argument(command,_countof(command),script) ||
         !append_argument(command,_countof(command),L"--output") ||
         !append_argument(command,_countof(command),output)) goto invalid;
@@ -2042,10 +2119,11 @@ static BOOL request_queue_cancel(void) {
 static void start_queue_utility(int operation) {
     /* 0 add, 1 run, 2 status, 3 accept, 4 reject */
     if(InterlockedCompareExchange(&g_running,0,0)) return;
-    wchar_t root[MAX_PATH], queue[MAX_PATH], script[MAX_PATH], command[32768]=L"py -3";
+    wchar_t root[MAX_PATH], queue[MAX_PATH], script[MAX_PATH], command[32768];
     if(!queue_directory(root,_countof(root),queue,_countof(queue),TRUE) ||
         _snwprintf_s(script,_countof(script),_TRUNCATE,L"%s\\tools\\experiment_queue.py",root)<0) goto invalid;
     if(!g_gui_self_test && GetFileAttributesW(script)==INVALID_FILE_ATTRIBUTES) goto invalid;
+    if (!python_command(root,command,_countof(command))) return;
     if(!append_argument(command,_countof(command),script) ||
        !append_argument(command,_countof(command),L"--queue") ||
        !append_argument(command,_countof(command),queue) ||
@@ -2662,7 +2740,7 @@ static void create_controls(HWND hwnd) {
         add_tooltip(g_resource_profile, L"Eco, Balanced, and Performance presets set CPU cap, process commit cap, arena budget, OpenMP threads, and Windows process priority. Any manual edit to those controls switches the selection back to Custom.");
         add_tooltip(g_source_weights, L"Optional comma-separated positive multipliers, one for each non-empty corpus file in the Corpus list order. Example: 1,0.5,2. Global Data mix is applied first, then each source multiplier. Allowed range: 0.001-1000. Leave blank for the normal global mix.");
         add_tooltip(g_checkpoint_retention, L"Number of previous minima.model checkpoints to archive before each scheduled or manual save. 0 disables archives; 1-20 keeps that many previous versions alongside the current checkpoint. The best-validation checkpoint is kept separately.");
-        add_tooltip(g_compare_runs_button, L"Select two or more Minima metrics CSV files. Minima compares validation loss and recorded run configuration, writes minima_run_comparison.csv, and opens the result when finished. Requires Python 3 and the py launcher.");
+        add_tooltip(g_compare_runs_button, L"Select two or more Minima metrics CSV files. Minima compares validation loss and recorded run configuration, writes minima_run_comparison.csv, and opens the result when finished. Uses the portable runtime or local Python 3.11+.");
         add_tooltip(g_beta1, L"Optimizer beta1. AdamW default: 0.9; Lion default: 0.95. Used only for a fresh model; resume restores optimizer hyperparameters from the checkpoint.");
         add_tooltip(g_beta2, L"Optimizer beta2. AdamW default: 0.95; Lion default: 0.98. Used only for a fresh model; resume restores optimizer hyperparameters from the checkpoint.");
         add_tooltip(g_epsilon, L"AdamW numerical stability epsilon. Default 1e-8. Used only for a fresh model; resume restores optimizer hyperparameters from the checkpoint.");

@@ -827,6 +827,16 @@ jobs:
             runs/queue-ci/jobs/**/engine.log
           if-no-files-found: ignore
 
+      - name: Package and test offline Windows tools with all 49 G5 cases
+        run: python tools/package_windows.py --output portable --smoke-checkpoints checkpoints
+
+      - name: Publish portable Windows build with private runtime
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProjectMinima-Portable-Windows-x64
+          path: portable/
+          if-no-files-found: error
+
       - name: Publish Windows executables
         uses: actions/upload-artifact@v4
         with:
