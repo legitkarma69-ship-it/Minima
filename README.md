@@ -457,7 +457,7 @@ In **Tools**, set **Extend by steps** to the full extra budget and **Peak (% of 
 
 The equivalent CLI options are `--resume --extend-schedule 10000 --extension-percent 10 --steps 500` alongside the normal matching model, corpus and checkpoint arguments and a new metrics path. Omit `--total-steps`. Use at least two added steps. The first new update peaks at the chosen fraction of the saved base LR (0.00003 for 10% of 0.0003). There is no warmup replay. Cosine decay reaches zero at the new endpoint. Further extensions use the most recently saved base LR. The default is a trial setting, with no guarantee of better validation loss.
 
-Global step, optimizer moments, sampling RNG and target counts carry forward. V8 stores the absolute peak step in its existing warmup field. The initiating metrics sidecar records `schedule_extension` with the old horizon, previous base rate, percentage, peak step and added budget. Active schedules, constant schedules, fallback archives, missing or changed training identities and combined input changes are rejected.
+Global step, optimizer moments, sampling RNG and target counts carry forward. For long cosine schedules, a half-angle calculation prevents premature zero rates where single-precision cosine previously rounded to −1. A saved zero before the endpoint is recalculated on training resume. V8 stores the absolute peak step in its existing warmup field. The initiating metrics sidecar records `schedule_extension` with the old horizon, previous base rate, percentage, peak step and added budget. Active schedules, constant schedules, fallback archives, missing or changed training identities and combined input changes are rejected.
 
 ### Expanded validation
 

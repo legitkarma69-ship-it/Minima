@@ -469,7 +469,13 @@ float optim_lr_cosine(float base_lr, int64_t step, int64_t warmup, int64_t total
     float progress = (float)(step - warmup) / (float)(total - warmup);
     if (progress < 0.0f) progress = 0.0f;
     if (progress > 1.0f) progress = 1.0f;
-    return base_lr * 0.5f * (1.0f + cosf(3.14159265f * progress));
+    const float factor = 1.0f + cosf(3.14159265f * progress);
+    if (factor > 0.0f) return base_lr * 0.5f * factor;
+    /* cosf can round to -1 before the endpoint. Use the equivalent
+       half-angle formula only for those otherwise zero updates. */
+    const double remaining = (double)(total - step) / (double)(total - warmup);
+    const double s = sin(1.5707963267948966 * remaining);
+    return (float)((double)base_lr * s * s);
 }
 
 /* A split invocation must produce exactly the same LR at every global step. */
@@ -484,7 +490,11 @@ bool optim_check_lr_schedule(void) {
             if (optim_lr_cosine(base, step, warmup, total) != uninterrupted[step - 1])
                 return false;
     }
-    return uninterrupted[0] > 0.0f &&
+    /* A long extension still has a positive rate at the penultimate step. */
+    const float tail = optim_lr_cosine(base, 199999, 100001, 200000);
+    return tail > 0.0f && tail < optim_lr_cosine(base, 199998, 100001, 200000) &&
+        optim_lr_cosine(base, 200000, 100001, 200000) == 0.0f &&
+        uninterrupted[0] > 0.0f &&
         fabsf(uninterrupted[warmup - 1] - base) <= 1e-8f &&
         uninterrupted[total - 1] == 0.0f &&
         optim_lr_cosine(base, total + 1, warmup, total) == 0.0f;

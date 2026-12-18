@@ -1513,6 +1513,13 @@ int main(int argc, char** argv) {
             (long long)opt.schedule_warmup_steps, (long long)opt.schedule_total_steps);
     }
 
+    /* Old cosine checkpoints can contain a rounded zero just before the
+       endpoint. Restore that step for validation. Updates use step + 1. */
+    if (resume && !diagnostics_only && !options.chat_mode && opt.schedule_type == 0 &&
+        opt.lr == 0.0f && opt.step > 0 && opt.step < opt.schedule_total_steps)
+        opt.lr = optim_lr_cosine(opt.schedule_base_lr, opt.step,
+            opt.schedule_warmup_steps, opt.schedule_total_steps);
+
     if (options.extension_steps) {
         /* V8 stores the absolute cosine peak and endpoint. Only future steps
            are evaluated, so no historical warmup or optimizer state is replayed. */
