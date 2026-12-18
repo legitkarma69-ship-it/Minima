@@ -124,6 +124,12 @@ def main():
                 groups = list(csv.DictReader(stream))
             return (directory/"minima.model").read_bytes(), rows, groups
 
+        for invalid in ("0", "65"):
+            cmd = command("invalid"+invalid, 1, 1, 1, root/("invalid"+invalid))
+            result = subprocess.run(cmd+["--accumulation-steps", invalid, str(corpus)],
+                                    cwd=root, timeout=120, capture_output=True)
+            assert result.returncode != 0
+            assert not (root/("invalid"+invalid)/"minima.model").exists()
         for optimizer in ("adamw", "lion"):
             full, rows, groups = accumulated(optimizer+"full", optimizer, 4, None)
             explicit, _, _ = accumulated(optimizer+"one", optimizer, 4, 1)

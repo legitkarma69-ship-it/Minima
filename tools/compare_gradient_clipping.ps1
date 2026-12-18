@@ -15,7 +15,8 @@ param(
     [int]$BatchSize = 4,
     [int]$SequenceLength = 128,
     [double[]]$ClipThresholds = @(1.0, 2.0),
-    [string[]]$CorpusPaths = @()
+    [string[]]$CorpusPaths = @(),
+    [ValidateRange(1,64)][int]$AccumulationSteps = 1
 )
 
 Set-StrictMode -Version Latest
@@ -150,6 +151,7 @@ $experiment = [ordered]@{
     }
     training = [ordered]@{
         batch_size = $BatchSize
+        accumulation_steps = $AccumulationSteps
         sequence_length = $SequenceLength
         corpus_mix = "sqrt"
         log_interval = 500
@@ -200,6 +202,7 @@ foreach ($threshold in $ClipThresholds) {
         "--ffn-dim", "$FfnDim",
         "--max-seq", "$MaxSeq",
         "--batch-size", "$BatchSize",
+        "--accumulation-steps", "$AccumulationSteps",
         "--sequence-length", "$SequenceLength",
         "--grad-clip", $clipText,
         "--corpus-mix", "sqrt",

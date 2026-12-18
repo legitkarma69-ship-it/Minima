@@ -29,6 +29,15 @@ class BenchmarkTests(unittest.TestCase):
                 + "PERF_ENGINE_JSON " + json.dumps(self.engine) + "\n"
                 + "PERF_PROCESS_JSON " + json.dumps(self.os_stats))
 
+    def test_accumulated_rates(self):
+        self.train["target_tokens"] = 64
+        self.meta["training"]["accumulation_steps"] = 4
+        result = summarize(self.log(), self.meta, 1, 2, 1, 8, 4, accumulation=4)
+        self.assertEqual(result["segment_tokens_per_second"], 32)
+        self.assertEqual(result["core_ms_per_step"], 625)
+        with self.assertRaises(ValueError):
+            summarize(self.log(), self.meta, 1, 2, 1, 8, 4)
+
     def test_rates(self):
         r = summarize(self.log(), self.meta, 1, 2, 1, 8, 4)
         self.assertEqual(r["core_tokens_per_second"], 12.8)

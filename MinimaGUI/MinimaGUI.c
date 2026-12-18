@@ -3113,6 +3113,7 @@ static int gui_self_test(HWND hwnd) {
         REQUIRE_GUI(SendMessageW(g_resume,BM_GETCHECK,0,0)==BST_UNCHECKED);
         REQUIRE_GUI(SendMessageW(g_corpus,LB_GETCOUNT,0,0)==1);
         g_test_command[0]=0;test_click(hwnd,IDC_START);
+        REQUIRE_GUI(test_option(L"--accumulation-steps",L"1"));
         REQUIRE_GUI(test_option(L"--vocab-size",p->vocab) && test_option(L"--dim",p->dim));
         REQUIRE_GUI(test_option(L"--metrics",g_default_metrics_path));
     }
@@ -3126,9 +3127,15 @@ static int gui_self_test(HWND hwnd) {
         SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(IDC_RESOURCE_PROFILE,CBN_SELCHANGE),(LPARAM)g_resource_profile);
         REQUIRE_GUI(test_field_equals(g_cpu_limit,cpu[i]) && test_field_equals(g_threads,threads[i]));
     }
+    SetWindowTextW(g_accumulation_steps,L"3");
     minima_settings_save(&g_settings_context);
+    SetWindowTextW(g_accumulation_steps,L"1");
     minima_settings_load(&g_settings_context);
     minima_settings_load(&g_settings_context);
+    REQUIRE_GUI(test_field_equals(g_accumulation_steps,L"3"));
+    g_test_command[0]=0;
+    test_click(hwnd,IDC_START);
+    REQUIRE_GUI(test_option(L"--accumulation-steps",L"3"));
     REQUIRE_GUI(SendMessageW(g_corpus,LB_GETCOUNT,0,0)==1);
     test_preset(hwnd,3);
     for(int page=0;page<6;++page) {

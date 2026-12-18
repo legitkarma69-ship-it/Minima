@@ -8,7 +8,7 @@ ProjectMinima is the primary engineering goal. Minima is the model we intend to 
 
 The long-term objective is to build the best practical model-training software we can: reliable, reproducible, efficient, understandable, extensible, and capable of supporting serious experiments on modest hardware. The software should make it easy to prepare data, configure and run experiments, monitor resource use, diagnose failures, evaluate results, compare candidates, and preserve enough information to reproduce a result.
 
-**ProjectMinima's training software remains the engineering priority.** The current 819,840-parameter Minima checkpoint is a real-world exploratory pretraining run, not the final model or evidence of software readiness. The user's plan is to extend its 10,000-step baseline to 50,000 and possibly 100,000 global optimizer steps, preserving checkpoint/tokenizer pairs and comparing logs. Keep that experiment independent of new engine changes; do not silently change its architecture, corpus, tokenizer or training hyperparameters. Substantive successor-model development remains subject to the readiness gate.
+**ProjectMinima's training software remains the engineering priority.** The 2,115,264-parameter Release experiment completed 100,000 optimizer steps with Batch 4, Accum 1 and Seq 128. It processed 51.2 million targets, with final sampled validation loss 4.6138 and perplexity 100.86. The earlier 819,840-parameter Debug experiment used a different architecture. Preserve the completed checkpoint and its tokenizer together. Run [accumulation comparisons](#gradient-accumulation-b10) in separate directories on fresh schedules or matching checkpoints with steps remaining. Substantive successor-model development remains subject to the readiness gate.
 
 ### Current scope boundaries
 
@@ -22,19 +22,20 @@ The software should ultimately be useful beyond the first Minima checkpoint. Min
 
 ## Current status
 
-**December 17, 2026** · [Verified engine and GUI revision](https://github.com/legitkarma69-ship-it/Minima/commit/f82e4cf980dea21804a4a7cd3c0588d30684fd4b) · [Next milestone](#next-implementation-milestone) · [Windows GUI guide](MinimaGUI/README.md)
+**December 18, 2026** · [Verified engine and GUI revision](https://github.com/legitkarma69-ship-it/Minima/commit/4ad692b18b4d29641c704702870153ca0143dbe8) · [Next milestone](#next-implementation-milestone) · [Windows GUI guide](MinimaGUI/README.md)
 
 | Capability | Windows x64 evidence |
 |---|---|
+| [Gradient accumulation](#gradient-accumulation-b10), matched updates, resume and stop | [50290536614](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50290536614) |
 | Sampled gradient norms, clipping and measured update ratios | [50169271955](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50169271955) |
 | Activation distributions and causal attention entropy | [50171765807](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50171765807) |
 | V8 committed-target counts, source exposure and legacy migration | [50173446501](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50173446501) |
 | Fresh per-source validation loss, top-1/5/10 accuracy, sampled bits per byte and loss drop per active hour | [50181649187](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50181649187) |
 | Direct training time limits, session reports, comparable best checkpoints and timed resume | [50183234341](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50183234341) |
 
-**For an overnight session**, use [Training minutes](#overnight-training-and-comparable-best-checkpoints-f6f7) and the additional step count. A six-hour limit is 360 minutes. Reaching 10,000 updates in that time requires at most 2.16 seconds per update on average, with extra margin for setup and finalization. Sustained performance on the Ryzen 7 5700U remains unmeasured.
+**For an overnight session**, use [Training minutes](#overnight-training-and-comparable-best-checkpoints-f6f7) and the additional step count. A six-hour limit is 360 minutes. Reaching 10,000 updates in that time requires at most 2.16 seconds per update on average, with extra margin for setup and finalization. The final 50,000-update Release segment on the Ryzen 7 5700U averaged 4,568 targets/s over 5,605 seconds with eight workers. Rebenchmark after changing the model or accumulation factor.
 
-**Readiness review.** Windows tests cover the core numerical paths, resume continuity, validation scheduling and GUI command routing. Open evidence includes interrupted writes and disk exhaustion, isolated run manifests, document-level leakage checks, sustained laptop measurements, a human-scored behavioral baseline, interactive desktop checks and objective interfaces. The [readiness gates](#software-readiness-gate) remain open for successor-model development.
+**Readiness review.** Windows tests cover the core numerical paths, resume continuity, validation scheduling and GUI command routing. Open evidence includes interrupted writes and disk exhaustion, isolated run manifests, document-level leakage checks, controlled laptop backend comparisons, a human-scored behavioral baseline, interactive desktop checks and objective interfaces. The [readiness gates](#software-readiness-gate) remain open for successor-model development.
 
 ## Permanent engineering principles
 
@@ -128,7 +129,7 @@ The current code also rejects corpus byte/token lengths above `INT_MAX`. Consequ
 ### First hardware-tuning pass
 
 1. Build **Release | x64** and run the same fixed training workload at 4, 8, 12, and 16 OpenMP threads. Do not use Debug numbers.
-2. For each run, record commit, model/corpus fingerprints, batch, sequence, optimizer, worker count, elapsed time, milliseconds per optimizer step, tokens/second, peak process memory, and thermal/power conditions.
+2. For each run, record commit, model/corpus fingerprints, batch, accumulation, sequence, optimizer, worker count, elapsed time, milliseconds per optimizer step, tokens/second, peak process memory, and thermal/power conditions.
 3. Repeat the best two settings for long enough to expose thermal throttling. Select the fastest sustainable setting, not the fastest first minute.
 4. Use the existing GUI worker and memory-budget controls. Change recommended defaults only after the benchmark demonstrates a sustainable improvement; retain CLI overrides.
 5. Use the existing `--profile-kernels` option in a separate diagnostic run. Keep gradient diagnostics disabled for throughput comparisons. Measure whether attention, optimizer, corpus/tokenizer work, or memory traffic limits the whole step.
@@ -156,7 +157,7 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 | ID | Task | Status / acceptance |
 |---|---|---|
 | A8 | Non-finite loss/gradient/update recovery and transactional optimizer state. | [~] AdamW/Lion prevalidate all tensors before commit; late-tensor rejection tests pass. Training samples with a tentative RNG and commits RNG only after the optimizer update succeeds; rejected updates restore the prior LR and save the previous step (Q5). Full fault injection remains. |
-| A9 | Resume equivalence and artifact durability. | [~] V8 persists training identity and committed-target accounting. V4–V7 remain readable. Changed data/mix/batch/sequence/clipping requires explicit `--allow-training-change`; legacy inputs are warned as unverified. One-thread segmented equivalence CI test passed (Q5, `54ff9a7`); failed writes and disk exhaustion coverage remain. |
+| A9 | Resume equivalence and artifact durability. | [~] V8 persists training identity and committed-target accounting. V4–V7 remain readable. Changed data/mix/batch/accumulation/sequence/clipping requires explicit `--allow-training-change`; legacy inputs are warned as unverified. One-thread segmented equivalence CI test passed (Q5, `54ff9a7`); failed writes and disk exhaustion coverage remain. |
 | A10 | Broaden numerical and concurrency regression coverage. | [~] Existing C/Python tests cover gradients, optimizer rejection, tokenization, sampling and boundaries. Expand optimized/threaded paths, randomized shapes and failure injection. |
 | A11 | Verify Release x64 compiler/linker settings, dependencies and binary footprint. | [~] Engine project explicitly selects MaxSpeed and OpenMP. Measure actual compiler flags, executable size, runtime dependencies and numerical behavior. |
 | A12 | Investigate a narrow platform abstraction and Linux CLI sanitizer build; strengthen Windows CI. | [?] Windows workflow already has read permissions and timeout. POSIX engine, ASan/UBSan, optimized test matrix and reproducible dependency review remain conditional. |
@@ -443,6 +444,8 @@ Set **Accum** on the training page or pass `--accumulation-steps N` (1–64, def
 The first two configurations have the same training budget. To match validation windows too, multiply validation batches by four when switching from Batch 4 to 1. The third processes four times as many targets per step. Measure elapsed time and memory before choosing a setting.
 
 Minima reuses one microbatch of activations, normalizes derivatives over all targets and clips once. Each completed group advances the optimizer, schedule, RNG and source counters together. A failed group leaves the previous committed state intact. Stop, pause, time limit and manual save take effect at update boundaries, so a long group can delay them. Gradient diagnostics cover the whole update. Activation and attention samples describe the last microbatch.
+
+For paired clipping trials, pass the same factor via `-AccumulationSteps` to `tools/compare_gradient_clipping.ps1`. It defaults to 1.
 
 Factor one preserves the existing V8 training identity. Use the same factor on resume. Changing it requires an intentional training change. Use separate checkpoint directories for experiments. The Windows validation schedule test compares AdamW and Lion weights and moments (absolute tolerance 2e-7, relative 2e-5), clipping, counts and byte-identical one-thread split resumes.
 
@@ -1188,7 +1191,7 @@ counted total starts at upgrade. The metadata records the starting count.
 
 A matching resume continues per-source counters. An explicitly accepted
 training identity change resets source exposure while retaining the total
-across identities. This includes batch, sequence, mix or clipping changes.
+across identities. This includes batch, accumulation, sequence, mix or clipping changes.
 The CSV reports identity_targets divided by eligible_train_tokens as
 equivalent_passes. The denominator sums training spans eligible for
 sampling. Final logs give actual targets and equivalent passes for each
