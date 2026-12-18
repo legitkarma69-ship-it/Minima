@@ -1,5 +1,6 @@
 """Windows integration with an exhausted tiny checkpoint and the portable runtime."""
 import argparse
+import statistics
 import shutil
 from unittest.mock import patch
 import staged_search as search_api
@@ -11,6 +12,46 @@ import sys
 import tempfile
 
 from benchmark_training import sha256, record
+
+
+def test_guards(root, model, tok):
+    assert search_api.allocate(16,4,2,1,None,10000,5200)==(100,500,5200)
+    a=argparse.Namespace(checkpoint_dir=model.parent,exe=model,corpus=[tok],keep=2,seeds=3,
+                         no_cache=False,journal=argparse.Namespace(done={},inputs={str(model):sha256(model)}))
+    with patch.object(search_api,"resolve_checkpoint_pair",return_value=(model,tok)), patch.object(
+            shutil,"disk_usage",return_value=argparse.Namespace(free=2**44)) as usage:
+        plan=search_api.resources(a,root,4)
+        assert plan["output_bytes"] >= 30*model.stat().st_size
+        usage.return_value.free=plan["output_bytes"]+plan["temporary_bytes"]*plan["shared_volume"]
+        assert not search_api.resources(a,root,4)["cache"]
+        usage.return_value.free=0
+        try:
+            a.journal.check_space()
+        except ValueError as e:
+            assert "Free space and resume" in str(e)
+        else:
+            raise AssertionError("Mid-search disk guard did not fire")
+
+    def fail(cmd,folder):
+        (folder/"engine.log").write_text(cmd[0])
+        raise RuntimeError("engine exit")
+
+    def attempt(name,reason,expected):
+        try:
+            search_api.Journal.train(a.journal,root/name,[reason],model,tok,sha256(model),sha256(tok),True)
+        except RuntimeError as e:
+            assert expected in str(e)
+        else:
+            raise AssertionError("Expected failure")
+
+    a.journal.check_space=lambda: None
+    with patch.object(search_api,"invoke",side_effect=fail) as engine:
+        attempt("io","gradient diagnostics CSV row write failed","engine exit")
+        assert engine.call_count==1 and not list(root.glob("io.unstable-*"))
+        attempt("bad","gradient norm became non-finite","Repeated numerical failure")
+        assert engine.call_count==3 and len(list(root.glob("bad.unstable-*")))==2
+        attempt("bad","gradient norm became non-finite","Repeated numerical failure")
+        assert engine.call_count==3
 
 
 def main():
@@ -120,11 +161,14 @@ def main():
         multi = json.loads((root/"multi/summary.json").read_text())
         assert multi["status"]=="completed" and multi["reused_units"]==9
         assert (multi["screen_steps"],multi["final_steps"],multi["total_updates"])==(2,10,64)
+        assert multi["allocation"] == dict(screen=8,continuation=16,repeats=40,limit=64,unused=0)
+        assert "Token cache hit:" in (root/"multi/screen/trial-1/engine.log").read_text()
         assert len(multi["repeats"])==4 and len({r["ordered_window_hash"] for r in multi["repeats"]})==2
         for r in multi["finalists"]:
             primary = root/"multi"/f"final-{r['trial']}"/"validation/summary.json"
             scores = [json.loads(primary.read_text())["pooled"]["loss"]]
             scores.extend(x["expanded_loss"] for x in multi["repeats"] if x["trial"]==r["trial"])
+            assert statistics.stdev(scores)==r["loss_stddev"]
             assert sum(scores)/3==r["expanded_loss"] and max(scores)==r["worst_loss"]
         run(base+["--resume","--trial-seed","1","--steps","1",str(corpus)],"private cosine")
         model, tok = source/"minima.model", source/"minima.bpe"
@@ -135,8 +179,11 @@ def main():
                 raise RuntimeError()
             assert sha256(folder/"checkpoints/minima.model")==sha256(model)
             return "recovered",0
+        journal = argparse.Namespace(inputs={str(model):sha256(model),str(tok):sha256(tok)},
+                                     check_space=lambda: None)
         with patch.object(search_api,"invoke",simulate):
-            assert search_api.Journal.train(None,root/"retry",[],model,tok,sha256(model),sha256(tok),False)=="recovered"
+            assert search_api.Journal.train(journal,root/"retry",[],model,tok,sha256(model),sha256(tok),False)=="recovered"
+        test_guards(root, model, tok)
         with patch.object(shutil,"disk_usage",return_value=argparse.Namespace(free=0)):
             a=argparse.Namespace(checkpoint_dir=source,corpus=[corpus],keep=2,seeds=3,journal=argparse.Namespace(done={}))
             try:

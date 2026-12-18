@@ -5,6 +5,7 @@ import json
 import os
 import time
 import tempfile
+import statistics
 from contextlib import contextmanager
 import benchmark_training
 import evaluate_logic
@@ -91,7 +92,14 @@ class Journal:
         return {name:sha256(folder/name) for name in names}
 
     def train(self,folder,cmd,model,tok,expected_model,expected_tok,private):
-        for attempt in range(2):
+        # An interruption between attempts must not reset the retry limit.
+        prior = sum(p.is_dir() for p in folder.parent.glob(folder.name+".unstable-*"))
+        if prior >= 2:
+            raise RuntimeError(f"Repeated numerical failure in {folder}. Start a new search.")
+        for attempt in range(prior, 2):
+            if attempt:
+                verify_inputs(self.inputs)
+            self.check_space()
             dest=folder/"checkpoints"
             dest.mkdir(parents=True)
             name="clip-input.model" if private else "minima.model"
@@ -105,7 +113,8 @@ class Journal:
                 error=(folder/"engine.log").read_text(encoding="utf-8",errors="replace")
                 if not any(marker in error for marker in ("training loss became non-finite",
                         "gradient norm became non-finite","optimizer numerical update failed",
-                        "validation loss evaluation failed")):
+                        "validation loss evaluation failed", "initial learning baseline evaluation failed",
+                        "final loss diagnostics are unavailable", "final training interval loss is unavailable")):
                     raise
                 incident=folder.with_name(folder.name+f".unstable-{time.time_ns()}")
                 folder.rename(incident)
@@ -225,6 +234,7 @@ def score(a, root, screen, row=None):
     if a.journal.ready(job.output):
         measured = json.loads((job.output/"summary.json").read_text(encoding="utf-8"))
     else:
+        a.journal.check_space()
         measured = expanded_validation.evaluate(job)
     if (measured["input_sha256"][str(model)] != expected_hash or measured["step"] != expected_step
             or not math.isclose(measured["standard"]["loss"], loss, abs_tol=1e-6)
@@ -251,6 +261,7 @@ def publish(root, report):
         f'<tr><td>{r["rank"]}</td><td><a href="final-{r["trial"]}/validation/report.html">Trial {r["trial"]}</a></td>'
         f'<td>{r["peak_percent"]}%</td><td>{r["clip"]:g}</td><td>{r["screen_loss"]:.7f}</td>'
         f'<td>{r["standard_loss"]:.7f}</td><td>{r["expanded_loss"]:.7f}</td>'
+        f'<td>{format(r["loss_stddev"],".7f") if r["loss_stddev"] is not None else "—"}</td>'
         f'<td>{r["worst_loss"]:.7f}</td><td>{r["improved_streams"]}/{report["seeds"]}</td><td>{r["delta_vs_original"]:+.7f}</td><td>{r["mean_source_loss"]:.7f}</td></tr>' for r in rows)
     page = f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -266,11 +277,13 @@ thead{{background:#17344b;color:white}}</style>
 <p><a href="screen/report.html">{report["screen_count"]} combinations</a> ran for {report["screen_steps"]:,} updates each.
 The {len(rows)} finalists continued to {report["final_steps"]:,} updates on the same
 {report["horizon"]:,}-step extension. Finalists used {report["seeds"]} training streams each. Planned work was {report["total_updates"]:,} optimizer updates.
+Screening used {report["allocation"]["screen"]:,} updates, continuation used {report["allocation"]["continuation"]:,}
+and repeats used {report["allocation"]["repeats"]:,}. Sample SD measures variation across training streams.
 Numerical failures archived: {len(report["numerical_retries"])}.</p>
 <p><a href="original/report.html">Original expanded loss</a> was <b>{report["original_loss"]:.7f}</b>
 on {report["expanded_targets"]:,} targets. A negative delta means lower loss than the original.</p>
 <div><table><thead><tr><th>Rank</th><th>Details</th><th>Peak</th><th>Clip</th><th>Screen</th>
-<th>Standard</th><th>Mean expanded</th><th>Worst</th><th>Improved</th><th>Δ vs original</th><th>Source mean</th></tr></thead>
+<th>Standard</th><th>Mean expanded</th><th>Sample SD</th><th>Worst</th><th>Improved</th><th>Δ vs original</th><th>Source mean</th></tr></thead>
 <tbody>{table}</tbody></table></div>
 <p>{links}</p><p>Screen and standard use the regular sample before and after continuation. Final ranks use mean pooled expanded loss across training streams. Trial links show the original stream. Source mean gives every file equal weight. Select a trial for its source scores.
 The samples share held-out data, so small differences need confirmation.</p>
@@ -304,26 +317,42 @@ def resources(a,root,count):
     units = count+a.keep*a.seeds
     trained = sum(not key.endswith("validation") and key!="original" for key in a.journal.done)
     remaining = max(0,units-trained)
-    # Primary and best copies, transient checkpoint writes and diagnostic reports.
-    output = (remaining*2+2)*pair + (remaining+1)*2**20
-    scratch = 3*raw+pair
+    # Every private run can retain primary, segment best AND comparable best.
+    # Allow two transient copies plus a report allowance for validation units too.
+    def output_plan(n):
+        reports = max(0, count+2*a.keep*a.seeds+1-len(a.journal.done))
+        reserve = (reports+1)*2**20
+        return (3*n+(2 if n else 0))*pair + reserve
+
+    output = output_plan(remaining)
+    scratch = 3*raw+pair+4*len(a.corpus)
+    cache_bytes = 3*raw+8192*len(a.corpus)
     shared = root.stat().st_dev==temp.stat().st_dev
     free, temp_free = shutil.disk_usage(root).free, shutil.disk_usage(temp).free
     required = output+(scratch if shared else 0)
     if required > free or scratch > temp_free:
         raise ValueError(f"Insufficient estimated space. Output needs {output/2**20:.1f} MiB, "
                          f"temporary files {scratch/2**20:.1f} MiB. Free {free/2**20:.1f} / {temp_free/2**20:.1f} MiB.")
+    def check_space():
+        # Recheck after private copies have accumulated, including failed attempts.
+        left = units-sum(k!="original" and not k.endswith("/validation") for k in a.journal.done)
+        needed = output_plan(max(0,left)) + (scratch if shared else 0)
+        if shutil.disk_usage(root).free < needed or shutil.disk_usage(temp).free < scratch:
+            raise ValueError("Insufficient estimated space for remaining search. Free space and resume.")
+
+    a.journal.check_space = check_space
     cache = root.parent/"token-cache-v1"/a.journal.inputs[str(a.exe.resolve())][:16]
     a.token_cache = None
-    if not a.no_cache and free >= required+3*raw:
+    if not a.no_cache and free >= required+cache_bytes:
         try:
             cache.mkdir(parents=True,exist_ok=True)
-            a.token_cache = cache
+            if cache.resolve() == cache:
+                a.token_cache = cache
         except OSError:
             pass
     print(f"Estimated output {output/2**20:.1f} MiB plus {scratch/2**20:.1f} MiB temporary. "
           f"Token cache {a.token_cache or 'disabled'}.",flush=True)
-    return dict(output_bytes=output,temporary_bytes=scratch,shared_volume=shared,
+    return dict(cache_allowance_bytes=cache_bytes,output_bytes=output,temporary_bytes=scratch,shared_volume=shared,
                 free_output=free,free_temp=temp_free,cache=str(a.token_cache or ""))
 
 
@@ -390,12 +419,20 @@ def main():
         run_search(a,root,count,parser)
 
 
+def incidents(root):
+    return sorted(p.relative_to(root).as_posix() for parent in (root, root/"screen")
+                  for p in parent.glob("*.unstable-*") if p.is_dir())
+
+
 def run_search(a,root,count,parser):
     a.output = root/"screen"
     total = a.planned
     summary = dict(schema_version=1, status="incomplete", stage="screen", screen_count=count,
                    screen_steps=a.steps, final_steps=a.final_steps, horizon=a.horizon,
                    total_updates=total, windows_per_source=a.windows, finalists=[], seeds=a.seeds, repeats=[])
+    summary["allocation"] = dict(screen=count*a.steps, continuation=a.keep*(a.final_steps-a.steps),
+                                 repeats=a.keep*(a.seeds-1)*a.final_steps,
+                                 limit=a.budget or None, unused=a.budget-total if a.budget else None)
     def save():
         summary.update(reused_units=a.journal.reused, new_units=a.journal.finished)
         clip_lab.save(root/"summary.json", summary)
@@ -454,20 +491,21 @@ def run_search(a,root,count,parser):
             losses = [r["expanded_loss"] for r in group]
             row.update(primary_loss=losses[0],expanded_loss=sum(losses)/len(losses),
                        mean_source_loss=sum(r["mean_source_loss"] for r in group)/len(group),
+                       loss_stddev=statistics.stdev(losses) if len(losses)>1 else None,
                        worst_loss=max(losses),best_loss=min(losses),
                        improved_streams=sum(v<summary["original_loss"] for v in losses))
-        summary["numerical_retries"] = [p.name for p in root.glob("**/*.unstable-*") if p.is_dir()]
+        summary["numerical_retries"] = incidents(root)
         summary["improving_leaders"] = rank(summary["finalists"], summary["original_loss"])
         publish(root, summary)
         summary.update(status="completed", stage="finished")
         save()
         print(f"Staged search report: {root/'report.html'}", flush=True)
     except clip_lab.SearchPaused:
-        summary.update(status="paused")
+        summary.update(status="paused", numerical_retries=incidents(root))
         save()
         print(f"Search paused. Resume with {root/'search-plan.json'}",flush=True)
     except (Exception,SystemExit) as error:
-        summary.update(status="failed", error=str(error))
+        summary.update(status="failed", error=str(error), numerical_retries=incidents(root))
         save()
         raise
 
