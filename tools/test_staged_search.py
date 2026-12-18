@@ -1,7 +1,7 @@
 """Windows integration with an exhausted tiny checkpoint and the portable runtime."""
 import argparse
 import shutil
-from staged_search import rank, shortlist
+from staged_search import rank, shortlist, search_lock
 import json
 from pathlib import Path
 import subprocess
@@ -46,8 +46,33 @@ def main():
         assert not (root/"wrong/report.html").exists()
         lab += ["--accumulation-steps","2","--output","search","--windows","6",
                 "--final-steps","7","--horizon","12"]
-        run(lab)
         search = root/"search"
+        run(lab+["--pause-after","2"])
+        resume = lab+["--resume-search"]
+        def state():
+            return json.loads((search/"summary.json").read_text())
+        assert state()["status"]=="paused" and state()["new_units"]==2
+        with search_lock(search):
+            run(resume,"Cannot lock this search")
+        run(resume+["--windows","5"],"original search settings")
+        evidence = search/"screen/trial-1/engine.log"
+        payload = evidence.read_bytes()
+        evidence.write_bytes(payload+b"changed")
+        run(resume,"Saved search artifacts changed")
+        evidence.write_bytes(payload)
+        stamp = evidence.stat().st_mtime_ns
+        partial = search/"screen/trial-3"
+        partial.mkdir()
+        (partial/"evidence.txt").write_text("interrupted")
+        run(resume+["--pause-after","16"])
+        assert state()["reused_units"]==2 and state()["stage"]=="continue"
+        assert next((search/"screen").glob("trial-3.partial-*/evidence.txt")).read_text()=="interrupted"
+        run(resume+["--pause-after","4"])
+        assert state()["stage"]=="expanded_validation" and state()["reused_units"]==18
+        run(resume)
+        assert state()["reused_units"]==22 and state()["new_units"]==3
+        assert evidence.stat().st_mtime_ns==stamp
+        run(resume,"already completed")
         report = json.loads((search/"summary.json").read_text())
         grid = json.loads((search/"screen/summary.json").read_text())
         selected = shortlist(grid["results"],4)

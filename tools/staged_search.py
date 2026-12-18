@@ -1,5 +1,12 @@
 """Screen cosine peaks and clipping limits, continue finalists, then score expanded samples."""
 import csv
+import hashlib
+import json
+import os
+import time
+from contextlib import contextmanager
+import benchmark_training
+import evaluate_logic
 import math
 from copy import copy
 from pathlib import Path
@@ -9,6 +16,103 @@ import clip_lab
 import expanded_validation
 from benchmark_training import invoke, sha256
 from evaluate_logic import resolve_checkpoint_pair
+
+
+@contextmanager
+def search_lock(root):
+    # The OS releases this byte lock even if Cancel utility kills the process.
+    with (root/"search.lock").open("a+b") as handle:
+        handle.seek(0)
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise ValueError("Cannot lock this search. Check whether it is already running.") from exc
+        yield
+
+
+class Journal:
+    def __init__(self, root, args, total):
+        self.root = root
+        self.pause_after = args.pause_after
+        self.reused = self.finished = 0
+        self.total = total
+        self.path = root/"progress.json"
+        path = root/"search-plan.json"
+        settings = dict(vars(args))
+        for key in ("pause_after","resume_search","output","lr_trials"):
+            settings.pop(key)
+        for key in ("exe","checkpoint_dir"):
+            settings[key] = str(getattr(args,key).resolve())
+        settings["corpus"] = [str(p.resolve()) for p in args.corpus]
+        if args.resume_search:
+            if not path.is_file():
+                raise ValueError("No search-plan.json in this folder")
+            old = json.loads(path.read_text(encoding="utf-8"))
+            if old.get("settings") != settings:
+                raise ValueError("Restore the original search settings and input paths before resuming")
+            summary = root/"summary.json"
+            if summary.exists() and json.loads(summary.read_text(encoding="utf-8"))["status"]=="completed":
+                raise ValueError("This search already completed")
+        model, tokenizer = resolve_checkpoint_pair(args.checkpoint_dir.resolve(), args.checkpoint_dir.resolve())
+        files = [args.exe.resolve(), model, tokenizer, *[p.resolve() for p in args.corpus]]
+        plan = dict(schema_version=1, settings=settings, inputs={str(p):sha256(p) for p in files},
+                    tools={m.__name__:sha256(Path(m.__file__)) for m in
+                           (clip_lab, expanded_validation, benchmark_training, evaluate_logic)},
+                    driver=sha256(Path(__file__)))
+        self.inputs = plan["inputs"]
+        self.plan_digest = hashlib.sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()
+        if args.resume_search:
+            if plan != old:
+                raise ValueError("Search inputs, checkpoint, engine or tools changed. Start a new search.")
+            saved = json.loads(self.path.read_text(encoding="utf-8"))
+            if saved["plan_digest"] != self.plan_digest or saved["total"] != total:
+                raise ValueError("Progress belongs to a different search plan")
+            self.done = saved["completed"]
+        else:
+            self.done = {}
+            self.save()
+            clip_lab.save(path,plan)
+
+    def save(self):
+        clip_lab.save(self.path, dict(plan_digest=self.plan_digest, total=self.total, completed=self.done))
+
+    def inventory(self, folder):
+        # Enumerate only expected artifacts. Never follow paths from a saved command.
+        names = ("summary.json","report.html","samples.csv","samples.csv.meta.json","sources.csv") if (
+            folder.name in ("validation","original")) else (
+            "engine.log","command.json","metrics.csv","metrics.csv.meta.json","metrics.csv.gradients.csv",
+            "checkpoints/minima.model","checkpoints/minima.bpe")
+        return {name:sha256(folder/name) for name in names}
+
+    def ready(self, folder):
+        key = folder.relative_to(self.root).as_posix()
+        if folder.resolve() != folder:
+            raise ValueError("Unexpected redirected search folder")
+        if key in self.done:
+            if self.inventory(folder) != self.done[key]:
+                raise ValueError("Saved search artifacts changed in "+key)
+            self.reused += 1
+            print(f"Reusing verified {key} ({self.reused+self.finished}/{self.total})",flush=True)
+            return True
+        if self.pause_after and self.finished >= self.pause_after:
+            raise clip_lab.SearchPaused()
+        if folder.exists():
+            # Preserve partial evidence. Only the interrupted unit is restarted.
+            folder.rename(folder.with_name(folder.name+f".partial-{time.time_ns()}"))
+        return False
+
+    def commit(self, folder):
+        key = folder.relative_to(self.root).as_posix()
+        if key not in self.done:
+            self.done[key] = self.inventory(folder)
+            self.save()
+            self.finished += 1
+            print(f"Saved {key} ({self.reused+self.finished}/{self.total})",flush=True)
 
 
 def shortlist(rows, count):
@@ -42,21 +146,26 @@ def continue_trial(a, root, screen, common, row):
     source = root/"screen"/f"trial-{trial}"/"checkpoints"
     work = root/f"final-{trial}"
     dest = work/"checkpoints"
-    dest.mkdir(parents=True)
     model, tok = resolve_checkpoint_pair(source, source)
     _, original_tok = resolve_checkpoint_pair(a.checkpoint_dir.resolve(), a.checkpoint_dir.resolve())
-    for path, name, expected in ((model, "minima.model", row["checkpoint_sha256"]),
-                                 (tok, "minima.bpe", screen["inputs"][str(original_tok)])):
-        shutil.copyfile(path, dest/name)
-        if sha256(dest/name) != expected:
-            raise ValueError("Screening checkpoint or tokenizer changed")
+    cached = a.journal.ready(work)
+    if not cached:
+        dest.mkdir(parents=True)
+        for path, name, expected in ((model, "minima.model", row["checkpoint_sha256"]),
+                                     (tok, "minima.bpe", screen["inputs"][str(original_tok)])):
+            shutil.copyfile(path, dest/name)
+            if sha256(dest/name) != expected:
+                raise ValueError("Screening checkpoint or tokenizer changed")
     segment = copy(a)
     segment.steps = a.final_steps - a.steps
     cmd = common.copy()
     for key in ("--steps","--log-interval","--checkpoint-interval","--validation-interval"):
         cmd[cmd.index(key)+1] = str(segment.steps)
     cmd[cmd.index("--grad-clip")+1] = str(row["clip"])
-    log, _ = invoke(cmd+[str(p.resolve()) for p in a.corpus], work)
+    if cached:
+        log = (work/"engine.log").read_text(encoding="utf-8",errors="replace")
+    else:
+        log, _ = invoke(cmd+[str(p.resolve()) for p in a.corpus], work)
     reference = screen["matched_inputs"]
     origin = reference["baseline"]["step"]
     match, result = clip_lab.results(work, log, row["clip"], segment, row["peak_percent"],
@@ -91,19 +200,23 @@ def score(a, root, screen, row=None):
         loss = row["standard_loss"]
     model, _ = resolve_checkpoint_pair(job.checkpoint_dir.resolve(), job.checkpoint_dir.resolve())
     expected_hash = row["checkpoint_sha256"] if row else screen["inputs"][str(model)]
-    measured = expanded_validation.evaluate(job)
+    if a.journal.ready(job.output):
+        measured = json.loads((job.output/"summary.json").read_text(encoding="utf-8"))
+    else:
+        measured = expanded_validation.evaluate(job)
     if (measured["input_sha256"][str(model)] != expected_hash or measured["step"] != expected_step
             or not math.isclose(measured["standard"]["loss"], loss, abs_tol=1e-6)
             or any(measured["identity"][key] != screen["matched_inputs"][key]
                    for key in ("training_token_hash","validation_token_hash","tokenizer_hash","model"))):
         raise ValueError("Expanded evaluation disagrees with the expected checkpoint or reference")
     coverage = [(r["index"], r["eligible_targets"], r["targets"]) for r in measured["sources"]]
+    a.journal.commit(job.output)
     return measured, coverage
 
 
 def publish(root, report):
     rows = report["finalists"]
-    with (root/"finalists.csv").open("x", newline="", encoding="utf-8") as f:
+    with (root/"finalists.csv").open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
@@ -150,7 +263,11 @@ def main():
     parser.add_argument("--keep", type=int, default=4)
     parser.add_argument("--windows", type=int, default=64)
     parser.add_argument("--final-steps", type=int, help="Cumulative updates per finalist (default 5x screening)")
+    parser.add_argument("--resume-search", action="store_true", help="Reuse verified work from the same output folder")
+    parser.add_argument("--pause-after", type=int, help="Pause after N newly completed units")
     a = parser.parse_args()
+    if a.pause_after is not None and a.pause_after < 1:
+        parser.error("--pause-after must be positive")
     a.combined = a.staged = True
     if a.horizon is None:
         a.horizon = 10000
@@ -163,13 +280,23 @@ def main():
     root = a.output.resolve()
     if root.is_relative_to(a.checkpoint_dir.resolve()):
         parser.error("Output must be outside the original checkpoint folder")
-    root.mkdir(parents=True, exist_ok=False)
+    if not a.resume_search:
+        root.mkdir(parents=True, exist_ok=False)
+    elif not (root/"search-plan.json").is_file():
+        parser.error("Select an existing staged search with search-plan.json")
+    with search_lock(root):
+        a.journal = Journal(root,a,count+2*a.keep+1)
+        run_search(a,root,count,parser)
+
+
+def run_search(a,root,count,parser):
     a.output = root/"screen"
     total = count*a.steps + a.keep*(a.final_steps-a.steps)
     summary = dict(schema_version=1, status="incomplete", stage="screen", screen_count=count,
                    screen_steps=a.steps, final_steps=a.final_steps, horizon=a.horizon,
                    total_updates=total, windows_per_source=a.windows, finalists=[])
     def save():
+        summary.update(reused_units=a.journal.reused, new_units=a.journal.finished)
         clip_lab.save(root/"summary.json", summary)
     save()
     try:
@@ -184,6 +311,7 @@ def main():
             match, result = continue_trial(a, root, screen, common, row)
             if match != summary.setdefault("continuation_inputs",match):
                 raise ValueError("Continuation workload or sampled stream differs")
+            a.journal.commit(root/f"final-{row['trial']}")
             summary["finalists"].append(result)
             save()
         verify_inputs(screen["inputs"])
@@ -203,6 +331,10 @@ def main():
         summary.update(status="completed", stage="finished")
         save()
         print(f"Staged search report: {root/'report.html'}", flush=True)
+    except clip_lab.SearchPaused:
+        summary.update(status="paused")
+        save()
+        print(f"Search paused. Resume with {root/'search-plan.json'}",flush=True)
     except (Exception,SystemExit) as error:
         summary.update(status="failed", error=str(error))
         save()

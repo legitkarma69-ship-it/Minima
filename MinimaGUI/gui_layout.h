@@ -150,5 +150,6 @@ extern HWND g_status_bar;
 #define IDC_LR_HORIZON 1127
 #define IDC_JOINT_LAB 1128
 #define IDC_STAGED_SEARCH 1129
+#define IDC_RESUME_SEARCH 1130
 #endif
 

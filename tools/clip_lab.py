@@ -11,6 +11,10 @@ from benchmark_training import invoke, record, sha256
 from evaluate_logic import checkpoint_dimensions, resolve_checkpoint_pair
 
 
+class SearchPaused(Exception):
+    pass
+
+
 def save(path, data):
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=2, allow_nan=False), encoding="utf-8")
@@ -245,7 +249,10 @@ def run(a, p):
         print(f"{len(rates)*len(clips)} isolated trials, {len(rates)*len(clips)*a.steps} updates total", flush=True)
     inputs = [exe, model, tokenizer, *files]
     hashes = {str(path): sha256(path) for path in inputs}
-    out.mkdir(parents=True, exist_ok=False)
+    journal = getattr(a, "journal", None)
+    if journal and journal.inputs != hashes:
+        raise ValueError("Search inputs changed after planning")
+    out.mkdir(parents=True, exist_ok=bool(journal and a.resume_search))
     rows = []
     report = dict(schema_version=1, status="incomplete", inputs=hashes,
                   steps_per_trial=a.steps, results=rows)
@@ -286,12 +293,15 @@ def run(a, p):
             print(f"Trial {i+1}/{len(candidates)}: {label}, {a.steps} updates", flush=True)
             folder = out/f"trial-{i+1}"
             private = folder/"checkpoints"
-            private.mkdir(parents=True)
-            for src, name in ((model, "minima.model" if a.lr_trials and not a.combined else "clip-input.model"), (tokenizer, "minima.bpe")):
-                shutil.copyfile(src, private/name)
-                if sha256(private/name) != hashes[str(src)]:
-                    raise ValueError("Source checkpoint or tokenizer changed during staging")
-            log, _ = invoke(common+flags+list(map(str, files)), folder)
+            if journal and journal.ready(folder):
+                log = (folder/"engine.log").read_text(encoding="utf-8",errors="replace")
+            else:
+                private.mkdir(parents=True)
+                for src, name in ((model, "minima.model" if a.lr_trials and not a.combined else "clip-input.model"), (tokenizer, "minima.bpe")):
+                    shutil.copyfile(src, private/name)
+                    if sha256(private/name) != hashes[str(src)]:
+                        raise ValueError("Source checkpoint or tokenizer changed during staging")
+                log, _ = invoke(common+flags+list(map(str, files)), folder)
             match, row = results(folder, log, clip, a, percent, base_lr)
             if a.combined:
                 if identities.setdefault(clip,row["training_identity"]) != row["training_identity"]:
@@ -310,6 +320,7 @@ def run(a, p):
                 row["loss_vs_control"] = row["final_loss"] - (rows[0] if rows else row)["final_loss"]
             if getattr(a,"staged",False):
                 row["checkpoint_sha256"] = sha256(private/"minima.model")
+                journal.commit(folder)
             rows.append(row)
             save(out/"summary.json", report)
             print(f"  validation {row['final_loss']:.6f}, clipped {row['clipped_percent']:.1f}%", flush=True)
@@ -318,7 +329,7 @@ def run(a, p):
         if a.lr_trials:
             rank_rates(report)
             write_rates(out, report)
-        with (out/"comparison.csv").open("x", newline="", encoding="utf-8") as f:
+        with (out/"comparison.csv").open("w" if journal else "x", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=list(rows[0]))
             writer.writeheader()
             writer.writerows(rows)
@@ -332,6 +343,10 @@ def run(a, p):
         print(f"Comparison saved to {out/'comparison.csv'}. Negative loss_vs_control is better. "
               "No settings changed.", flush=True)
         return report, common
+    except SearchPaused:
+        report.update(status="paused")
+        save(out/"summary.json", report)
+        raise
     except Exception as error:
         report.update(status="failed", error=str(error))
         save(out/"summary.json", report)

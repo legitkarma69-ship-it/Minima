@@ -37,7 +37,7 @@ static BOOL is_tools_page_control(HWND child) {
     const int id = GetDlgCtrlID(child);
     return (id >= IDC_PREFLIGHT && id <= IDC_TOOLS_CANCEL) ||
         (id >= IDC_CHECKPOINT_PATH_LABEL && id <= IDC_QUEUE_REJECT) ||
-        (id >= IDC_CPU_BACKEND_SELECT && id <= IDC_STAGED_SEARCH);
+        (id >= IDC_CPU_BACKEND_SELECT && id <= IDC_RESUME_SEARCH);
 }
 
 static BOOL CALLBACK apply_page_visibility(HWND child, LPARAM page_parameter) {
@@ -247,6 +247,7 @@ void gui_layout_layout_controls(HWND hwnd) {
     MoveWindow(GetDlgItem(hwnd,IDC_LR_HORIZON),pad+scale_px(798),scale_px(457),scale_px(112),scale_px(26),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_CLIP_LAB),pad+scale_px(600),scale_px(500),scale_px(150),scale_px(32),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_JOINT_LAB),pad+scale_px(758),scale_px(500),scale_px(152),scale_px(32),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_RESUME_SEARCH),pad+scale_px(700),scale_px(582),scale_px(210),scale_px(30),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_STAGED_SEARCH),pad+scale_px(700),scale_px(542),scale_px(210),scale_px(30),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_LABEL),pad+scale_px(16),scale_px(548),scale_px(110),scale_px(20),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_LABEL_EDIT),pad+scale_px(126),scale_px(544),scale_px(240),scale_px(26),TRUE);

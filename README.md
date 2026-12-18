@@ -461,6 +461,14 @@ Choose **Open experiment reports** and open `staged_search/gui-…/report.html`.
 
 For CLI runs use `tools/staged_search.py` with the combined grid arguments below. Optional `--keep 4 --final-steps 500 --windows 64` sets the shortlist size, cumulative steps per finalist (up to 10,000 within the horizon) and expanded window cap. Use a new output directory.
 
+#### Resuming an interrupted search
+
+Use **Cancel utility** to stop the active search. To continue, keep the same build, files, paths and settings, click **Tools → Resume search**, and select `search-plan.json` from the interrupted `runs/staged_search/gui-…` folder. This option applies to searches created with a search plan. It works independently of training Resume.
+
+The search saves `progress.json` after each screening trial, finalist continuation and expanded evaluation. On resume, it verifies the original inputs, settings, tool versions and completed artifacts before reuse. A partial folder is preserved with a `.partial-` suffix and that one unit starts over. A mismatch stops the search. Restore the original files or start a new search in a separate folder. Completed searches cannot be resumed. Only one process can run a search folder at a time.
+
+For the CLI, repeat the original command with the same `--output` and add `--resume-search`. Optionally pass `--pause-after N` to stop at a boundary after N newly completed units. Reused units do not count toward this limit. The default 16-pair search has 25 units (16 screening trials, four continuations and five evaluations). Use only a completed final report for ranking.
+
 ### Comparing learning rates and clipping together
 
 Select a completed V8 cosine checkpoint and match its original files, order, weights, corpus mix, batch, accumulation, sequence and **Grad clip**. Keep validation batches fixed. In **Tools**, set **Trial steps** and **LR trial horizon**, then click **LR + clipping**. The portable build includes the runtime.
