@@ -140,7 +140,7 @@ static void print_usage(const char* exe) {
     printf("  --memory-budget-gb N (aggregate arena + tracked heap budget; 0 disables)\n");
     printf("  --extend-schedule N [--extension-percent P]  completed cosine resume, N >= 2, P=1..100 (default 10)\n");
     printf("  --expanded-validation N (1-4096 held-out windows per source, requires --resume --diagnostics-only)\n");
-    printf("  --trial-clip N (isolated clip-input.model only, see tools/clip_lab.py)\n");
+    printf("  --trial-clip N (private clip-input.model only, optionally with --extend-schedule)\n");
     printf("  --grad-clip FLOAT (global gradient norm; 0 disables clipping)\n");
     printf("  --temperature F --top-k N --top-p F --min-p F --repetition-penalty F\n");
     printf("  --frequency-penalty F --presence-penalty F --no-repeat-ngram N\n");
@@ -627,7 +627,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
         die("--extension-percent requires --extend-schedule");
     if (o->extension_steps) {
         if (!*resume || *diagnostics_only || o->preflight_only || o->chat_mode || o->tokenizer_only ||
-            o->total_steps_explicit || o->allow_training_change || o->trial_clip >= 0 || !path_count)
+            o->total_steps_explicit || o->allow_training_change || !path_count)
             die("--extend-schedule requires a training resume with explicit unchanged inputs and no --total-steps");
         if (*steps > o->extension_steps) die("--steps exceeds the requested extension");
         if (!o->extension_percent) o->extension_percent=10;
@@ -1536,8 +1536,8 @@ int main(int argc, char** argv) {
     }
 
     if (options.trial_clip >= 0) {
-        /* Keep moments, absolute step and sampling RNG. Every trial gets the
-           same short constant schedule, even after a completed cosine run. */
+        /* Original inputs were verified before switching the private copy's
+           clip threshold. Keep the extension schedule for paired trials. */
         if (opt.step > INT64_MAX - steps_to_run) die("clip trial step overflow");
         options.grad_clip_norm = options.trial_clip;
         requested_identity = training_identity_for(&options, training_token_hash,
@@ -1545,15 +1545,17 @@ int main(int argc, char** argv) {
         if (opt.training_identity != requested_identity)
             memset(opt.accounting.source_targets,0,sizeof(opt.accounting.source_targets));
         opt.training_identity = requested_identity;
-        opt.schedule_type = 1;
-        opt.schedule_warmup_steps = 0;
-        opt.schedule_total_steps = opt.step + steps_to_run;
-        opt.schedule_base_lr *= 0.1f;
-        opt.lr = opt.schedule_base_lr;
+        if (!options.extension_steps) {
+            opt.schedule_type = 1;
+            opt.schedule_warmup_steps = 0;
+            opt.schedule_total_steps = opt.step + steps_to_run;
+            opt.schedule_base_lr *= 0.1f;
+            opt.lr = opt.schedule_base_lr;
+        }
         if (_snprintf_s(model_path,sizeof(model_path),_TRUNCATE,
                 "%s\\minima.model",options.checkpoint_dir)<0)
             die("clip trial output path too long");
-        printf("Isolated clipping trial: clip %.9g, constant LR %.9g, %d updates\n",
+        printf("Isolated clipping trial: clip %.9g, initial LR %.9g, %d updates\n",
             options.grad_clip_norm, opt.lr, steps_to_run);
     }
 

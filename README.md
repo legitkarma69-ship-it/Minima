@@ -251,7 +251,7 @@ Earlier model-size milestones remain useful experiment points, not final model t
 | ID | Task | Status / acceptance |
 |---|---|---|
 | F1 | Maintain a configurable autoregressive reference training objective and separate objective-specific target preparation from the optimizer. | [~] Existing next-token training is the baseline; establish narrow interfaces without building speculative architectures. |
-| F2 | Add controlled learning-rate, effective-batch, initialization, clipping and optimizer experiment support. | [~] [Compare clipping](#controlled-clipping-trials) and [compare learning rates](#comparing-learning-rates) run isolated trials with matched budgets. Other sweeps remain open. |
+| F2 | Add controlled learning-rate, effective-batch, initialization, clipping and optimizer experiment support. | [~] [Compare clipping](#controlled-clipping-trials) and [compare learning rates](#comparing-learning-rates) run isolated trials with matched budgets. [Compare both together](#comparing-learning-rates-and-clipping-together) to measure their interaction. Other sweeps remain open. |
 | F3 | Prepare an assistant-target SFT path and versioned text message serializer. | [ ] Test canonical roles/turn endings/EOS, assistant-target masking and normalization over valid targets, empty/truncated/packed examples, gradients, objective-specific held-out evaluation and checkpoint-derived fine-tuning forks. Share serialization with chat; verify tiny fixtures before full conversational training |
 | F4 | Preserve independent tokenizer rebuild, Basic defaults and Auto settings workflows. | [~] Existing GUI workflows are implemented/documented; add regression coverage for corpus preservation, tokenizer/checkpoint compatibility and estimate behavior. Auto settings currently estimates a token pass from source bytes using an approximate bytes/token ratio; it does not change architecture, batch or sequence length. |
 | F5 | Extend Auto settings into an explainable Compute Budget Advisor. | [ ] Use measured sustained throughput, hardware/thread/backend sweeps, token statistics, memory/disk preflight and candidate architecture/batch/context costs to estimate safe configurations for a user-selected wall-time/step/token budget. Include a 6-hour/10,000-step/100,000-global-step example, uncertainty and overhead margin; compare quality at matched budgets. Never silently change architecture, batch, context, seed, corpus or defaults; explicit adoption only |
@@ -448,6 +448,18 @@ Minima reuses one microbatch of activations, normalizes derivatives over all tar
 For paired clipping trials, pass the same factor via `-AccumulationSteps` to `tools/compare_gradient_clipping.ps1`. It defaults to 1.
 
 Factor one preserves the existing V8 training identity. Use the same factor on resume. Changing it requires an intentional training change. Use separate checkpoint directories for experiments. The Windows validation schedule test compares AdamW and Lion weights and moments (absolute tolerance 2e-7, relative 2e-5), clipping, counts and byte-identical one-thread split resumes.
+
+### Comparing learning rates and clipping together
+
+Select a completed V8 cosine checkpoint and match its original files, order, weights, corpus mix, batch, accumulation, sequence and **Grad clip**. Keep validation batches fixed. In **Tools**, set **Trial steps** and **LR trial horizon**, then click **LR + clipping**. The portable build includes the runtime.
+
+The grid crosses 5%, 10%, 20% and 40% of the saved base LR with clipping limits 1, 2, 4 and 8 plus the original limit if different. At clip 1 the defaults run 16 sequential trials, each covering the first 100 updates of a 10,000-step extension (1,600 total updates). Each folder holds private checkpoint copies, logs and metrics. Allow space for up to 20 trials. No result replaces the original or changes training settings.
+
+Choose **Open experiment reports** and find `joint_lab/gui-…/report.html`. Select a grid cell to locate its ranked trial. Lower loss is better. The control is 10% at the original clip. **Clip Δ** compares a trial with the original clip at the same peak. In `comparison.csv`, `loss_vs_same_clip_10pct` holds the clip fixed instead. `interaction` subtracts the clip delta at 10% from the clip delta at the tested peak. Differences on one sample can be noisy. Equal losses share a rank. Check the starting loss even if one pair ranks first.
+
+Only use a completed `summary.json`. All combinations must match on baseline, first pre-clip gradient, training window order, final RNG state and workload. Changing the clip changes the private checkpoint’s training identity. For expanded validation or ordinary resume of `trial-N/checkpoints`, select that trial’s clip and its original inputs. Keep extension off while continuing its saved schedule.
+
+For a custom grid use `tools/clip_lab.py --combined --steps 100 --horizon 10000 --percentages 5 10 20 --clips 1 2 4` with the same paths and settings as the rate comparison below. Include 10 and the original clip. Each axis accepts 2–8 distinct settings. Clip 0 disables clipping.
 
 ### Comparing learning rates
 

@@ -82,7 +82,33 @@ def main():
         tied = dict(results=[dict(peak_percent=n,final_loss=3,loss_drop=-1) for n in (5,10)])
         rank_rates(tied)
         assert tied["lowest_loss_percentages"]==[5,10] and tied["outcome"]=="worse"
+        combined = lab+["--combined","--accumulation-steps","2","--horizon","9"]
+        run(combined+["--clips","2","4","--output","missing"],"including the original")
+        run(combined+["--clips","1","1.000000001","--output","dup"],"distinct clips")
+        run(base+["--resume","--trial-clip","2","--extend-schedule","9","--steps","3",str(corpus)],
+            "private clip-input")
+        run(combined+["--output","grid"])
+        grid = json.loads((root/"grid/summary.json").read_text())
+        assert grid["status"]=="completed" and grid["control_clip"]==1
+        pairs = {(r["peak_percent"],r["clip"]):r for r in grid["results"]}
+        assert len(grid["results"])==16 and set(pairs)=={(p,c) for p in (5,10,20,40) for c in (1,2,4,8)}
+        assert grid["matched_inputs"]["ordered_window_hash"]==report["matched_inputs"]["ordered_window_hash"]
+        for (p,c),r in pairs.items():
+            assert r["targets"]==48 and r["training_identity"]==pairs[10,c]["training_identity"]
+            assert r["loss_vs_control"]==r["final_loss"]-pairs[10,1]["final_loss"]
+            assert r["loss_vs_original_clip"]==r["final_loss"]-pairs[p,1]["final_loss"]
+            assert r["loss_vs_same_clip_10pct"]==r["final_loss"]-pairs[10,c]["final_loss"]
+            assert r["interaction"]==r["loss_vs_original_clip"]-pairs[10,c]["loss_vs_original_clip"]
+            if c==1:
+                path = root/"grid"/f"trial-{r['trial']}"/"checkpoints/minima.model"
+                single = next(s for s in rows if s["peak_percent"]==p)
+                assert sha256(path)==sha256(root/"rates"/f"trial-{single['trial']}"/"checkpoints/minima.model")
+        assert (root/"grid/report.html").read_text(encoding="utf-8").count('href="#trial-')==16
+        run(combined+["--output","small","--percentages","20","10","--clips","0.001","1"])
+        small = json.loads((root/"small/summary.json").read_text())
+        assert len(small["results"])==4 and all(r["clipped_steps"]==3 for r in small["results"] if r["clip"]==0.001)
         assert initial==inventory()
+        print("Combined cosine and clip grid, control parity and threshold effects passed.")
         print("Isolated cosine rates, direct extension parity and ranking passed.")
         print("Isolated V8 clipping trials, input guards and checkpoint preservation passed.")
 

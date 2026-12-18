@@ -79,48 +79,94 @@ def results(folder, log, clip, args, percent=None, base_lr=None):
                targets=targets, seconds=perf["segment_wall_seconds"])
     if percent is not None:
         row.update(peak_percent=percent, peak_lr=peak, last_lr=float(final["learning_rate"]))
-    if not all(v is None or math.isfinite(v) for v in row.values()):
+    if args.combined:
+        match["training"].pop("grad_clip_norm")
+        row["training_identity"] = match.pop("training_identity")
+    if not all(v is None or math.isfinite(v) for k,v in row.items() if k != "training_identity"):
         raise ValueError("Non-finite result")
     return match, row
 
 
 def rank_rates(report):
     rows = report["results"]
-    control = next(r["final_loss"] for r in rows if r["peak_percent"] == 10)
+    joint = report.get("experiment") == "cosine_clip_grid"
+    if joint:
+        original = report["control_clip"]
+        cells = {(r["peak_percent"],r["clip"]):r["final_loss"] for r in rows}
+        expected = {(p,c) for p in report["percentages"] for c in report["thresholds"]}
+        if len(cells) != len(rows) or set(cells) != expected:
+            raise ValueError("Incomplete or duplicate comparison cells")
+        control = cells[10,original]
+        for r in rows:
+            p,c = r["peak_percent"],r["clip"]
+            r["loss_vs_original_clip"] = r["final_loss"]-cells[p,original]
+            r["loss_vs_same_clip_10pct"] = r["final_loss"]-cells[10,c]
+            r["interaction"] = r["loss_vs_original_clip"]-(cells[10,c]-control)
+    else:
+        control = next(r["final_loss"] for r in rows if r["peak_percent"] == 10)
     rows.sort(key=lambda r: (r["final_loss"], r["peak_percent"]))
     for r in rows:
         r["loss_vs_control"] = r["final_loss"]-control
         r["rank"] = 1+sum(other["final_loss"] < r["final_loss"] for other in rows)
-    report["lowest_loss_percentages"] = [r["peak_percent"] for r in rows if r["rank"]==1]
+    if joint:
+        report["lowest_loss_pairs"] = [dict(peak_percent=r["peak_percent"],clip=r["clip"],trial=r["trial"])
+                                       for r in rows if r["rank"]==1]
+    else:
+        report["lowest_loss_percentages"] = [r["peak_percent"] for r in rows if r["rank"]==1]
     gain = rows[0]["loss_drop"]
     report["outcome"] = "improved" if gain > 0 else "worse" if gain < 0 else "unchanged"
 
 
+def grid_html(report):
+    cells = {(r["peak_percent"],r["clip"]):r for r in report["results"]}
+    clips = sorted(report["thresholds"])
+    header = "".join(f"<th>Clip {c:g}</th>" for c in clips)
+    lines = []
+    for p in sorted(report["percentages"]):
+        line = f"<tr><th>{p}%</th>"
+        for c in clips:
+            r = cells[p,c]
+            mark = ' class="best"' if r["rank"] == 1 else ""
+            line += f'<td{mark}><a href="#trial-{r["trial"]}">{r["final_loss"]:.7f}</a></td>'
+        lines.append(line+"</tr>")
+    return f"""<h2>Final validation loss by peak and clip</h2>
+<div><table><thead><tr><th>Peak</th>{header}</tr></thead><tbody>{"".join(lines)}</tbody></table></div>
+<p>Green marks the lowest observed loss. Select a cell for its trial. The control uses a 10% peak and clip
+{report["control_clip"]:g}. The clip delta compares against the original clip at the same peak.
+A clip of 0 disables clipping. Use the trial's own clip setting for expanded validation.</p>"""
+
+
 def write_rates(out, report):
+    joint = report.get("experiment") == "cosine_clip_grid"
+    title = "Learning rate and gradient clipping" if joint else "Learning-rate comparison"
+    extra = "<th>Clip</th><th>Clip Δ</th>" if joint else ""
+    def clip_cells(r):
+        return f'<td>{r["clip"]:g}</td><td>{r["loss_vs_original_clip"]:+.7f}</td>' if joint else ""
     baseline = report["matched_inputs"]["baseline"]
     table = "".join(
-        f'<tr><td>{r["rank"]}</td><td><a href="trial-{r["trial"]}/metrics.csv">{r["peak_percent"]}%</a></td>'
+        f'<tr id="trial-{r["trial"]}"><td>{r["rank"]}</td><td>{r["trial"]}</td>{clip_cells(r)}<td><a href="trial-{r["trial"]}/metrics.csv">{r["peak_percent"]}%</a></td>'
         f'<td>{r["peak_lr"]:.6g}</td><td>{r["final_loss"]:.7f}</td>'
         f'<td>{-r["loss_drop"]:+.7f}</td><td>{r["loss_vs_control"]:+.7f}</td>'
         f'<td>{r["validation_top1"]:.2%}</td><td>{r["clipped_percent"]:.1f}%</td></tr>'
         for r in report["results"])
     page = f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Minima learning-rate trials</title><style>
+<title>Minima · {title}</title><style>.best{{background:#c9f4da;font-weight:bold}}tr:target{{background:#ffecbd}}
 body{{font:16px/1.55 system-ui;background:#f4f7fa;color:#17344b;margin:5vh auto;padding:0 3vw;max-width:1100px}}
 small,a{{color:#006958}}h1{{margin:.25em 0}}p{{max-width:86ch}}div{{overflow:auto}}
 table{{border-collapse:collapse;width:100%;background:white;font-variant-numeric:tabular-nums}}
 td,th{{text-align:right;padding:.8em;white-space:nowrap;border-bottom:1px solid #d5e0e8}}
 thead{{background:#17344b;color:white}}</style>
 <small>PROJECT MINIMA · CHECKPOINT STEP {baseline["step"]:,}</small>
-<h1>Learning-rate comparison</h1>
+<h1>{title}</h1>
 <p>Starting validation loss <b>{baseline["validation_loss"]:.7f}</b> on {baseline["targets_per_split"]:,} targets.
 The lowest observed loss <b>{report["results"][0]["final_loss"]:.7f}</b> was
 {report["outcome"]} relative to that checkpoint.</p>
 <p>Each trial used the first {report["steps_per_trial"]:,} updates of a {report["horizon"]:,}-step cosine extension
 with the same training windows. Peaks are percentages of the saved base rate {report["base_lr"]:.7g}.</p>
-<div><table><thead><tr><th>Rank</th><th>Peak</th><th>Peak LR</th><th>Final loss</th>
-<th>Δ vs start</th><th>Δ vs 10%</th><th>Top 1</th><th>Clipped</th></tr></thead>
+{grid_html(report) if joint else ""}
+<div><table><thead><tr><th>Rank</th><th>Trial</th>{extra}<th>Peak</th><th>Peak LR</th><th>Final loss</th>
+<th>Δ vs start</th><th>Δ vs control</th><th>Top 1</th><th>Clipped</th></tr></thead>
 <tbody>{table}</tbody></table></div>
 <p>Negative differences mean lower loss. Select a peak to open its metrics. Equal losses share a rank.
 Small differences on one fixed sample may disappear over longer runs. Check promising trials with expanded validation.
@@ -133,6 +179,8 @@ def main():
     for key in ("exe", "checkpoint-dir", "output"):
         p.add_argument("--"+key, type=Path, required=True)
     p.add_argument("--corpus", type=Path, nargs="+", required=True)
+    p.add_argument("--combined", action="store_true", help="Cross cosine peaks with gradient clipping")
+    p.add_argument("--clips", type=float, nargs="+", help="2-8 thresholds including the original")
     p.add_argument("--lr-trials", action="store_true", help="Compare cosine continuation peaks")
     p.add_argument("--horizon", type=int, help="Full extension length, default 10000")
     p.add_argument("--percentages", type=int, nargs="+", help="2-8 distinct peaks including 10")
@@ -148,6 +196,9 @@ def main():
     p.add_argument("--source-weights")
     p.add_argument("--backend", choices=("auto","portable","avx2-forward","avx2-fma"), default="auto")
     a = p.parse_args()
+    if a.clips is not None and not a.combined:
+        p.error("--clips requires --combined")
+    a.lr_trials = a.lr_trials or a.combined
     if not a.lr_trials and (a.horizon is not None or a.percentages is not None):
         p.error("Use --lr-trials with --horizon or --percentages")
     if a.horizon is None:
@@ -178,7 +229,13 @@ def main():
             p.error("LR trials require a completed cosine schedule")
         if not max(2,a.steps) <= a.horizon <= 2147483647-step:
             p.error("Extension horizon must cover the trial and fit the global step limit")
-    clips = list(dict.fromkeys([a.original_clip, 1., 2., 4., 8.]))
+    clips = a.clips or list(dict.fromkeys([a.original_clip, 1., 2., 4., 8.]))
+    if a.combined:
+        if (not 2 <= len(clips) <= 8 or a.original_clip not in clips
+                or not all(0 <= c <= 1000 for c in clips)
+                or len({struct.pack("<f",abs(c)) for c in clips}) != len(clips)):
+            p.error("Choose 2-8 distinct clips in 0-1000 including the original")
+        print(f"{len(rates)*len(clips)} isolated trials, {len(rates)*len(clips)*a.steps} updates total", flush=True)
     inputs = [exe, model, tokenizer, *files]
     hashes = {str(path): sha256(path) for path in inputs}
     out.mkdir(parents=True, exist_ok=False)
@@ -188,6 +245,8 @@ def main():
     if a.lr_trials:
         report.update(experiment="cosine_peaks", base_lr=base_lr, horizon=a.horizon,
                       percentages=rates, control_percent=10)
+        if a.combined:
+            report.update(experiment="cosine_clip_grid", thresholds=clips, control_clip=a.original_clip)
     else:
         report["thresholds"] = clips
     save(out/"summary.json", report)
@@ -204,26 +263,34 @@ def main():
     if a.source_weights:
         common.extend(("--source-weights", a.source_weights))
     try:
-        candidates = rates if a.lr_trials else clips
-        for i, value in enumerate(candidates):
+        candidates = [(p,c) for p in (rates if a.lr_trials else [None])
+                      for c in (clips if a.combined or not a.lr_trials else [a.original_clip])]
+        identities = {}
+        for i, (percent,clip) in enumerate(candidates):
             if a.lr_trials:
-                clip, percent = a.original_clip, value
                 flags = ["--extend-schedule",str(a.horizon),"--extension-percent",str(percent)]
                 label = f"{percent}% peak LR {base_lr*percent/100:.7g}"
             else:
-                clip, percent = value, None
-                flags = ["--trial-clip",str(clip)]
-                label = f"clip {clip:g}"
+                flags = []
+                label = "constant LR"
+            if a.combined or not a.lr_trials:
+                flags.extend(["--trial-clip",str(clip)])
+                label += f", clip {clip:g}"
             print(f"Trial {i+1}/{len(candidates)}: {label}, {a.steps} updates", flush=True)
             folder = out/f"trial-{i+1}"
             private = folder/"checkpoints"
             private.mkdir(parents=True)
-            for src, name in ((model, "minima.model" if a.lr_trials else "clip-input.model"), (tokenizer, "minima.bpe")):
+            for src, name in ((model, "minima.model" if a.lr_trials and not a.combined else "clip-input.model"), (tokenizer, "minima.bpe")):
                 shutil.copyfile(src, private/name)
                 if sha256(private/name) != hashes[str(src)]:
                     raise ValueError("Source checkpoint or tokenizer changed during staging")
             log, _ = invoke(common+flags+list(map(str, files)), folder)
             match, row = results(folder, log, clip, a, percent, base_lr)
+            if a.combined:
+                if identities.setdefault(clip,row["training_identity"]) != row["training_identity"]:
+                    raise ValueError("Training identity changed within one clip threshold")
+                if len(set(identities.values())) != len(identities):
+                    raise ValueError("Different clips produced the same training identity")
             if i == 0:
                 report["matched_inputs"] = match
                 if not a.lr_trials and not math.isclose(match["training"]["learning_rate"], base_lr*.1, rel_tol=1e-6):
@@ -250,8 +317,8 @@ def main():
         save(out/"summary.json", report)
         if a.lr_trials:
             for row in rows:
-                print(f"Rank {row['rank']} | {row['peak_percent']}% | loss {row['final_loss']:.7f} "
-                      f"| vs 10% {row['loss_vs_control']:+.7f}")
+                print(f"Rank {row['rank']} | {row['peak_percent']}% | clip {row['clip']:g} | loss {row['final_loss']:.7f} "
+                      f"| vs control {row['loss_vs_control']:+.7f}")
             print(f"Lowest loss vs starting checkpoint: {report['outcome']}. See {out/'report.html'}")
         print(f"Comparison saved to {out/'comparison.csv'}. Negative loss_vs_control is better. "
               "No settings changed.", flush=True)
