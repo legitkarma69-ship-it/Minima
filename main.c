@@ -258,7 +258,8 @@ static int encode_partition(const char* dir, uint64_t tokenizer_hash, const Toke
             (unsigned long long)key)<0)
         return corpus_encode_training_source(tok,text,length,ids,capacity,chat);
     uint64_t h[5]={0};
-    FILE* f=fopen(path,"rb");
+    FILE* f=NULL;
+    fopen_s(&f,path,"rb");
     if (f) {
         bool ok=fread(h,sizeof(h),1,f)==1 && h[0]==key && h[1]==tokenizer_hash &&
             h[2]>0 && h[2]<=(uint64_t)capacity && h[3]<=1 &&
@@ -280,7 +281,8 @@ static int encode_partition(const char* dir, uint64_t tokenizer_hash, const Toke
     h[4]=hash_bytes(hash_bytes(key,h,4*sizeof(*h)),ids,(size_t)count*sizeof(*ids));
     if (_snprintf_s(tmp,sizeof(tmp),_TRUNCATE,"%s.%lu.tmp",path,(unsigned long)GetCurrentProcessId())<0)
         return count;
-    f=fopen(tmp,"wbx");
+    f=NULL;
+    fopen_s(&f,tmp,"wbx");
     if (f) {
         bool ok=fwrite(h,sizeof(h),1,f)==1 && fwrite(ids,sizeof(*ids),(size_t)count,f)==(size_t)count;
         if (fclose(f)!=0) ok=false;
