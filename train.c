@@ -391,6 +391,51 @@ static float evaluate_loss(Model* model, Arena* temp,
 }
 
 
+static bool write_validation_sample(FILE* f, int source, const ValidationStats* s,
+    double loss, int seq) {
+    if (!s->targets || !isfinite(loss) || !isfinite(s->text_loss)) return false;
+    return fprintf(f,"%d,%llu,%llu,%.17g,%llu,%llu,%llu,%llu,%.17g\n",
+        source,(unsigned long long)(s->targets/seq),(unsigned long long)s->targets,
+        loss,(unsigned long long)s->hits1,(unsigned long long)s->hits5,
+        (unsigned long long)s->hits10,(unsigned long long)s->bytes,s->text_loss)>=0;
+}
+
+bool expanded_validation(Model* model, Arena* temp, const uint16_t* ids,
+    const TrainSourceSpan* sources, size_t count, CorpusMixMode mix,
+    int batches, int batch, int seq, int windows, const int* lengths, const char* path) {
+    if (!sources || !count || count>TRAIN_MAX_SOURCES || windows<1 || windows>4096 ||
+        batch<1 || seq<1 || !lengths || !path) return false;
+    /* First reproduce the normal validation cadence's fixed mixture. This
+       reference can overlap the broader sample and never enters its totals. */
+    ValidationStats stats;
+    const float reference=evaluate_loss(model,temp,ids,sources,count,mix,true,
+        batches,batch,seq,NULL,&stats,lengths);
+    if (!isfinite(reference)) return false;
+    FILE* f=fopen(path,"w");
+    if (!f) return false;
+    bool ok=fputs("source_index,windows,targets,loss_sum,hits1,hits5,hits10,text_bytes,text_loss_sum\n",f)>=0 &&
+        write_validation_sample(f,-1,&stats,(double)reference*stats.targets,seq);
+    for (size_t i=0; ok && i<count; ++i) {
+        /* The first token is context only. With this cap, equally spaced
+           starts are at least seq apart, so each target is scored at most once. */
+        const int capacity=(sources[i].validation_tokens-1)/seq;
+        const int n=capacity<windows?capacity:windows;
+        if (n<1) { ok=false; break; }
+        int width=batch<n?batch:n;
+        while (n%width) --width;
+        const float loss=evaluate_loss(model,temp,ids,sources+i,1,CORPUS_MIX_EQUAL,
+            true,n/width,width,seq,NULL,&stats,lengths);
+        ok=isfinite(loss) && stats.targets==(uint64_t)n*seq &&
+            write_validation_sample(f,(int)i,&stats,stats.loss[0],seq);
+        if (ok) {
+            printf("Validation source %zu/%zu: %d windows, loss %.6f\n",
+                i+1,count,n,stats.loss[0]/(double)stats.targets);
+            fflush(stdout);
+        }
+    }
+    return fclose(f)==0 && ok;
+}
+
 typedef struct {
     const TrainRunOptions* options;
     Arena* temp;

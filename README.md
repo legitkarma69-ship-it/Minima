@@ -449,6 +449,14 @@ For paired clipping trials, pass the same factor via `-AccumulationSteps` to `to
 
 Factor one preserves the existing V8 training identity. Use the same factor on resume. Changing it requires an intentional training change. Use separate checkpoint directories for experiments. The Windows validation schedule test compares AdamW and Lion weights and moments (absolute tolerance 2e-7, relative 2e-5), clipping, counts and byte-identical one-thread split resumes.
 
+### Expanded validation
+
+Select the original checkpoint folder and training files in their original order. Match the batch size, accumulation, sequence length, clipping threshold, corpus mixture and source weights. Keep validation batches unchanged to reproduce the usual score. In **Tools**, leave **Windows/source** at 64 (range 1–4096) and click **Expanded validation**. The portable build includes the runtime. This works after the learning rate reaches zero. It evaluates a temporary checkpoint copy without training or changing the best checkpoint.
+
+Use **Open experiment reports** and open `validation/gui-…/report.html`. The report shows the usual fixed sample separately from up to 64 evenly spaced full windows per source at the default setting. Target positions within each source never repeat in the expanded sample. Short files contribute fewer windows. Eight sufficiently large files at sequence length 128 give 65,536 targets. The standard sample may overlap them and is excluded from the expanded totals.
+
+Compare pooled loss (each sampled target counts equally) with mean source loss (each file counts equally). The table lists the highest losses first, with coverage, perplexity, top-1/5/10 accuracy and text bits per byte. These scores reuse the held-out split. A difference from standard validation alone does not indicate a change in model quality. Keep the same files and sampling settings when comparing checkpoints. Each run saves `sources.csv`, `summary.json`, raw totals, metadata and the engine log in a new directory.
+
 ### Controlled clipping trials
 
 Use **Tools → Compare clipping** with a V8 checkpoint and the same training inputs. The GUI uses **Trial steps** (1–2,000, default 100) for each threshold. Keep the original Grad clip, Batch, Accum, Seq, corpus order, mixture and weights. The engine checks these against the checkpoint before changing the trial threshold. Model dimensions, optimizer state, step and sampling RNG come from the copied checkpoint. Validation batches set the evaluation sample size independently.

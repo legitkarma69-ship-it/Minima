@@ -62,6 +62,11 @@ typedef struct {
     const char* save_file;
 } TrainRunOptions;
 
+/* Read-only per-source evaluation. Window counts are capped before sampling. */
+bool expanded_validation(Model* model, Arena* temp, const uint16_t* ids,
+    const TrainSourceSpan* sources, size_t count, CorpusMixMode mix,
+    int batches, int batch, int seq, int windows, const int* lengths, const char* path);
+
 /* Validate the public training boundary before allocating scratch or
    using interval modulo operations. reason_out receives a static message. */
 bool train_run_validate_inputs(const Model* model, const Optim* opt,

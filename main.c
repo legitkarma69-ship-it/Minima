@@ -55,6 +55,7 @@ typedef struct {
     float weight_decay;
     float beta1, beta2, epsilon;
     float grad_clip_norm;
+    int expanded_windows;
     float trial_clip; /* negative outside isolated clipping experiments */
     int total_steps;
     bool total_steps_explicit;
@@ -135,6 +136,7 @@ static void print_usage(const char* exe) {
     printf("  --optimizer adamw|lion (Lion uses less optimizer memory; tune --lr)\n");
     printf("  --weight-decay FLOAT --beta1 FLOAT --beta2 FLOAT --epsilon FLOAT\n");
     printf("  --memory-budget-gb N (aggregate arena + tracked heap budget; 0 disables)\n");
+    printf("  --expanded-validation N (1-4096 held-out windows per source, requires --resume --diagnostics-only)\n");
     printf("  --trial-clip N (isolated clip-input.model only, see tools/clip_lab.py)\n");
     printf("  --grad-clip FLOAT (global gradient norm; 0 disables clipping)\n");
     printf("  --temperature F --top-k N --top-p F --min-p F --repetition-penalty F\n");
@@ -313,10 +315,13 @@ static bool write_run_metadata(const char* metrics_path,
         (unsigned long long)optimizer->accounting.counted_targets,
         (unsigned long long)optimizer->accounting.uncounted_steps);
     META_PRINT("  \"training_identity\": \"%016llx\",\n", (unsigned long long)optimizer->training_identity);
-    META_PRINT("  \"training_token_hash\": \"%016llx\",\n  \"validation_token_hash\": \"%016llx\",\n  \"validation_policy\": \"fixed-source-windows-v1\",\n  \"loss_unit\": \"nats_per_target_token\",\n",
+    META_PRINT("  \"training_token_hash\": \"%016llx\",\n  \"validation_token_hash\": \"%016llx\",\n  \"validation_policy\": \"%s\",\n  \"loss_unit\": \"nats_per_target_token\",\n",
         (unsigned long long)training_token_hash,
-        (unsigned long long)validation_token_hash);
-    META_PRINT("  \"metrics_policy\": \"independent-validation-v1\",\n");
+        (unsigned long long)validation_token_hash,
+        options->expanded_windows?"nonoverlapping-source-targets-v1":"fixed-source-windows-v1");
+    if (options->expanded_windows)
+        META_PRINT("  \"metrics_policy\": \"expanded-validation-v1\", \"windows_per_source\": %d,\n",options->expanded_windows);
+    else META_PRINT("  \"metrics_policy\": \"independent-validation-v1\",\n");
     META_PRINT("  \"time_limit_seconds\": %d,\n",options->time_limit_seconds);
     META_PRINT("  \"gradient_diagnostics\": %s,\n",options->gradient_diagnostics?"true":"false");
     META_PRINT("  \"forward_diagnostics_policy\": %s,\n",options->gradient_diagnostics?"\"cached-forward-v1\"":"null");
@@ -368,6 +373,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     o->weight_decay=0.01f; o->weight_decay_explicit=false;
     o->beta1=0.9f; o->beta2=0.95f; o->epsilon=1e-8f;
     o->beta1_explicit=false; o->beta2_explicit=false; o->epsilon_explicit=false;
+    o->expanded_windows=0;
     o->grad_clip_norm=1.0f; o->trial_clip=-1.0f;
     o->log_interval=DEFAULT_LOG_INTERVAL; o->validation_batches=DEFAULT_VALIDATION_BATCHES;
     o->validation_interval=DEFAULT_LOG_INTERVAL;
@@ -548,6 +554,10 @@ static int parse_arguments(int argc, char** argv, bool* resume,
             o->learning_rate=parse_float_value("--lr",argv[i],1e-7f,1.0f);
             o->learning_rate_explicit=true;
         }
+        else if (strcmp(argv[i], "--expanded-validation") == 0) {
+            if (++i >= argc) die("--expanded-validation requires a window count");
+            o->expanded_windows=(int)parse_long_value("--expanded-validation",argv[i],1,4096);
+        }
         else if (strcmp(argv[i], "--trial-clip") == 0) {
             if (++i >= argc || !argv[i][0]) die("--trial-clip requires a value");
             o->trial_clip=parse_float_value("--trial-clip",argv[i],0.0f,1000.0f);
@@ -597,6 +607,9 @@ static int parse_arguments(int argc, char** argv, bool* resume,
             corpus_paths[path_count++] = argv[i];
         }
     }
+    if (o->expanded_windows && (!*diagnostics_only || !*resume || !path_count ||
+            o->chat_mode || o->preflight_only || o->learning_baseline))
+        die("--expanded-validation requires --resume --diagnostics-only and explicit corpus files");
     if (o->trial_clip >= 0 && (!*resume || o->allow_training_change || o->chat_mode ||
             *diagnostics_only || o->preflight_only || o->tokenizer_only || o->total_steps_explicit ||
             o->learning_rate_explicit || *steps < 1 || *steps > 2000 || !path_count))
@@ -869,7 +882,7 @@ int main(int argc, char** argv) {
     char previous_model_path[4096];
     ensure_checkpoint_storage(options.checkpoint_dir,
         model_path, sizeof(model_path), tokenizer_path, sizeof(tokenizer_path),
-        best_model_path, sizeof(best_model_path), options.preflight_only || options.trial_clip >= 0);
+        best_model_path, sizeof(best_model_path), options.preflight_only || options.expanded_windows || options.trial_clip >= 0);
     if (options.trial_clip >= 0) {
         /* Never start a trial in a normal training directory, even by mistake. */
         if (_access(model_path,0)==0 ||
@@ -1429,6 +1442,9 @@ int main(int argc, char** argv) {
         }
         if (!checkpoint_loaded)
             die("checkpoint load failed: current and previous checkpoint are invalid or incompatible");
+        if (options.expanded_windows && (resume_from_previous || opt.training_identity != requested_identity ||
+                train_source_count != (size_t)user_path_count))
+            die("expanded validation input mismatch: check original files, order, mixture, weights, batch, accumulation, sequence and clip");
         if (options.trial_clip >= 0 && (resume_from_previous || opt.training_identity != requested_identity))
             die("clip trial input mismatch: restore original files, order, mix, weights, batch, accumulation, sequence and clip setting");
         if (!options.chat_mode && !diagnostics_only) {
@@ -1511,6 +1527,23 @@ int main(int argc, char** argv) {
         int chat_result=chat_run_console(&model,&tok,&chat_cache,&chat_options);
         mapped_buffer_destroy(&token_ids_mapping);
         arena_free(&corpus_arena);arena_free(&temp);arena_free(&arena);return chat_result;
+    }
+
+    /* This path needs neither training buffers nor an active LR schedule.
+       Do not run recovery, best-checkpoint, generation or persistence tests. */
+    if (options.expanded_windows) {
+        if (!write_run_metadata(options.metrics_path,&options,&opt,train_sources,
+                train_source_count,0,true,tokenizer_hash,training_token_hash,validation_token_hash) ||
+            !expanded_validation(&model,&temp,all_ids,train_sources,train_source_count,
+                options.corpus_mix,options.validation_batches,options.batch_size,
+                options.sequence_length,options.expanded_windows,tok.token_len,options.metrics_path))
+            die("expanded validation failed");
+        printf("Expanded validation complete at step %lld. No updates or checkpoint writes.\n",
+            (long long)opt.step);
+        mapped_buffer_destroy(&token_ids_mapping);
+        arena_free(&temp);
+        arena_free(&arena);
+        return 0;
     }
 
     Gradients grads;

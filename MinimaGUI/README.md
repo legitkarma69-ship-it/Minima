@@ -123,6 +123,14 @@ Tools includes a session-only **Measure learning before and after training** che
 
 The [G5 evaluation](#held-out-evaluation) uses the selected checkpoint architecture, GUI resource limits and generation token limit. The portable build provides the runtime.
 
+### Expanded validation
+
+Select the original checkpoint folder and training files in their original order. Match the batch size, accumulation, sequence length, clipping threshold, corpus mixture and source weights. Keep validation batches unchanged to reproduce the usual score. In **Tools**, leave **Windows/source** at 64 (range 1–4096) and click **Expanded validation**. The portable build includes the runtime. This works after the learning rate reaches zero. It evaluates a temporary checkpoint copy without training or changing the best checkpoint.
+
+Use **Open experiment reports** and open `validation/gui-…/report.html`. The report shows the usual fixed sample separately from up to 64 evenly spaced full windows per source at the default setting. Target positions within each source never repeat in the expanded sample. Short files contribute fewer windows. Eight sufficiently large files at sequence length 128 give 65,536 targets. The standard sample may overlap them and is excluded from the expanded totals.
+
+Compare pooled loss (each sampled target counts equally) with mean source loss (each file counts equally). The table lists the highest losses first, with coverage, perplexity, top-1/5/10 accuracy and text bits per byte. These scores reuse the held-out split. A difference from standard validation alone does not indicate a change in model quality. Keep the same files and sampling settings when comparing checkpoints. Each run saves `sources.csv`, `summary.json`, raw totals, metadata and the engine log in a new directory.
+
 ### Comparing gradient clipping
 
 Select the original corpus files in order and the folder containing the V8 checkpoint. Keep the original Batch, Accum, Seq, mixture, source weights and gradient clip. Choose **Tools → Trial steps** (default 100 per threshold) and click **Compare clipping**. This launches short training runs on private copies, including when the source schedule has ended. The original threshold serves as control alongside 1, 2, 4 and 8 with duplicates removed. Each run uses 10% of the saved base learning rate. Thread sweep and Repeats apply only to the CPU benchmark.
