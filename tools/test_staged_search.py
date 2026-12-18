@@ -61,7 +61,7 @@ def main():
     args = p.parse_args()
     exe, corpus = args.exe.resolve(), args.corpus.resolve()
     with tempfile.TemporaryDirectory(prefix="minima staged ") as tmp:
-        root = Path(tmp)
+        root = Path(tmp).resolve()
         source = root/"checkpoints"
         base = [str(exe), "--threads", "1", "--vocab-size", "300", "--dim", "32",
                 "--layers", "1", "--heads", "4", "--ffn-dim", "64", "--max-seq", "32",
@@ -183,7 +183,7 @@ def main():
                                      check_space=lambda: None)
         with patch.object(search_api,"invoke",simulate):
             assert search_api.Journal.train(journal,root/"retry",[],model,tok,sha256(model),sha256(tok),False)=="recovered"
-        test_guards(root, model, tok)
+        test_guards(search, model, tok)
         with patch.object(shutil,"disk_usage",return_value=argparse.Namespace(free=0)):
             a=argparse.Namespace(checkpoint_dir=source,corpus=[corpus],keep=2,seeds=3,journal=argparse.Namespace(done={}))
             try:
