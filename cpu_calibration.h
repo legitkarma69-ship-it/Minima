@@ -143,7 +143,7 @@ static int benchmark_updates(const TrainOptions* o,OptimizerType type,ArenaBudge
             }
             if (!valid) continue;
             double score=fmax(fmin(times[0],times[1]),fmin(fmax(times[0],times[1]),times[2]));
-            printf("CPU_UPDATE_JSON {\"threads\":%d,\"team\":%d,\"median_seconds\":%.9g}\n",t,team,score);
+            printf("CPU_UPDATE_JSON {\"schema_version\":1,\"threads\":%d,\"team\":%d,\"median_seconds\":%.9g}\n",t,team,score);
             if(score>0 && score<best*0.97) {best=score; winner=team; *selected=t; success=1;}
         }
         if(t==ceiling) break;
@@ -173,7 +173,7 @@ static int calibrate_training(const TrainOptions* o,const Model* m,OptimizerType
         if(cache && full) save_cpu_profile(path,key,workers);
     }
     omp_set_num_threads(workers);
-    printf("CPU_TUNE_JSON {\"threads\":%d,\"ceiling\":%d,\"projections\":%d,\"persistent_team\":%d,\"panel_bytes\":%d,\"cache_hit\":%d,\"full_update\":%d}\n",
+    printf("CPU_TUNE_JSON {\"schema_version\":1,\"threads\":%d,\"ceiling\":%d,\"projections\":%d,\"persistent_team\":%d,\"panel_bytes\":%d,\"cache_hit\":%d,\"full_update\":%d}\n",
         workers,ceiling,minima_plan.count,minima_plan.team,minima_plan.panel_floats*4,hit,full);
     return workers;
 }

@@ -99,6 +99,7 @@ def markdown(entries):
 
 def update_history(root, includes, output, query="", metrics=None):
     """Rebuildable local index. Preserve prior records when artifacts move offline."""
+    import csv
     import sqlite3
     from contextlib import closing
     from html import escape
@@ -137,7 +138,13 @@ def update_history(root, includes, output, query="", metrics=None):
                         report = json.loads(companion.read_bytes())
                         status = report["stop_reason"]
                     # A GUI archive rename keeps the original metadata intact.
-                    key = hashlib.sha256(raw).hexdigest()
+                    key = hashlib.sha256(str(path.parent).encode("utf-8")+b"\0"+raw).hexdigest()
+                    samples = Path(str(path)[:-10]+".gradients.csv")
+                    if samples.exists():
+                        with samples.open(encoding="utf-8",newline="") as stream:
+                            for sample in csv.DictReader(stream):
+                                if sample.get("group")=="tied_embedding":
+                                    report["last_gradient_sample"]=sample
                 elif "drawn_seeds" in meta:
                     kind = "seed tournament" if meta.get("tournament") else "seed screen"
                 train = meta.get("training",{})
@@ -151,10 +158,12 @@ def update_history(root, includes, output, query="", metrics=None):
                 if any(not isinstance(v,(str,int,float,type(None))) for v in values):
                     raise ValueError("bad history fields")
                 db.execute("INSERT OR REPLACE INTO experiments VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))",values)
-            except (TypeError,ValueError,OSError,AttributeError,KeyError,OverflowError) as error:
+            except (TypeError,ValueError,OSError,AttributeError,KeyError,OverflowError,csv.Error) as error:
                 print(f"History skipped {path}: {error}")
         rows = db.execute("""SELECT kind,status,datetime(started,'unixepoch'),seed,steps,
-            round(loss,6),round(targets_per_second,1),backend,tokenizer,validation,path FROM experiments
+            round(loss,6),round(targets_per_second,1),backend,tokenizer,validation,
+            json_extract(metadata,'$.gradient_policy'),json_extract(report,'$.clipped_updates'),
+            json_extract(metadata,'$.parent_checkpoint'),json_extract(report,'$.checkpoint'),path FROM experiments
             WHERE instr(lower(path||' '||metadata||' '||report||' '||status||' '||kind),lower(?))>0
             ORDER BY started DESC,path""",(query,)).fetchall()
     page = output/"history.html"
@@ -167,7 +176,7 @@ th{position:sticky;top:0;background:#163750;color:white}tr:nth-child(even){backg
 <input id="filter" placeholder="Filter by seed, path, status or fingerprint" type="search">
 <table><thead><tr>""")
         for col in ("Experiment","Status","UTC","Seed","Step / updates","Validation loss",
-                    "Targets/s","CPU","Tokenizer","Validation","Artifact"):
+                    "Targets/s","CPU","Tokenizer","Validation","Clip policy","Clipped","Parent","Checkpoint","Artifact"):
             f.write("<th>"+col+"</th>")
         f.write("</tr></thead><tbody>")
         for row in rows:

@@ -94,7 +94,8 @@ typedef struct {
     bool tokenizer_only;
     bool preflight_only;
     bool adaptive_clip;
-    bool cpu_tune, retune;
+    bool cpu_tune, retune, recovered;
+    uint64_t parent_fingerprint;
     const char* cpu_backend;
     bool gradient_diagnostics;
     int time_limit_seconds;
@@ -376,6 +377,15 @@ static bool write_run_metadata(const char* metrics_path,
     write_json_string(file, metrics_path);
     META_PRINT(",\n  \"tokenizer_hash\": \"%016llx\",\n  \"resumed\": %s,\n",
         (unsigned long long)tokenizer_hash, resumed ? "true" : "false");
+    MEMORYSTATUSEX ram={0};
+    ram.dwLength=sizeof(ram);
+    GlobalMemoryStatusEx(&ram);
+    META_PRINT("  \"hardware\": {\"logical_cpus\": %lu, \"physical_bytes\": %llu, \"avx2\": %d, \"fma\": %d},\n",
+        (unsigned long)GetActiveProcessorCount(ALL_PROCESSOR_GROUPS),(unsigned long long)ram.ullTotalPhys,
+        minima_cpu_avx2_available(),minima_cpu_fma_available());
+    META_PRINT("  \"recovered_archive\": %s,\n",options->recovered?"true":"false");
+    if (options->parent_fingerprint)
+        META_PRINT("  \"parent_checkpoint\": \"%016llx\",\n",(unsigned long long)options->parent_fingerprint);
     if (options->trial_seed) META_PRINT("  \"trial_sampling_seed\": %d,\n",options->trial_seed);
     if (options->extension_steps)
         META_PRINT("  \"schedule_extension\": {\"previous_total_steps\": %lld, \"previous_base_lr\": %.9g, \"added_steps\": %d, \"peak_percent\": %d, \"peak_step\": %lld},\n",
@@ -458,6 +468,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     o->beta1_explicit=false; o->beta2_explicit=false; o->epsilon_explicit=false;
     o->expanded_windows=0; o->trial_seed=0; o->token_cache_dir=NULL;
     o->extension_steps=0; o->extension_percent=0; o->prior_base_lr=0.0f;
+    o->parent_fingerprint=0; o->recovered=false;
     o->grad_clip_norm=1.0f; o->trial_clip=-1.0f;
     o->log_interval=DEFAULT_LOG_INTERVAL; o->validation_batches=DEFAULT_VALIDATION_BATCHES;
     o->validation_interval=DEFAULT_LOG_INTERVAL;
@@ -1584,6 +1595,8 @@ int main(int argc, char** argv) {
         }
         if (!checkpoint_loaded)
             die("checkpoint load failed: current and previous checkpoint are invalid or incompatible");
+        options.recovered=resume_from_previous;
+        options.parent_fingerprint=checkpoint_fingerprint(resume_from_previous?previous_model_path:model_path);
         if (options.extension_steps) {
             if (resume_from_previous || !opt.training_identity || opt.training_identity != requested_identity ||
                 train_source_count != (size_t)user_path_count)

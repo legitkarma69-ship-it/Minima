@@ -473,7 +473,7 @@ static void update_best(ComparableBest* best, const Model* model, const Optim* o
 
 static void session_report(const TrainRunOptions* o, const char* reason, int64_t initial,
     const Optim* opt, double wall, double paused, float train_loss, float valid_loss,
-    float segment_loss, int64_t segment_step, const ComparableBest* best) {
+    float segment_loss, int64_t segment_step, const ComparableBest* best, int64_t clipped) {
     if(!o->report_path) return;
     FILE* file=NULL;
 #ifdef _MSC_VER
@@ -500,6 +500,9 @@ static void session_report(const TrainRunOptions* o, const char* reason, int64_t
         if(fprintf(file,"{\"step\": %lld, \"loss\": %.9g, \"file\": \"%s\"}",
             (long long)best->step,best->loss,name)<0) ok=false;
     } else if(fputs("null",file)==EOF) ok=false;
+    uint64_t fingerprint=checkpoint_fingerprint(o->checkpoint_path);
+    if (fingerprint && fprintf(file,",\n  \"checkpoint\": \"%016llx\"", (unsigned long long)fingerprint)<0) ok=false;
+    if (fprintf(file,",\n  \"clipped_updates\": %lld",(long long)clipped)<0) ok=false;
     if(fputs("\n}\n",file)==EOF) ok=false;
     if(fclose(file)!=0 || !ok) die("checkpoint saved but report write failed: %s",o->report_path);
     printf("Training report: %s\n",o->report_path);
@@ -833,7 +836,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             int spike=window->count>=8 && median>0 && gradient_norm>5*median;
             int small=window->count>=8 && median>0 && gradient_norm<median*0.01;
             if (sample_gradients || spike || small)
-                printf("GRADIENT_HEALTH_JSON {\"step\":%lld,\"prior_count\":%u,\"median\":%.9g,\"p90\":%.9g,\"norm\":%.9g,\"limit\":%.9g,\"spike\":%d,\"low\":%d}\n",
+                printf("GRADIENT_HEALTH_JSON {\"schema_version\":1,\"step\":%lld,\"prior_count\":%u,\"median\":%.9g,\"p90\":%.9g,\"norm\":%.9g,\"limit\":%.9g,\"spike\":%d,\"low\":%d}\n",
                     (long long)opt->step,window->count,median,p90,gradient_norm,limit,spike,small);
             gradient_record(window,gradient_norm);
         }
@@ -1112,7 +1115,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         if(best.available) printf("Comparable best: %.6g at step %lld (%s)\n",
             best.loss,(long long)best.step,options.comparable_best_path);
         session_report(&options,reason,initial_step,opt,segment_wall_seconds,segment_pause_seconds,
-            final_train_loss,final_validation_loss,best_validation_loss,best_validation_step,&best);
+            final_train_loss,final_validation_loss,best_validation_loss,best_validation_step,&best,segment_clipped_steps);
     }
     if (options.profile_kernels)
         minima_kernel_profile_report(initial_step, final_step);

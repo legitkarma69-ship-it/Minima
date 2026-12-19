@@ -44,6 +44,8 @@ def stage(destination):
         file = dlls / (name + ".pyd")
         if file.is_file():
             shutil.copyfile(file, runtime / file.name)
+    for name in ("_sqlite3.pyd", "sqlite3.dll"):
+        shutil.copyfile(dlls/name, runtime/name)
     for file in dlls.glob("libffi*.dll"):
         shutil.copyfile(file, runtime / file.name)
     # No third-party packages, build machine paths, registry or user site imports.
@@ -80,6 +82,16 @@ def smoke(destination, checkpoints):
 
         run(python, "-c", "import " + ",".join(TOOLS))
         run(release / "MinimaGUI.exe", "--self-test")
+        history = root/"offline history"
+        history.mkdir()
+        (history/"test.csv.meta.json").write_text('{"training":{"seed":42}}', encoding="utf-8")
+        run(python, root/"tools/experiment_report.py", "--history", "--runs-root", history,
+            "--output", root/"offline view")
+        run(python, "-c", "import sqlite3,sys,webbrowser; db=sqlite3.connect(sys.argv[1]); "
+            "assert db.execute('select seed from experiments').fetchall()==[(42,)]; db.close()",
+            history/"experiments.sqlite3")
+        if not (root/"offline view/history.html").exists():
+            raise RuntimeError("Missing offline history view")
         report = root / "scorecard"
         run(python, "-E", "-s", "-B", "-X", "utf8", root / "tools/behavior_lab.py",
             "--exe", release / "Minima.exe", "--checkpoint-dir", checkpoints,

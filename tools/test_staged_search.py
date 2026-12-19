@@ -116,6 +116,10 @@ def main():
             if name=="split":
                 log=run(cmd+["--resume","--steps","6","--metrics","continued.csv",str(corpus)])
                 assert "GRADIENT_HEALTH_JSON " in log
+        parent=json.loads((root/"split.csv.report.json").read_text())
+        child=json.loads((root/"continued.csv.meta.json").read_text())
+        assert parent["checkpoint"]==child["parent_checkpoint"] and "hardware" in child
+        assert 0<=parent["clipped_updates"]<=6
         assert (root/"full/minima.model").read_bytes()[:8]==b"MINIMA09"
         assert sha256(root/"full/minima.model")==sha256(root/"split/minima.model")
         run([sys.executable,str(Path(__file__).with_name("clip_lab.py").resolve()),

@@ -142,7 +142,7 @@ static int minima_tune_cpu(ArenaBudget* budget,int rows,int dim,int qkv,int ffn,
         if (b) { c->bi=b->bi; c->backward=b->backward; c->backward_name=b->backward_name; }
         if (!c->forward || !c->backward) continue;
         minima_plan.choices[minima_plan.count++]=*c;
-        printf("CPU_KERNEL_JSON {\"rows\":%d,\"probe_rows\":%d,\"in\":%d,\"out\":%d,\"head\":%d,\"add\":%d,\"forward\":\"%s\",\"backward\":\"%s\"}\n",
+        printf("CPU_KERNEL_JSON {\"schema_version\":1,\"rows\":%d,\"probe_rows\":%d,\"in\":%d,\"out\":%d,\"head\":%d,\"add\":%d,\"forward\":\"%s\",\"backward\":\"%s\"}\n",
             rows,p.n,c->in_width,c->out_width,c->head,c->add,c->forward_name,c->backward_name);
     }
     return workers;
