@@ -37,7 +37,7 @@ static BOOL is_tools_page_control(HWND child) {
     const int id = GetDlgCtrlID(child);
     return (id >= IDC_PREFLIGHT && id <= IDC_TOOLS_CANCEL) ||
         (id >= IDC_CHECKPOINT_PATH_LABEL && id <= IDC_QUEUE_REJECT) ||
-        (id >= IDC_CPU_BACKEND_SELECT && id <= IDC_SEED_SCREEN);
+        (id >= IDC_CPU_BACKEND_SELECT && id <= IDC_DRAW_ID);
 }
 
 static BOOL CALLBACK apply_page_visibility(HWND child, LPARAM page_parameter) {
@@ -208,7 +208,13 @@ void gui_layout_layout_controls(HWND hwnd) {
     MoveWindow(GetDlgItem(hwnd,IDC_LAB_PROMPT_LABEL),pad+scale_px(8),gy3+scale_px(44),scale_px(100),scale_px(20),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_LAB_PROMPT),pad+scale_px(112),gy3+scale_px(40),inner-scale_px(126),scale_px(28),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_TOOLS_GROUP),pad,scale_px(46),inner,scale_px(622),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_TOOLS_NOTE),pad+scale_px(16),scale_px(72),inner-scale_px(32),scale_px(43),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_TOOLS_NOTE),pad+scale_px(16),scale_px(64),inner-scale_px(32),scale_px(20),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_SCREEN_COUNT_LABEL),pad+scale_px(16),scale_px(90),scale_px(98),scale_px(22),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_SCREEN_COUNT),pad+scale_px(116),scale_px(86),scale_px(68),scale_px(26),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_SCREEN_STEPS_LABEL),pad+scale_px(198),scale_px(90),scale_px(126),scale_px(22),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_SCREEN_STEPS),pad+scale_px(326),scale_px(86),scale_px(76),scale_px(26),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_DRAW_ID_LABEL),pad+scale_px(416),scale_px(90),scale_px(152),scale_px(22),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_DRAW_ID),pad+scale_px(570),scale_px(86),scale_px(130),scale_px(26),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_CPU_BACKEND_LABEL),pad+scale_px(16),scale_px(125),scale_px(110),scale_px(20),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_CPU_BACKEND_SELECT),pad+scale_px(128),scale_px(120),scale_px(156),scale_px(126),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_PROFILE_KERNELS),pad+scale_px(300),scale_px(120),scale_px(370),scale_px(26),TRUE);
@@ -264,7 +270,7 @@ void gui_layout_layout_controls(HWND hwnd) {
     MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_ID_LABEL),pad+scale_px(16),scale_px(628),scale_px(110),scale_px(20),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_ID),pad+scale_px(126),scale_px(624),scale_px(240),scale_px(26),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_ACCEPT),pad+scale_px(378),scale_px(622),scale_px(150),scale_px(30),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_SEED_SCREEN),pad+scale_px(700),scale_px(622),scale_px(210),scale_px(30),TRUE);
+    MoveWindow(GetDlgItem(hwnd,IDC_SEED_SCREEN),pad+scale_px(714),scale_px(84),scale_px(196),scale_px(30),TRUE);
     MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_REJECT),pad+scale_px(536),scale_px(622),scale_px(154),scale_px(30),TRUE);
 }
 

@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 
-from benchmark_training import sha256, record
+from benchmark_training import sha256, record, draw_seeds
 
 
 def test_guards(root, model, tok):
@@ -81,7 +81,7 @@ def main():
         initial = inventory()
         screen_cmd = [sys.executable, str(Path(__file__).with_name("benchmark_training.py").resolve()),
                       "--exe", str(exe), "--corpus", str(corpus), "--seed-screen", str(source/"minima.bpe"),
-                      "--seed", "2147483645", "--screen-threads", "1", "--steps", "3",
+                      "--seed-count", "7", "--screen-threads", "1", "--steps", "3",
                       "--total-steps", "12", "--warmup", "2", "--validation-batches", "2",
                       "--vocab", "300", "--dim", "32", "--layers", "1", "--heads", "4",
                       "--ffn", "64", "--context", "32", "--sequence", "8", "--batch", "1",
@@ -91,8 +91,10 @@ def main():
         report = json.loads((seeds/"summary.json").read_text(encoding="utf-8"))
         assert report["status"]=="completed" and (seeds/"ranking.csv").is_file()
         scores = []
-        for index in range(8):
-            seed = (2147483645+index) % (2**31)
+        assert report["planned_updates"] == 21 and report["seed_count"] == 7
+        assert len(set(report["drawn_seeds"])) == 7
+        assert report["drawn_seeds"] == draw_seeds(7, report["draw_id"])[1]
+        for seed in report["drawn_seeds"]:
             folder = seeds/f"seed-{seed}"
             log = (folder/"engine.log").read_text(encoding="utf-8",errors="replace")
             scores.append((record(log,"LEARNING_FINAL_JSON ")["validation_loss"],seed))
@@ -100,6 +102,15 @@ def main():
         assert report["selected_seeds"]==[seed for _,seed in sorted(scores)[:4]]
         assert inventory()==initial
         run(screen_cmd,"FileExistsError")
+        replay = screen_cmd[:-1]+["replay","--draw-id",str(report["draw_id"])]
+        replay[replay.index("--seed-count")+1] = "2"
+        replay[replay.index("--steps")+1] = "5"
+        run(replay)
+        again = json.loads((root/"replay/summary.json").read_text(encoding="utf-8"))
+        assert again["drawn_seeds"] == report["drawn_seeds"][:2]
+        assert set(again["selected_seeds"]) == set(again["drawn_seeds"])
+        assert again["steps"] == 5 and again["planned_updates"] == 10
+        assert inventory()==initial
         run(base+["--resume","--trial-clip","2","--steps","1",str(corpus)], "private clip-input")
         lab = [sys.executable, str(Path(__file__).with_name("staged_search.py").resolve()),
                "--exe", str(exe), "--checkpoint-dir", str(source), "--batch", "1",

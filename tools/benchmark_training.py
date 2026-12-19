@@ -9,6 +9,7 @@ import json
 import math
 import os
 import platform
+import random
 import shutil
 import statistics
 import subprocess
@@ -166,6 +167,19 @@ def invoke(command: list[str], directory: Path, timeout: int = 3600, env=None) -
     return output, elapsed
 
 
+def draw_seeds(count, draw_id=None):
+    """Draw without replacement. Increasing count preserves the original prefix."""
+    if not 1 <= count <= 1024 or (draw_id is not None and not 0 <= draw_id < 2**31):
+        raise ValueError("Use 1-1024 seeds and a draw ID in 0-2147483647")
+    if draw_id is None:
+        draw_id = random.SystemRandom().getrandbits(31)
+    rng = random.Random(draw_id)
+    seeds = {}
+    while len(seeds) < count:
+        seeds[rng.getrandbits(31)] = None
+    return draw_id, list(seeds)
+
+
 def screen_seeds(a, base, env, output, corpora, sources, binary_hash):
     """Run fresh, paired-budget experiments with a frozen, prebuilt tokenizer."""
     tokenizer = a.seed_screen.resolve()
@@ -190,7 +204,10 @@ def screen_seeds(a, base, env, output, corpora, sources, binary_hash):
         except OSError:
             pass
     rows = []
-    report = dict(schema_version=1, status="running", steps=a.steps, tokenizer=str(tokenizer),
+    draw_id, seeds = draw_seeds(a.seed_count, a.draw_id)
+    report = dict(schema_version=2, status="running", steps=a.steps, tokenizer=str(tokenizer),
+                  draw_id=draw_id, seed_count=len(seeds), drawn_seeds=seeds,
+                  planned_updates=len(seeds)*a.steps,
                   tokenizer_sha256=fingerprint, executable_sha256=binary_hash, sources=sources,
                   results=rows, selected_seeds=[])
 
@@ -202,10 +219,10 @@ def screen_seeds(a, base, env, output, corpora, sources, binary_hash):
     save()
     reference = None
     try:
-        for index in range(8):
-            seed = (a.seed + index) % (2**31)
+        print(f"Draw ID {draw_id}: {len(seeds)} seeds x {a.steps} steps = {len(seeds)*a.steps} updates", flush=True)
+        for index, seed in enumerate(seeds):
             folder = output/f"seed-{seed}"
-            print(f"Seed {index+1}/8: {seed}, {a.steps} updates", flush=True)
+            print(f"Seed {index+1}/{len(seeds)}: {seed}, {a.steps} updates", flush=True)
             if shutil.disk_usage(output).free < reserve:
                 raise ValueError("Insufficient estimated space for the next seed trial")
             folder.mkdir()
@@ -257,7 +274,7 @@ def screen_seeds(a, base, env, output, corpora, sources, binary_hash):
                 writer.writerow([rank, row["seed"], row["validation_loss"], row["seconds"], path])
         report.update(status="completed", selected_seeds=[r["seed"] for r in rows[:4]])
         save()
-        print("Top four seeds by early validation loss:", flush=True)
+        print(f"Top {min(4,len(rows))} by early validation loss:", flush=True)
         for rank, row in enumerate(rows[:4], 1):
             print(f"{rank}. Seed {row['seed']}   loss {row['validation_loss']:.7f}", flush=True)
         print(f"Continue a winner from {output}/seed-N/checkpoints. See ranking.csv.", flush=True)
@@ -308,14 +325,22 @@ def main() -> int:
                    help="user-supplied source revision (binary SHA-256 is measured)")
     p.add_argument("--machine-notes", default="",
                    help="power mode, cooling, temperatures, background load")
-    p.add_argument("--seed-screen", type=Path, help="Screen eight fresh seeds using this existing minima.bpe")
+    p.add_argument("--seed-screen", type=Path, help="Screen random fresh seeds using this existing minima.bpe")
+    p.add_argument("--seed-count", type=int, help="Distinct fresh seeds to screen (1-1024, default 8)")
+    p.add_argument("--draw-id", type=int, help="Replay a seed draw (default: new random draw)")
     p.add_argument("--screen-threads", type=int, default=8)
     p.add_argument("--total-steps", type=int, default=10000)
     p.add_argument("--warmup", type=int, default=1)
     p.add_argument("--lr-schedule", choices=("constant","cosine"), default="cosine")
     p.add_argument("--validation-batches", type=int, default=8)
     a = p.parse_args()
+    if not a.seed_screen and (a.seed_count is not None or a.draw_id is not None):
+        p.error("--seed-count and --draw-id require --seed-screen")
     if a.seed_screen:
+        if a.seed_count is None:
+            a.seed_count = 8
+        if not 1 <= a.seed_count <= 1024 or (a.draw_id is not None and not 0 <= a.draw_id < 2**31):
+            p.error("Use 1-1024 seeds and a draw ID in 0-2147483647")
         if not a.seed_screen.is_file():
             p.error("Build minima.bpe first or select the checkpoint folder containing it")
         if not (0 <= a.seed < 2**31 and 2 <= a.steps <= min(2000, a.total_steps)

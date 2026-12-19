@@ -135,11 +135,13 @@ Choose **Open experiment reports** and open `staged_search/gui-…/report.html`.
 
 For CLI runs use `tools/staged_search.py` with the combined grid arguments below. Optional `--keep 4 --final-steps 500 --windows 64` sets the shortlist size, cumulative steps per finalist (up to 10,000 within the horizon) and expanded window cap. Use a new output directory.
 
-#### Screen eight fresh seeds
+#### Screen random training seeds
 
-Choose a checkpoint folder containing the current `minima.bpe` and select the matching vocabulary and corpus. Set **Trial steps** (default 100, range 2–2,000) and click **Tools → Screen 8 seeds**. This runs eight fresh models in sequence, starting at the Training seed and counting up, wrapping to zero after 2147483647. Each seed affects initialization and training sampling. All runs use the same tokenizer, fixed validation windows, model settings and fresh training schedule. At the default length this costs 800 optimizer updates. A long warmup may cover the entire screen.
+Select a checkpoint folder containing the current `minima.bpe`, the matching vocabulary and the corpus. At the top of **Tools**, set **Seed count** (1–1,024, default 8) and **Steps per seed** (2–2,000, default 100, within Total steps). Click **Screen seeds**. The default group costs 800 optimizer updates. Each fresh model uses the same tokenizer, validation windows and schedule. A long warmup may cover the entire screen.
 
-The log lists the four lowest final validation losses, breaking ties by smaller seed. **Open experiment reports → seed_screen → gui-…** contains `ranking.csv`, `summary.json` and all trial logs. Only the top four keep checkpoints. To continue one, select its `seed-N/checkpoints` folder and Resume with the same inputs and remaining horizon. The original checkpoint and Training seed stay unchanged. Confirm promising seeds over longer runs before committing to one. These trials are separate from multi-stage search, which repeats training from shared weights.
+Leave **Draw ID** blank for a new group. Each group samples distinct seeds from 0 through 2147483647. The log shows the ID and planned updates. The ordered draw is saved in `summary.json` before training. Reuse the ID to repeat a group at a different length or increase the count to extend the same sequence. Each run starts fresh. The Training seed, benchmark Trial steps and multi-stage Search seeds controls are independent. The CLI uses `--seed-screen PATH_TO_MINIMA_BPE --seed-count 8 --steps 100` and optional `--draw-id N` with the regular benchmark inputs.
+
+The log lists up to four winners by lowest final validation loss, breaking ties by smaller seed. **Open experiment reports → seed_screen → gui-…** contains `ranking.csv`, `summary.json` and all trial logs. The best four keep checkpoints, or all candidates if fewer than four were tried. To continue one, select its `seed-N/checkpoints` folder and Resume with the same inputs and remaining horizon. The original checkpoint and Training seed stay unchanged. Confirm promising seeds over longer runs before committing to one. These trials are separate from multi-stage search, which repeats training from shared weights.
 
 #### Search budget, storage and stability
 
