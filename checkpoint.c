@@ -1,3 +1,4 @@
+#include "fault.h"
 #include "checkpoint.h"
 
 #include <stdio.h>
@@ -40,6 +41,10 @@ static bool accounting_valid(const TrainingAccounting* a, int64_t step) {
 }
 
 static bool write_bytes(FILE* f, const void* data, size_t size, size_t count) {
+    if (count > 1 && inject_fault("short-write")) {
+        fwrite(data, size, count / 2, f);
+        return false;
+    }
     return fwrite(data, size, count, f) == count;
 }
 
@@ -255,6 +260,11 @@ bool checkpoint_save(const char* path, const Model* model, const Optim* opt,
     uint64_t rng_state = rng->state;
     const int32_t optimizer_type = (int32_t)opt->type;
 
+    if (inject_fault("interrupt")) {
+        fwrite(magic, 1, 4, f);
+        fflush(f);
+        _Exit(86);
+    }
     if (!write_bytes(f, magic, 1, 8) ||
         !write_bytes(f, &version, sizeof(version), 1) ||
         !write_bytes(f, dims, sizeof(uint32_t), 6) ||
@@ -305,14 +315,14 @@ bool checkpoint_save(const char* path, const Model* model, const Optim* opt,
     }
     if (ferror(f) || _fseeki64(f, checkpoint_end, SEEK_SET) != 0 ||
         !write_bytes(f, &checkpoint_hash, sizeof(checkpoint_hash), 1) ||
-        fflush(f) != 0 || _commit(_fileno(f)) != 0)
+        inject_fault("disk-full") || fflush(f) != 0 || inject_fault("sync") || _commit(_fileno(f)) != 0)
         goto fail;
     if (fclose(f) != 0) {
         remove(temp_path);
         return false;
     }
 
-    if (!MoveFileExA(temp_path, path,
+    if (inject_fault("replace") || !MoveFileExA(temp_path, path,
         MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         remove(temp_path);
         return false;
@@ -615,3 +625,4 @@ bool checkpoint_visit(const char* path, Model* model, Optim* opt, uint64_t token
     Rng unused={0};
     return visitor && checkpoint_read(path,model,opt,&unused,tokenizer_hash,visitor,context);
 }
+

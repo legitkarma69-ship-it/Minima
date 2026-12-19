@@ -1,3 +1,4 @@
+#include "fault.h"
 #include "arena.h"
 #include <string.h>
 #include <stdint.h>
@@ -65,6 +66,7 @@ void* arena_budget_malloc(ArenaBudget* budget, size_t size) {
     }
     BudgetAllocationHeader* header =
         (BudgetAllocationHeader*)malloc(sizeof(BudgetAllocationHeader) + size);
+    if (inject_fault("heap")) { free(header); header = NULL; }
     if (!header) { budget_release(budget, size, true); return NULL; }
     header->fields.magic = BUDGET_ALLOCATION_MAGIC;
     header->fields.budget = budget;
@@ -209,7 +211,7 @@ void* arena_alloc(Arena* a, size_t n) {
                     (double)commit_bytes / (1024.0 * 1024.0));
                 return NULL;
             }
-            void* committed = VirtualAlloc(a->base + a->committed,
+            void* committed = inject_fault("commit") ? NULL : VirtualAlloc(a->base + a->committed,
                 commit_bytes, MEM_COMMIT, PAGE_READWRITE);
             if (!committed) {
                 budget_release(a->budget, commit_bytes, false);

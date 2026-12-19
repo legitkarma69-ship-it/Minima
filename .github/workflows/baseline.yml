@@ -1,0 +1,28 @@
+name: Preserved checkpoint baseline
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/baseline.yml', 'checkpoints/minima.model', 'checkpoints/minima.bpe']
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - run: msbuild Minima.sln /m /p:Configuration=Release /p:Platform=x64
+      - shell: pwsh
+        run: |
+          python tools/behavior_lab.py --exe x64/Release/Minima.exe --checkpoint-dir checkpoints --output runs/baseline --expanded-language --max-new-tokens 16 --seed 2026
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $summary = Get-Content runs/baseline/summary.json -Raw | ConvertFrom-Json
+          Write-Host ("BASELINE " + ($summary | ConvertTo-Json -Compress -Depth 12))
+          if ($summary.objective.total -ne 264 -or $summary.cases -ne 289) { throw "Incomplete baseline" }
+          git diff --exit-code -- checkpoints
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preserved-baseline
+          path: runs/baseline/

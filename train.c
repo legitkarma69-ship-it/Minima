@@ -1,3 +1,4 @@
+#include "fault.h"
 #include "train.h"
 #include "tokenizer.h"
 
@@ -756,7 +757,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             /* Reuse the logits allocation for the gradient; no second
                vocabulary-sized temporary buffer is needed during training. */
             stage_started = now_seconds();
-            const float loss = loss_cross_entropy_microbatch(logits, batch_targets, logits,
+            const float loss = inject_fault("loss") ? NAN : loss_cross_entropy_microbatch(logits, batch_targets, logits,
                 options.batch_size, options.sequence_length, model->vocab_size, NULL, options.accumulation_steps);
             profile_loss_seconds += now_seconds() - stage_started;
             if (!isfinite(loss)) {
@@ -782,6 +783,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         double median=0, p90=0;
         const float suggested=gradient_limit(window,options.grad_clip_norm,&median,&p90);
         const float limit=opt->adaptive_clip?suggested:options.grad_clip_norm;
+        if (inject_fault("gradient")) grads->tok_emb[0] = NAN;
         double gradient_norm;
         MINIMA_PROFILE_KERNEL(KP_GRADIENT_CLIP,
             gradient_norm = gradients_clip_global_norm(grads, model,
@@ -816,6 +818,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         opt->lr = opt->schedule_type == 1 ? opt->schedule_base_lr :
             optim_lr_cosine(opt->schedule_base_lr, scheduled_step,
                 opt->schedule_warmup_steps, opt->schedule_total_steps);
+        if (inject_fault("update")) grads->rms_final_scale[model->dim-1] = NAN;
         OptimUpdateStats update_stats;
         if (!optim_step_measured(opt, model, grads, sample_gradients?&update_stats:NULL)) {
             opt->lr = previous_lr;

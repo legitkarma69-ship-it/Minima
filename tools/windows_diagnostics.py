@@ -28,7 +28,7 @@ def diagnose(mode, work):
         # Include parallel paths. Report warnings while the existing backlog is triaged.
         flags += ["/openmp", "/analyze:only"]
     else:
-        flags += ["/fsanitize=address", "/Zi", "/O1", "/DMINIMA_ARENA_DIAGNOSTICS"]
+        flags += ["/fsanitize=address", "/Zi", "/O1", "/DMINIMA_ARENA_DIAGNOSTICS", "/DMINIMA_FAULT_TESTS"]
     run(*flags, "/c", "/arch:AVX2", "/fp:strict", vector)
     if mode == "analyze":
         run(*flags, "/c", *sources)
@@ -38,6 +38,7 @@ def diagnose(mode, work):
     run(*flags, *sources, "matmul_avx2.obj", "/Fe:engine.exe", *link)
     run(*flags, ROOT / "tests/arena_diagnostics_test.c", ROOT / "arena.c",
         "/Fe:guards.exe", *link)
+    run("python", ROOT / "tests/recovery_matrix.py", work / "engine.exe")
     guards = work / "guards.exe"
     run(guards)
     for action in ("reset", "rewind", "free"):
