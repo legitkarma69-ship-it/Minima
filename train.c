@@ -218,10 +218,11 @@ static size_t source_plan_select(const SourcePlan* plan, double point) {
     if (point < 0.0) point = 0.0;
     if (point >= 1.0) point = 0.9999999999999999;
     const double target = point * plan->total_weight;
-    for (size_t i = 0; i < plan->count; ++i)
-        if (target < plan->choices[i].cumulative_weight)
-            return plan->choices[i].source_index;
-    return plan->choices[plan->count - 1].source_index;
+    /* Fall back to the last choice if rounding reaches total_weight. */
+    size_t i = 0;
+    for (; i + 1 < plan->count; ++i)
+        if (target < plan->choices[i].cumulative_weight) break;
+    return plan->choices[i].source_index;
 }
 
 

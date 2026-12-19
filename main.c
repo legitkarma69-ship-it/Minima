@@ -1379,6 +1379,8 @@ int main(int argc, char** argv) {
         if (!tokenizer_sample) {
             if (options.tokenizer_only)
                 die("tokenizer rebuild requires a non-empty corpus sample");
+            if (!corpus || !corpus_len)
+                die("tokenizer training requires a non-empty corpus");
             const size_t train_corpus_len = corpus_partition_source(corpus, corpus_len);
             if (train_corpus_len < (size_t)options.batch_size * options.sequence_length + 1)
                 die("training portion is too small");
