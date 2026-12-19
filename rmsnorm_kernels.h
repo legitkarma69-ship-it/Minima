@@ -1,6 +1,7 @@
 #ifndef MINIMA_RMSNORM_KERNELS_H
 #define MINIMA_RMSNORM_KERNELS_H
 #include <math.h>
+#include <string.h>
 #include <stddef.h>
 #include <limits.h>
 #ifdef _OPENMP
@@ -65,20 +66,31 @@ static inline int minima_norm_workers(size_t rows,int dim) {
 }
 #endif
 
-static inline void minima_rmsnorm_batch(float* out,const float* x,
+/* Keep the residual copy next to its normalization while the row is hot. */
+static inline void minima_norm_save(float* out,const float* x,float* save,
     const float* scale,size_t rows,int dim,float eps) {
 #ifdef _OPENMP
     const int workers=minima_norm_workers(rows,dim);
     if (workers>1) {
         int row;
         #pragma omp parallel for schedule(static) num_threads(workers)
-        for (row=0;row<(int)rows;++row)
-            minima_rmsnorm_row(out+(size_t)row*dim,x+(size_t)row*dim,scale,dim,eps);
+        for (row=0;row<(int)rows;++row) {
+            size_t offset=(size_t)row*dim;
+            if(save) memcpy(save+offset,x+offset,(size_t)dim*sizeof(float));
+            minima_rmsnorm_row(out+offset,x+offset,scale,dim,eps);
+        }
         return;
     }
 #endif
-    for (size_t row=0;row<rows;++row)
+    for(size_t row=0;row<rows;row++) {
+        if(save) memcpy(save+row*dim,x+row*dim,(size_t)dim*sizeof(float));
         minima_rmsnorm_row(out+row*dim,x+row*dim,scale,dim,eps);
+    }
+}
+
+static inline void minima_rmsnorm_batch(float* out,const float* x,
+    const float* scale,size_t rows,int dim,float eps) {
+    minima_norm_save(out,x,NULL,scale,rows,dim,eps);
 }
 
 static inline void minima_rmsnorm_backward_batch_impl(float* dx,float* dscale,

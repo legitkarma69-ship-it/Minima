@@ -400,3 +400,13 @@ checkpoints/minima.model
 
 # Private model library, working runs and portable archives
 /runs/models/
+
+# Private corpus samples, evaluation data, derived partitions and training trials
+/runs/research/
+/runs/token-cache-v1/
+/runs/seed_screen/
+/runs/staged_search/
+/runs/clip_lab/
+/runs/lr_lab/
+/runs/joint_lab/
+/runs/validation/

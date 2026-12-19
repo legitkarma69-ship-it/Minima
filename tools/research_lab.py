@@ -7,7 +7,8 @@ import math
 from pathlib import Path
 import shutil
 import sqlite3
-import statistics
+import budget_advisor
+import data_workspace
 import struct
 import subprocess
 import sys
@@ -170,24 +171,26 @@ def assistant(a, report):
 
 def sample(a, report):
     # Reserve disjoint source tails before either fitting or encoding.
-    train, test = a.output/"sample.txt", a.output/"heldout.txt"
-    with train.open("xb") as tr, test.open("xb") as va:
-        for path in a.corpus:
-            size = path.stat().st_size
-            if size<256:
-                raise ValueError(f"{path.name} is too small for a disjoint sample")
-            held = min(size//20, 8192//len(a.corpus))
-            stop = size-held
-            take = min(stop,a.sample_bytes//len(a.corpus))
-            pieces = min(8,max(1,take//4096))
-            with path.open("rb") as f:
+    train=[]
+    test=a.output/"heldout.txt"
+    with test.open("xb") as va:
+        for i,path in enumerate(a.corpus):
+            base,stop,total=data_workspace.spans(path)
+            held=min(total-stop,8192//len(a.corpus))
+            if stop<240 or not held:
+                raise ValueError(f"{path.name} is too small for a disjoint pilot")
+            take=min(stop,a.sample_bytes//len(a.corpus))
+            pieces=min(8,max(1,take//4096))
+            sample_path=a.output/f"source-{i+1}.txt"
+            train.append(sample_path)
+            with path.open("rb") as f,sample_path.open("xb") as tr:
                 for j in range(pieces):
-                    f.seek(j*stop//pieces)
+                    f.seek(base+j*stop//pieces)
                     tr.write(f.read(take//pieces)+b"\n")
-                f.seek(stop)
+                f.seek(base+total-held)
                 va.write(f.read(held))
-    report.update(sample_sha256=sha256(train),heldout_sha256=sha256(test),
-                  sample_bytes=train.stat().st_size,heldout_bytes=test.stat().st_size)
+    report.update(sample_sha256=[sha256(t) for t in train],heldout_sha256=sha256(test),
+                  sample_bytes=sum(t.stat().st_size for t in train),heldout_bytes=test.stat().st_size)
     return train,test
 
 
@@ -210,17 +213,26 @@ def candidates(a):
 
 def pilot(a,report):
     train,test=sample(a,report)
-    trials=list(candidates(a))
+    shapes=list(candidates(a)) if a.mode!="mixture" else [(a.vocab,a.dim,a.layers,a.heads,a.ffn)]
+    mixes=["sqrt","equal","proportional"] if a.mode=="mixture" else [a.mix]
+    trials=[(shape,mix) for shape in shapes for mix in mixes]
+    if a.mode=="mixture" and len(train)<2:
+        raise ValueError("Select at least two sources to compare mixtures")
+    raw_bytes=sum(p.stat().st_size for p in a.corpus)
+    report["raw_bytes"]=raw_bytes
+    report["engine_sha256"]=sha256(a.exe)
     if not 1<=len(trials)<=16:
         raise ValueError("Select up to 16 distinct candidates")
     root=a.output
     best=None
     fixed=None
-    for i,(v,d,l,h,f) in enumerate(trials):
+    for i,((v,d,l,h,f),mix) in enumerate(trials):
         if not (260<=v<=32768 and 1<=d<=512 and 1<=l<=16 and 1<=h<=32 and d%h==0 and d//h>=2 and 1<=f<=1024):
             raise ValueError("Invalid architecture or vocabulary")
         folder=root/f"trial-{i+1}"
-        row=dict(trial=i+1,vocab=v,dim=d,layers=l,heads=h,ffn=f,context=512,sequence=a.sequence,
+        row=dict(trial=i+1,vocab=v,dim=d,layers=l,heads=h,ffn=f,context=a.context,sequence=a.sequence,
+                 optimizer=a.optimizer,mix=mix,accumulation=a.accumulation,backend=a.backend,
+                 minutes=a.minutes,memory=a.memory,lr=a.lr,clip=a.clip,
                  batch=a.batch,steps=a.steps,seed=a.seed,threads=a.threads)
         report["results"].append(row)
         save(a,report)
@@ -228,23 +240,37 @@ def pilot(a,report):
         kv=max([x for x in range(1,h//2+1) if h%x==0] or [1])
         params=v*d+l*((d+2*kv*(d//h))*d+d*d+3*d*f+2*d)+d
         row["parameters"]=params
-        row["disk_reserve"]=params*60+train.stat().st_size*4+32*MIB
+        row["disk_reserve"]=params*60+report["sample_bytes"]*4+32*MIB
+        row["extra_corpus_bytes"]=max(0,raw_bytes-report["sample_bytes"])
+        row["disk_required"]=params*12*8+4*raw_bytes+64*MIB
+        if a.mode=="advisor":
+            if (a.max_params and params>a.max_params) or (a.disk_mib and row["disk_required"]>a.disk_mib*MIB):
+                row["error"]="Over parameter or projected disk budget"
+                print(row["error"],flush=True)
+                continue
         if shutil.disk_usage(root).free<row["disk_reserve"]:
             row["error"]="Insufficient disk for staged checkpoints"
             continue
         cmd=[str(a.exe),"--vocab-size",str(v),"--dim",str(d),"--layers",str(l),"--heads",str(h),
-             "--ffn-dim",str(f),"--max-seq","512","--batch-size",str(a.batch),"--sequence-length",str(a.sequence),
+             "--ffn-dim",str(f),"--max-seq",str(a.context),"--batch-size",str(a.batch),"--sequence-length",str(a.sequence),
              "--steps",str(a.steps),"--total-steps",str(max(1000,a.steps*2)),"--warmup",str(min(10,max(1,a.steps//10))),
              "--threads",str(a.threads),"--memory-budget-gb",str(a.memory),"--seed",str(a.seed),
              "--tokenizer-sample-bytes",str(a.sample_bytes),"--validation-batches","2","--checkpoint-retention","0",
              "--log-interval",str(a.steps),"--validation-interval",str(a.steps),"--checkpoint-interval",str(a.steps),
-             "--cpu-backend","auto","--metrics","metrics.csv"]
+             "--cpu-backend",a.backend,"--metrics","metrics.csv","--corpus-mix",mix,
+             "--optimizer",a.optimizer,"--lr",str(a.lr),"--grad-clip",str(a.clip),
+             "--accumulation-steps",str(a.accumulation)]
+        if a.tune:
+            cmd.append("--cpu-tune")
+        if a.cache:
+            a.cache.mkdir(parents=True,exist_ok=True)
+            cmd.extend(["--token-cache-dir",str(a.cache.resolve())])
         if fixed:
             (folder/"checkpoints").mkdir(parents=True)
             shutil.copyfile(fixed,folder/"checkpoints/minima.bpe")
             cmd.append("--use-existing-tokenizer")
         try:
-            log,seconds=invoke(cmd+[str(train)],folder,timeout=86400)
+            log,seconds=invoke(cmd+list(map(str,train)),folder,timeout=86400)
             perf=record(log,"PERF_TRAIN_JSON ")
             if perf["final_step"]!=a.steps or "Checkpoint round-trip: PASS" not in log:
                 raise ValueError("Training did not finish")
@@ -257,20 +283,19 @@ def pilot(a,report):
             score=record(invoke(scoring,folder/"score")[0],"BYTE_SCORE_JSON ")
             if score["bytes"]!=report["heldout_bytes"] or not math.isfinite(score["bpb"]):
                 raise ValueError("Invalid holdout")
+            meta=json.loads((folder/"metrics.csv.meta.json").read_bytes())
+            row.update(threads=meta["training"]["threads"],hardware=meta["hardware"],
+                       cpu_forward_backend=meta["cpu_forward_backend"],cpu_backward_backend=meta["cpu_backward_backend"],
+                       tuned=a.tune,cache_hits=log.count("Token cache hit:"))
             rate=perf["target_tokens"]/perf["segment_wall_seconds"]
             peak=record(log,"PERF_PROCESS_JSON ")["peak_commit_bytes"]
             row.update(bpb=score["bpb"],bytes_per_token=score["bytes"]/score["tokens"],targets_per_second=rate,
                        peak_commit_mib=peak/MIB,seconds=seconds,tokenizer_sha256=sha256(tok),
                        validation_loss=perf["final_validation_loss"])
             if a.mode=="advisor":
-                # Use the pilot rate, optionally capped by matching historical throughput.
-                observed=history_rates(a,row)
-                safe=0.85*min(rate,statistics.median(observed) if observed else rate)
-                updates=int(safe*a.minutes*60/(a.batch*a.sequence))
-                row.update(history_count=len(observed),safe_rate=safe,planned_updates=updates,
-                           planned_targets=updates*a.batch*a.sequence)
-                if updates<1 or (a.memory and peak>0.9*a.memory*1024*MIB):
-                    row["error"]="Outside time or memory margin"
+                budget_advisor.estimate(a,row,peak)
+                if "error" in row:
+                    print(row["error"],flush=True)
                     continue
             print(f"  {score['bpb']:.5f} bits/byte, {rate:.0f} targets/s, {peak/MIB:.1f} MiB peak commit",flush=True)
             rank=(row["bpb"],-rate)
@@ -286,45 +311,47 @@ def pilot(a,report):
     report["recommended"]=selected
     report["eligible_candidates"]=sum("error" not in r for r in report["results"])
     report["selection_rule"]="Lowest pilot bits per held-out byte, then throughput"
+    if a.mode=="advisor":
+        budget_advisor.publish(a,report)
+        selected=report["recommended"]
     if a.mode=="tokenizer":
         shutil.copyfile(root/f"trial-{selected['trial']}/checkpoints/minima.bpe",root/"recommended.bpe")
     print("Recommended pilot",json.dumps(selected),flush=True)
 
 
-def history_rates(a,row):
-    if not a.history or not a.history.is_file():
-        return []
-    values=[]
-    with closing(sqlite3.connect(a.history.resolve().as_uri()+"?mode=ro",uri=True)) as db:
-        for raw,rate in db.execute("SELECT metadata,targets_per_second FROM experiments WHERE kind='training' AND targets_per_second>0"):
-            meta=json.loads(raw)
-            model=meta.get("model",{})
-            train=meta.get("training",{})
-            if (all(model.get(key)==row[field] for key,field in (
-                ("dim","dim"),("layers","layers"),("heads","heads"),("ffn_dim","ffn"),("max_seq","context"),("vocab_size","vocab")))
-                and train.get("batch_size")==a.batch and train.get("sequence_length")==a.sequence
-                and train.get("threads")==a.threads and train.get("accumulation_steps")==1 and train.get("optimizer")=="adamw"):
-                values.append(rate)
-    return values
-
-
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--mode",required=True,choices=("corpus","tokenizer","architecture","advisor","assistant"))
+    p.add_argument("--mode",required=True,choices=("corpus","tokenizer","architecture","advisor","assistant","mixture","prepare","cache"))
     p.add_argument("--exe",type=Path,required=True)
-    p.add_argument("--corpus",nargs="+",type=Path,required=True)
+    p.add_argument("--corpus",nargs="+",type=Path,default=[])
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--history",type=Path)
     p.add_argument("--checkpoint-dir",type=Path)
     p.add_argument("--vocabs",default="512,1024,2048,4096")
     p.add_argument("--shapes",help="Additional width x layers x heads x FFN choices, comma separated")
-    p.add_argument("--lr",type=float,default=0.00003)
+    p.add_argument("--lr",type=float)
+    p.add_argument("--cache",type=Path)
+    p.add_argument("--prune-mib",type=int)
+    p.add_argument("--tune",action="store_true")
+    p.add_argument("--clip",type=float,default=1)
+    p.add_argument("--optimizer",choices=("adamw","lion"),default="adamw")
+    p.add_argument("--mix",choices=("sqrt","equal","proportional"),default="sqrt")
+    p.add_argument("--backend",choices=("auto","portable","avx2-forward","avx2-fma"),default="auto")
     for name,default in dict(vocab=4096,dim=192,layers=4,heads=6,ffn=384,batch=4,sequence=128,
-                             threads=8,memory=8,steps=100,minutes=60,seed=1234,sample_bytes=1048576).items():
+                             context=512,accumulation=1,goal_steps=0,goal_tokens=0,max_params=0,disk_mib=0,                             threads=8,memory=8,steps=100,minutes=60,seed=1234,sample_bytes=1048576).items():
         p.add_argument("--"+name.replace("_","-"),type=int,default=default)
     a=p.parse_args()
+    if a.lr is None:
+        a.lr=0.00003 if a.mode=="assistant" else 0.0003
+    if a.tune and a.backend!="auto":
+        p.error("Tuning requires the auto backend")
+    if a.mode=="cache" and (not a.cache or (a.prune_mib is not None and a.prune_mib<0)):
+        p.error("Provide a cache directory and a nonnegative size limit")
+    if not (32<=a.context<=512 and a.sequence<=a.context and 1<=a.accumulation<=64 and
+            0<=a.clip<=1000 and 1e-7<=a.lr<=1 and min(a.goal_steps,a.goal_tokens,a.disk_mib,a.max_params)>=0):
+        p.error("Invalid context, accumulation, clipping, LR or budget")
     a.corpus=[path.resolve() for path in a.corpus]
-    if (not 1<=len(a.corpus)<=32 or len(set(a.corpus))!=len(a.corpus) or
+    if a.mode!="cache" and (not 1<=len(a.corpus)<=32 or len(set(a.corpus))!=len(a.corpus) or
         any(not path.is_file() or not path.stat().st_size for path in a.corpus)):
         p.error("Select 1-32 distinct nonempty text files")
     if not (1<=a.steps<=100000 and 1<=a.minutes<=525600 and 4096<=a.sample_bytes<=4194304 and
@@ -338,7 +365,11 @@ def main():
                 sources=[str(path) for path in a.corpus],minutes=a.minutes)
     save(a,report)
     try:
-        if a.mode=="corpus":
+        if a.mode=="prepare":
+            data_workspace.prepare(a,report)
+        elif a.mode=="cache":
+            data_workspace.manage_cache(a,report)
+        elif a.mode=="corpus":
             analyze(a,report)
         elif a.mode=="assistant":
             assistant(a,report)

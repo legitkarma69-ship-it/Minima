@@ -389,8 +389,7 @@ void model_backward(Model* model, Gradients* grads, Activations* act,
     MINIMA_PROFILE_KERNEL(KP_BACKWARD_HEAD, minima_lm_head_backward_dispatch(dx_norm, grads->tok_emb, act->x_norm,
         model->tok_emb, dlogits, (int)n, dim, vocab));
 
-    // Final RMSNorm.
-    memset(dx, 0, dim_bytes);
+    // Final RMSNorm overwrites every dx element (accumulate=0).
     MINIMA_PROFILE_KERNEL(KP_BACKWARD_NORM, minima_rmsnorm_backward_batch(dx, grads->rms_final_scale,
         act->x, model->rms_final_scale, dx_norm, n, dim, 1e-5f));
 

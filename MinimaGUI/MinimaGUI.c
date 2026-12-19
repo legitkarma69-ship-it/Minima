@@ -1486,6 +1486,94 @@ invalid:
     return FALSE;
 }
 
+static void start_python_experiment(wchar_t*,size_t,const wchar_t*,int);
+static BOOL select_plan(wchar_t* path,DWORD capacity) {
+    OPENFILENAMEW dialog={0};
+    path[0]=0;
+    dialog.lStructSize=sizeof(dialog);dialog.hwndOwner=g_window;
+    dialog.lpstrFile=path;dialog.nMaxFile=capacity;
+    dialog.lpstrFilter=L"Budget plans\0*.ini\0";
+    dialog.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST;
+    return GetOpenFileNameW(&dialog);
+}
+
+static void budget_plan(BOOL audit) {
+    wchar_t path[MAX_PATH],root[MAX_PATH],script[MAX_PATH],metrics[MAX_PATH],command[8192];
+    if(g_running || !select_plan(path,_countof(path))) return;
+    if(audit) {
+        if(!selected_metrics_path(metrics,_countof(metrics)) || !repository_root_path(root,_countof(root)) ||
+            _snwprintf_s(script,_countof(script),_TRUNCATE,L"%s\\tools\\budget_advisor.py",root)<0 ||
+            !python_command(root,command,_countof(command)) ||
+            !append_argument(command,_countof(command),script) ||
+            !append_argument(command,_countof(command),path) ||
+            !append_argument(command,_countof(command),metrics)) return;
+        start_python_experiment(command,_countof(command),root,12);
+        return;
+    }
+    if(!checkpoint_artifact_exists(L"run.json") || checkpoint_artifact_exists(L"minima.model") ||
+        checkpoint_artifact_exists(L"snapshot.json")) {
+        MessageBoxW(g_window,L"Select Models > New run before applying a fresh plan.",L"Protect existing checkpoints",MB_ICONINFORMATION);
+        return;
+    }
+    const wchar_t* keys[]={L"vocab",L"dim",L"layers",L"heads",L"ffn",L"context",L"batch",L"sequence",
+        L"accumulation",L"threads",L"planned_updates",L"seed",L"minutes",L"lr",L"clip"};
+    HWND fields[]={g_vocab,g_dim,g_layers,g_heads,g_ffn,g_max_seq,g_batch_size,g_sequence_length,
+        g_accumulation_steps,g_threads,g_steps,g_seed,GetDlgItem(g_window,IDC_LIMIT_MINUTES),g_lr,g_grad_clip};
+    double lo[]={260,1,1,1,1,32,1,8,1,1,1,0,1,1e-7,0};
+    double hi[]={32768,512,16,32,1024,512,16,512,64,256,INT_MAX,INT_MAX,525600,1,1000};
+    wchar_t values[15][48],message[1024],choice[48];
+    double nums[15];
+    if(GetPrivateProfileIntW(L"plan",L"version",0,path)!=1) goto invalid;
+    for(int i=0;i<15;i++) {
+        wchar_t* end;
+        DWORD length=GetPrivateProfileStringW(L"plan",keys[i],L"",values[i],48,path);
+        if(!length || length>=47 || (i<13 && wcsspn(values[i],L"0123456789")!=length)) goto invalid;
+        nums[i]=wcstod(values[i],&end);
+        if(*end || !isfinite(nums[i]) || nums[i]<lo[i] || nums[i]>hi[i]) goto invalid;
+    }
+    if((int)nums[1]%(int)nums[3] || nums[1]<2*nums[3] || nums[7]>nums[5]) goto invalid;
+    const wchar_t* options[]={L"optimizer",L"backend",L"mix"};
+    HWND combos[]={g_optimizer,GetDlgItem(g_window,IDC_CPU_BACKEND_SELECT),g_corpus_mix};
+    LRESULT indices[3];
+    for(int i=0;i<3;i++) {
+        if(!GetPrivateProfileStringW(L"plan",options[i],L"",choice,48,path)) goto invalid;
+        indices[i]=SendMessageW(combos[i],CB_FINDSTRINGEXACT,(WPARAM)-1,(LPARAM)choice);
+        if(indices[i]==CB_ERR) goto invalid;
+    }
+    _snwprintf_s(message,_countof(message),_TRUNCATE,
+        L"Apply %s updates with a %s minute limit?\nVocab %s, width %s, layers %s, heads %s, FFN %s, context %s\nBatch %s x sequence %s x accumulation %s, %s threads, seed %s\nLR %s, fixed clip %s. Uses cosine and clears custom source weights. Review the corpus, horizon and resource limits before starting.",
+        values[10],values[12],values[0],values[1],values[2],values[3],values[4],values[5],
+        values[6],values[7],values[8],values[9],values[11],values[13],values[14]);
+    if(MessageBoxW(g_window,message,L"Apply budget plan",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES) return;
+    for(int i=0;i<15;i++) SetWindowTextW(fields[i],values[i]);
+    for(int i=0;i<3;i++) SendMessageW(combos[i],CB_SETCURSEL,indices[i],0);
+    DWORD horizon=0;
+    if(!read_bounded_integer(g_total_steps,INT_MAX,&horizon) || horizon<nums[10])
+        SetWindowTextW(g_total_steps,values[10]);
+    SetWindowTextW(g_source_weights,L"");
+    SendMessageW(g_lr_schedule,CB_SETCURSEL,0,0);
+    SendMessageW(g_resume,BM_SETCHECK,BST_UNCHECKED,0);
+    SendDlgItemMessageW(g_window,IDC_ADAPTIVE,BM_SETCHECK,BST_UNCHECKED,0);
+    SendDlgItemMessageW(g_window,IDC_CPU_TUNE,BM_SETCHECK,GetPrivateProfileIntW(L"plan",L"tune",0,path)?BST_CHECKED:BST_UNCHECKED,0);
+    SendDlgItemMessageW(g_window,IDC_REUSE_TOKENIZER,BM_SETCHECK,BST_UNCHECKED,0);
+    g_use_saved_tokenizer=FALSE;
+    update_fresh_only_controls();
+    gui_layout_select_main_page(g_window,0);
+    return;
+invalid:
+    MessageBoxW(g_window,L"Select a valid fastest.ini, balanced.ini or quality.ini from a completed advisor job.",L"Invalid budget plan",MB_ICONWARNING);
+}
+
+static BOOL shared_cache(wchar_t* path,size_t count) {
+    wchar_t root[MAX_PATH],runs[MAX_PATH];
+    if(!repository_root_path(root,_countof(root)) ||
+        _snwprintf_s(runs,_countof(runs),_TRUNCATE,L"%s\\runs",root)<0 ||
+        _snwprintf_s(path,count,_TRUNCATE,L"%s\\token-cache-v1",runs)<0) return FALSE;
+    if(g_gui_self_test) return TRUE;
+    if(!CreateDirectoryW(runs,NULL) && GetLastError()!=ERROR_ALREADY_EXISTS) return FALSE;
+    return CreateDirectoryW(path,NULL) || GetLastError()==ERROR_ALREADY_EXISTS;
+}
+
 static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL preflight, BOOL diagnostics) {
     if (InterlockedCompareExchange(&g_running,0,0)) return;
     const BOOL resume=diagnostics || SendMessageW(g_resume,BM_GETCHECK,0,0)==BST_CHECKED;
@@ -1755,6 +1843,13 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
         return;
     }
 
+    if(training && SendDlgItemMessageW(g_window,1214,BM_GETCHECK,0,0)==BST_CHECKED) {
+        wchar_t cache[MAX_PATH];
+        if(shared_cache(cache,_countof(cache))) {
+            if(!append_argument(command,_countof(command),L"--token-cache-dir") ||
+               !append_argument(command,_countof(command),cache)) return;
+        } else append_log(L"Cache unavailable. Continuing with normal encoding.\r\n");
+    }
     if (extension) {
         wchar_t prompt[512];
         _snwprintf_s(prompt,_countof(prompt),_TRUNCATE,
@@ -2028,6 +2123,8 @@ static void start_logic_evaluation(void) {
         !append_option(command,_countof(command),L"--max-new-tokens",g_max_tokens)) {
         MessageBoxW(g_window,L"Invalid evaluation options.",L"G5 Behavior Lab",MB_ICONWARNING); return;
     }
+    if(SendDlgItemMessageW(g_window,1218,BM_GETCHECK,0,0)==BST_CHECKED &&
+       !append_argument(command,_countof(command),L"--expanded-language")) return;
     if (g_gui_self_test) { wcscpy_s(g_test_command,_countof(g_test_command),command); return; }
     append_log(L"Behavior Lab report folder: "); append_log(output); append_log(L"\r\n");
     start_python_experiment(command,_countof(command),root,FALSE);
@@ -2206,10 +2303,11 @@ static void start_research(int id) {
             MessageBoxW(g_window,L"No research folder available yet.",L"Research",MB_ICONINFORMATION);
         return;
     }
-    const wchar_t* mode=page==2?L"assistant":page==1?(id==base+7?L"architecture":L"advisor"):
+    BOOL cache_job=id==1213 || id==1217;
+    const wchar_t* mode=cache_job?L"cache":id==1211?L"prepare":id==1212?L"mixture":page==2?L"assistant":page==1?(id==base+7?L"architecture":L"advisor"):
         (id==base+7?L"corpus":L"tokenizer");
     int count=(int)SendMessageW(g_corpus,LB_GETCOUNT,0,0);
-    if(count<1 || count>32 ||
+    if((!cache_job && count<1) || count>32 ||
        _snwprintf_s(script,_countof(script),_TRUNCATE,L"%s\\tools\\research_lab.py",root)<0 ||
        _snwprintf_s(output,_countof(output),_TRUNCATE,L"%s\\runs\\research\\%s-%lu-%llu",root,mode,
             (unsigned long)GetCurrentProcessId(),(unsigned long long)GetTickCount64())<0 ||
@@ -2217,7 +2315,16 @@ static void start_research(int id) {
     const wchar_t* args[]={script,L"--mode",mode,L"--output",output,L"--exe",g_engine_path};
     for(int i=0;i<(int)_countof(args);i++)
         if(!append_argument(command,_countof(command),args[i])) goto invalid;
-    if(id!=IDC_DATA_LAB+7) {
+    if(cache_job || (id!=1211 && page!=2 && SendDlgItemMessageW(g_window,1214,BM_GETCHECK,0,0)==BST_CHECKED)) {
+        if(!shared_cache(extra,_countof(extra)) || !append_argument(command,_countof(command),L"--cache") ||
+           !append_argument(command,_countof(command),extra)) goto invalid;
+    }
+    if(id==1217) {
+        if(!append_option(command,_countof(command),L"--prune-mib",GetDlgItem(g_window,1216))) goto invalid;
+        if(!g_gui_self_test && MessageBoxW(g_window,L"Remove oldest cached partitions down to the selected size? Zero clears all shared entries. Original files and models stay intact.",L"Trim cache",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES) return;
+    }
+    if(id==1211 && !append_option(command,_countof(command),L"--seed",g_seed)) goto invalid;
+    if(!cache_job && id!=1211 && id!=IDC_DATA_LAB+7) {
         if(!append_option(command,_countof(command),L"--threads",g_threads) ||
            !append_option(command,_countof(command),L"--memory",g_arena_budget) ||
            !append_option(command,_countof(command),L"--seed",g_seed) ||
@@ -2232,18 +2339,30 @@ static void start_research(int id) {
             const wchar_t* flags[]={L"--vocab",L"--dim",L"--layers",L"--heads",L"--ffn",L"--batch",L"--sequence",L"--sample-bytes"};
             for(int i=0;i<(int)_countof(fields);i++)
                 if(!append_option(command,_countof(command),flags[i],fields[i])) goto invalid;
+            if(!append_option(command,_countof(command),L"--context",g_max_seq) ||
+               !append_option(command,_countof(command),L"--accumulation",g_accumulation_steps) ||
+               !append_option(command,_countof(command),L"--lr",g_lr) ||
+               !append_option(command,_countof(command),L"--clip",g_grad_clip) ||
+               !append_combo_option(command,_countof(command),L"--optimizer",g_optimizer) ||
+               !append_combo_option(command,_countof(command),L"--mix",g_corpus_mix) ||
+               !append_combo_option(command,_countof(command),L"--backend",GetDlgItem(g_window,IDC_CPU_BACKEND_SELECT))) goto invalid;
+            if(id==1228 && SendDlgItemMessageW(g_window,IDC_CPU_TUNE,BM_GETCHECK,0,0)==BST_CHECKED &&
+               !append_argument(command,_countof(command),L"--tune")) goto invalid;
             HWND choices=GetDlgItem(g_window,base+4);
-            if((!page || GetWindowTextLengthW(choices)) &&
+            if(id!=1212 && (!page || GetWindowTextLengthW(choices)) &&
                !append_option(command,_countof(command),page?L"--shapes":L"--vocabs",choices)) goto invalid;
             if(id==IDC_MODEL_LAB+8 &&
                (!append_option(command,_countof(command),L"--minutes",GetDlgItem(g_window,base+6)) ||
+                !append_option(command,_countof(command),L"--goal-steps",GetDlgItem(g_window,1232)) ||
+                !append_option(command,_countof(command),L"--max-params",GetDlgItem(g_window,1234)) ||
+                !append_option(command,_countof(command),L"--disk-mib",GetDlgItem(g_window,1236)) ||
                 _snwprintf_s(extra,_countof(extra),_TRUNCATE,L"%s\\runs\\experiments.sqlite3",root)<0 ||
                 !append_argument(command,_countof(command),L"--history") ||
                 !append_argument(command,_countof(command),extra))) goto invalid;
         }
     }
-    if(!append_argument(command,_countof(command),L"--corpus")) goto invalid;
-    for(int i=0;i<count;i++) {
+    if(!cache_job && !append_argument(command,_countof(command),L"--corpus")) goto invalid;
+    for(int i=0;!cache_job && i<count;i++) {
         wchar_t path[MAX_PATH*2];
         LRESULT len=SendMessageW(g_corpus,LB_GETTEXTLEN,i,0);
         if(len<1 || len>=_countof(path) || SendMessageW(g_corpus,LB_GETTEXT,i,(LPARAM)path)==LB_ERR ||
@@ -2264,7 +2383,7 @@ static void start_g6_utility(int action) {
     const BOOL staged=resuming || action==IDC_STAGED_SEARCH;
     const BOOL joint=staged || action==IDC_JOINT_LAB;
     const BOOL rates=joint || action==IDC_LR_LAB;
-    const BOOL clip_lab=action==IDC_CLIP_LAB || rates;
+    const BOOL clip_lab=action==1219 || action==IDC_CLIP_LAB || rates;
     const BOOL expanded=action==IDC_EXPANDED_VALIDATION;
     if (InterlockedCompareExchange(&g_running,0,0)) return;
     wchar_t root[MAX_PATH], script[MAX_PATH], output[MAX_PATH], command[32768];
@@ -2324,6 +2443,7 @@ static void start_g6_utility(int action) {
            !append_option(command,_countof(command),L"--accumulation-steps",g_accumulation_steps) ||
            !append_option(command,_countof(command),L"--sequence",g_sequence_length) ||
            !append_combo_option(command,_countof(command),L"--corpus-mix",g_corpus_mix)) goto invalid;
+        if(action==1219 && !append_argument(command,_countof(command),L"--policy-search")) goto invalid;
         if (action==IDC_CLIP_LAB && SendDlgItemMessageW(g_window,IDC_ADAPTIVE,BM_GETCHECK,0,0)==BST_CHECKED &&
             !append_argument(command,_countof(command),L"--adaptive-pair")) goto invalid;
         if (clip_lab || expanded) {
@@ -2884,6 +3004,7 @@ static void populate_model_presets(HWND hwnd) {
 
 typedef struct { int id; const wchar_t* value; } ToolDefault;
 static const ToolDefault preset_tools[] = {
+    {1216,L"2048"},{1232,L"0"},{1234,L"0"},{1236,L"0"},
     {1202,L"100"},{1204,L"512,1024,2048,4096"},{1222,L"100"},{1224,L""},{1226,L"60"},
     {1242,L"100"},{1244,L"0.00003"},
     {IDC_EXTEND_STEPS,L"0"}, {IDC_EXTEND_PERCENT,L"10"}, {IDC_LIMIT_MINUTES,L"0"},
@@ -2894,7 +3015,7 @@ static const ToolDefault preset_tools[] = {
 };
 static const int preset_checks[] = {
     IDC_ALLOW_CHANGE, IDC_REUSE_TOKENIZER, IDC_LEARNING_BASELINE,
-    IDC_GRADIENT_DIAGNOSTICS, IDC_PROFILE_KERNELS, IDC_CPU_TUNE, IDC_ADAPTIVE, IDC_TOURNAMENT
+    1214,1218,IDC_GRADIENT_DIAGNOSTICS, IDC_PROFILE_KERNELS, IDC_CPU_TUNE, IDC_ADAPTIVE, IDC_TOURNAMENT
 };
 
 static void apply_preset_settings(HWND hwnd, const ModelPreset* p) {
@@ -3042,25 +3163,31 @@ static void create_controls(HWND hwnd) {
         if(edit) SendMessageW(control,EM_SETLIMITTEXT,i==2?MAX_PATH-1:79,0);
         if(i==2) SendMessageW(control,EM_SETCUEBANNER,TRUE,(LPARAM)L"Current Training checkpoint");
     }
-    static const wchar_t* research[3][11]={
+    static const wchar_t* research[3][20]={
         {L"Analyze the files selected on Training or compare BPE vocabularies on the same held-out bytes.",
-         L"Steps per vocabulary",L"100",L"Vocabulary sizes",L"512,1024,2048,4096",NULL,NULL,
+         L"Steps per data trial",L"100",L"Vocabulary sizes",L"512,1024,2048,4096",NULL,NULL,
          L"Analyze corpus",L"Optimize tokenizer",L"Open reports",
-         L"Analysis scans all files. Trials use the tokenizer sample budget and current model shape. The winning BPE is saved separately. Cancel running jobs from Tools."},
-        {L"Compare the current model with alternatives using a shared tokenizer and a 512-token context.",
+         L"Analysis scans all files. Trials use the tokenizer sample budget and current model shape. The winning BPE is saved separately. Cancel running jobs from Tools.",
+         L"Prepare documents",L"Compare source mixes",L"Inspect cache",L"Reuse cache in training and pilots",L"Cache target (MiB)",L"2048",L"Trim cache",
+         L"Add 240 English checks to G5",L"Compare gradient policies"},
+        {L"Compare the current model with alternatives using one tokenizer and the selected training context.",
          L"Steps per model",L"100",L"Extra shapes (blank = auto)",L"",L"Budget in minutes",L"60",
          L"Compare architectures",L"Advise on budget",L"Open reports",
-         L"Enter width x layers x heads x FFN, e.g. 128x2x4x256,192x4x6x384. The advisor estimates training after the pilots with a 15% speed margin. Cancel from Tools."},
+         L"Enter width x layers x heads x FFN, e.g. 128x2x4x256,192x4x6x384. The advisor estimates training after the pilots with a 15% speed margin. Zero removes an optional limit.",
+         L"Minimum steps",L"0",L"Max parameters",L"0",L"Disk budget (MiB)",L"0",L"Apply plan...",L"Check prediction...",
+         L"Apply to a new run. Check prediction compares the selected metrics CSV to a saved plan."},
         {L"Select the parent checkpoint and only paired text files on Training. Use alternating Human: and Assistant: lines with at least two distinct prompts.",
          L"Updates",L"100",L"Learning rate",L"0.00003",NULL,NULL,
          L"Fine-tune a copy",NULL,L"Open reports",
          L"Fresh AdamW updates train on replies and EOS. Full pairs must fit the parent context. A separate folder contains the candidate checkpoint and held-out scores. Cancel from Tools."}
     };
-    for(int page=0;page<3;page++) for(int i=0;i<11;i++) {
+    for(int page=0;page<3;page++) for(int i=0;i<20;i++) {
         if(!research[page][i]) continue;
-        BOOL edit=i==2 || i==4 || i==6, button=i>=7 && i<=9;
+        BOOL edit=i==2 || i==4 || i==6 || (page==0 && i==16) || (page==1 && (i==12 || i==14 || i==16));
+        BOOL check=page==0 && (i==14 || i==18);
+        BOOL button=(i>=7 && i<=9) || (page==0 && i>=11 && i!=15 && i!=16) || (page==1 && (i==17 || i==18));
         CreateWindowExW(edit?WS_EX_CLIENTEDGE:0,edit?L"EDIT":button?L"BUTTON":L"STATIC",research[page][i],
-            WS_CHILD|(edit?(WS_TABSTOP|ES_AUTOHSCROLL):button?WS_TABSTOP:SS_LEFT),
+            WS_CHILD|(edit?(WS_TABSTOP|ES_AUTOHSCROLL):button?(WS_TABSTOP|(check?BS_AUTOCHECKBOX:0)):SS_LEFT),
             0,0,1,1,hwnd,(HMENU)(INT_PTR)(IDC_DATA_LAB+page*20+i),NULL,NULL);
     }
     CreateWindowW(L"BUTTON",L"Tune CPU for training",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_CPU_TUNE,NULL,NULL);
@@ -3254,6 +3381,7 @@ static void create_controls(HWND hwnd) {
 
     /* Make every interactive control reachable through normal keyboard tab navigation. */
     HWND tab_controls[] = {
+        GetDlgItem(hwnd,1211),GetDlgItem(hwnd,1212),GetDlgItem(hwnd,1213),GetDlgItem(hwnd,1214),GetDlgItem(hwnd,1216),GetDlgItem(hwnd,1217),GetDlgItem(hwnd,1218),GetDlgItem(hwnd,1219),GetDlgItem(hwnd,1232),GetDlgItem(hwnd,1234),GetDlgItem(hwnd,1236),GetDlgItem(hwnd,1237),GetDlgItem(hwnd,1238),
         GetDlgItem(hwnd,IDC_MODELS+2),GetDlgItem(hwnd,IDC_MODELS+3),GetDlgItem(hwnd,IDC_MODELS+4),GetDlgItem(hwnd,IDC_MODELS+5),GetDlgItem(hwnd,IDC_MODELS+6),GetDlgItem(hwnd,IDC_MODELS+7),GetDlgItem(hwnd,IDC_MODELS+8),GetDlgItem(hwnd,IDC_MODELS+9),GetDlgItem(hwnd,IDC_MODELS+10),GetDlgItem(hwnd,IDC_MODELS+11),GetDlgItem(hwnd,IDC_MODELS+12),GetDlgItem(hwnd,IDC_MODELS+13),GetDlgItem(hwnd,IDC_MODELS+14),
         GetDlgItem(hwnd,1202),GetDlgItem(hwnd,1204),GetDlgItem(hwnd,1207),GetDlgItem(hwnd,1208),GetDlgItem(hwnd,1209),GetDlgItem(hwnd,1222),GetDlgItem(hwnd,1224),GetDlgItem(hwnd,1226),GetDlgItem(hwnd,1227),GetDlgItem(hwnd,1228),GetDlgItem(hwnd,1229),GetDlgItem(hwnd,1242),GetDlgItem(hwnd,1244),GetDlgItem(hwnd,1247),GetDlgItem(hwnd,1249),
         g_corpus, GetDlgItem(hwnd,IDC_ADD), GetDlgItem(hwnd,IDC_REMOVE),
@@ -3451,6 +3579,9 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             case IDC_LEARNING_LAB: start_learning_lab(); return 0;
             case IDC_LEARNING_REPORTS: open_learning_reports(); return 0;
             case IDC_BEHAVIOR_REPORTS: open_behavior_reports(); return 0;
+            case 1237: case 1238: budget_plan(LOWORD(wp)==1238); return 0;
+            case 1219: start_g6_utility(1219); return 0;
+            case 1211: case 1212: case 1213: case 1217:
             case 1207: case 1208: case 1209: case 1227: case 1228: case 1229: case 1247: case 1249:
                 start_research(LOWORD(wp)); return 0;
             case IDC_EXPANDED_VALIDATION: start_g6_utility(IDC_EXPANDED_VALIDATION); return 0;
@@ -3825,13 +3956,21 @@ static int gui_self_test(HWND hwnd) {
         REQUIRE_GUI(wcsstr(g_test_command,L"model_library.py") && test_option(L"--root",NULL) &&
             test_option(j==12?L"--bundle":L"--source",NULL));
     }
-    const int jobs[]={1207,1208,1227,1228,1247};
-    const wchar_t* modes[]={L"corpus",L"tokenizer",L"architecture",L"advisor",L"assistant"};
-    for(int j=0;j<5;j++) {
+    const int jobs[]={1207,1208,1227,1228,1247,1211,1212};
+    const wchar_t* modes[]={L"corpus",L"tokenizer",L"architecture",L"advisor",L"assistant",L"prepare",L"mixture"};
+    for(int j=0;j<7;j++) {
         g_test_command[0]=0;
         SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(jobs[j],BN_CLICKED),(LPARAM)GetDlgItem(hwnd,jobs[j]));
         REQUIRE_GUI(test_option(L"--mode",modes[j]) && test_option(L"--corpus",L"C:\\test data\\sample.txt"));
     }
+    test_click(hwnd,1213);
+    REQUIRE_GUI(test_option(L"--mode",L"cache") && test_option(L"--cache",NULL));
+    test_click(hwnd,1219);
+    REQUIRE_GUI(test_option(L"--policy-search",NULL));
+    SendDlgItemMessageW(hwnd,1214,BM_SETCHECK,BST_CHECKED,0);
+    test_click(hwnd,IDC_START);
+    REQUIRE_GUI(test_option(L"--token-cache-dir",NULL));
+    SendDlgItemMessageW(hwnd,1214,BM_SETCHECK,BST_UNCHECKED,0);
     const wchar_t* profiles[]={L"Eco",L"Balanced",L"Performance",L"Training",L"Chat"};
     const wchar_t* cpu[]={L"35",L"65",L"100",L"85",L"50"};
     const wchar_t* threads[]={L"2",L"4",L"16",L"8",L"4"};

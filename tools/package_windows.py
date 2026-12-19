@@ -11,7 +11,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-TOOLS = ("model_library", "research_lab", "behavior_lab", "evaluate_logic", "compare_runs", "benchmark_training",
+TOOLS = ("budget_advisor", "data_workspace", "model_library", "research_lab", "behavior_lab", "evaluate_logic", "compare_runs", "benchmark_training",
          "learning_lab", "experiment_report", "experiment_queue", "clip_lab", "expanded_validation", "staged_search")
 
 

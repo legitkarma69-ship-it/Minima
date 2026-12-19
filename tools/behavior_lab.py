@@ -45,6 +45,61 @@ def probes(seed):
     return result
 
 
+def language_probes(seed):
+    """Paired, short-response language checks with explicit ground truth."""
+    rng=random.Random(seed)
+    names=["Ada","Eli","Mira","Nora","Tess","Ben","Luis","Iris","Sam","Jo","Mia","Max"]
+    objects=["book","key","cup","bell","box","pen","coin","hat","bag","map"]
+    colors=["red","blue","green","black","white","gold","pink","brown"]
+    cases=[]
+    used=set()
+    while len(cases)<240:
+        i=len(cases)//2
+        x,y,z=rng.sample(names,3)
+        v,w=rng.sample(objects,2)
+        c,d=rng.sample(colors,2)
+        if i%6==0:
+            kind="reference"
+            a=f"{x} gave {y} a {v}. Who received it?"
+            b=f"{y} got a {v} from {x}. Who got it?"
+            answer=y
+        elif i%6==1:
+            kind="chronology"
+            a=f"{x} arrived before {y}. {y} preceded {z}. Who was first?"
+            b=f"{z} came after {y}, who came after {x}. Who came first?"
+            answer=x
+        elif i%6==2:
+            kind="negation"
+            a=f"The {v} is either {c} or {d}. It is not {c}. What color is it?"
+            b=f"The {v} is {d} or {c}. Rule out {c}. Which color remains?"
+            answer=d
+        elif i%6==3:
+            kind="detail"
+            a=f"The {v} is {c}. The {w} is {d}. What color is the {v}?"
+            b=f"The {w} is {d} and the {v} is {c}. Which color is the {v}?"
+            answer=c
+        elif i%6==4:
+            kind="grammar"
+            plural=i%12==4
+            noun=v+("es" if v=="box" else "s") if plural else v
+            a=f"Choose is or are: The {c} {noun} ___ here."
+            b=f"Choose are or is: The {c} {noun} ___ missing."
+            answer="are" if plural else "is"
+        else:
+            kind="possession"
+            a=f"{x} owns the {v}. {y} owns the {w}. Who owns the {w}?"
+            b=f"The {w} belongs to {y}, the {v} to {x}. Name the owner of the {w}."
+            answer=y
+        if a in used or b in used:
+            continue
+        used.update((a,b))
+        for suffix,prompt in zip("ab",(a,b)):
+            cases.append(dict(id=f"E{i+1:03d}{suffix}",pair=f"E{i+1:03d}",category=kind,
+                 difficulty="short",prompt=prompt+" One word.",reference_answer=answer,
+                 scoring_notes="Exact one-word answer after trimming whitespace."))
+    return cases
+
+
 def summarize(cases, rows):
     expected = {c["id"]: c for c in cases}
     by_id = {}
@@ -131,11 +186,14 @@ def main():
     p.add_argument("--seed", type=int, default=2026, help="objective probe seed")
     p.add_argument("--timeout", type=int, default=900)
     p.add_argument("--max-new-tokens", type=int, default=16)
+    p.add_argument("--expanded-language",action="store_true",help="Include 120 paired English checks")
     p.add_argument("--objective-only", action="store_true", help="short runtime smoke suite")
     args = p.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     cases = ([] if args.objective_only else load_cases(DEFAULT_DATASET)) + probes(args.seed)
+    if args.expanded_language:
+        cases+=language_probes(args.seed)
     if not args.objective_only:
         for i,brief in enumerate(SHORT_CORE):
             if cases[i]["id"]!=f"L{i+1:03d}":
@@ -168,6 +226,8 @@ def main():
         print(f"Compact retries: {len(summary['compact_cases'])}, reduced reply budgets: {summary['limited_replies']}",flush=True)
         summary["probe_seed"] = args.seed
         summary["suite"] = "objective-only" if args.objective_only else "core-and-objective"
+        if args.expanded_language:
+            summary["suite"]+="-english-v1"
         with (output/"objective_scores.csv").open("x", encoding="utf-8-sig", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=list(objective[0]))
             writer.writeheader()

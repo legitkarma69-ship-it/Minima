@@ -188,6 +188,7 @@ def make_parser():
         p.add_argument("--"+key, type=Path, required=True)
     p.add_argument("--corpus", type=Path, nargs="+", required=True)
     p.add_argument("--combined", action="store_true", help="Cross cosine peaks with gradient clipping")
+    p.add_argument("--policy-search",action="store_true",help="Compare fixed thresholds and rolling p90 on matched checkpoint copies")
     p.add_argument("--adaptive-pair",action="store_true",help="Compare fixed and adaptive p90 clipping")
     p.add_argument("--clips", type=float, nargs="+", help="2-8 thresholds including the original")
     p.add_argument("--lr-trials", action="store_true", help="Compare cosine continuation peaks")
@@ -208,6 +209,9 @@ def make_parser():
 
 
 def run(a, p):
+    search=getattr(a,"policy_search",False)
+    if search and (a.adaptive_pair or a.lr_trials or a.combined or a.original_clip<=0 or a.steps<9):
+        p.error("Policy search needs a positive original clip, 9+ updates and no other sweep")
     if a.adaptive_pair and (a.lr_trials or a.combined or a.original_clip<=0 or a.steps<9):
         p.error("Adaptive pair needs a positive original clip and at least nine updates in Clip Lab")
     if a.clips is not None and not a.combined:
@@ -244,6 +248,8 @@ def run(a, p):
         if not max(2,a.steps) <= a.horizon <= 2147483647-step:
             p.error("Extension horizon must cover the trial and fit the global step limit")
     clips = a.clips or list(dict.fromkeys([a.original_clip, 1., 2., 4., 8.]))
+    if search:
+        clips=list(dict.fromkeys([a.original_clip,1.,2.,3.,4.]))+[a.original_clip]
     if a.adaptive_pair:
         clips=[a.original_clip,a.original_clip]
     if a.combined:
@@ -279,7 +285,12 @@ def run(a, p):
                        "validation_batches":a.validation_batches, "log_interval":a.steps,
                        "checkpoint_interval":a.steps, "validation_interval":a.steps}.items():
         common.extend(("--"+key.replace("_","-"), str(value)))
-    if getattr(a,"token_cache",None):
+    if search:
+        report.update(experiment="gradient_policy",minimum_gain=0.001)
+        cache=out/"token-cache"
+        cache.mkdir()
+        common.extend(("--token-cache-dir",str(cache)))
+    elif getattr(a,"token_cache",None):
         common.extend(("--token-cache-dir",str(a.token_cache)))
     if a.source_weights:
         common.extend(("--source-weights", a.source_weights))
@@ -297,7 +308,8 @@ def run(a, p):
             if a.combined or not a.lr_trials:
                 flags.extend(["--trial-clip",str(clip)])
                 label += f", clip {clip:g}"
-            if a.adaptive_pair and i:
+            adaptive=(a.adaptive_pair or search) and i==len(candidates)-1
+            if adaptive:
                 flags.append("--adaptive-clip")
                 label += " adaptive p90"
             print(f"Trial {i+1}/{len(candidates)}: {label}, {a.steps} updates", flush=True)
@@ -316,8 +328,8 @@ def run(a, p):
                         raise ValueError("Source checkpoint or tokenizer changed during staging")
                 log, _ = invoke(common+flags+list(map(str, files)), folder)
             match, row = results(folder, log, clip, a, percent, base_lr)
-            if a.adaptive_pair:
-                row["policy"]="adaptive-p90-v1" if i else "fixed"
+            if a.adaptive_pair or search:
+                row["policy"]="adaptive-p90-v1" if adaptive else "fixed"
                 actual=json.loads((folder/"metrics.csv.meta.json").read_text(encoding="utf-8"))
                 if actual.get("gradient_policy")!=row["policy"]:
                     raise ValueError("Unexpected gradient policy")
@@ -344,6 +356,15 @@ def run(a, p):
             print(f"  validation {row['final_loss']:.6f}, clipped {row['clipped_percent']:.1f}%", flush=True)
         if any(sha256(path) != hashes[str(path)] for path in inputs):
             raise ValueError("A source file changed during the experiment")
+        if search:
+            best=min(rows,key=lambda r:r["final_loss"])
+            gain=rows[0]["final_loss"]-best["final_loss"]
+            winner=best if gain>report["minimum_gain"] else rows[0]
+            report.update(recommended=winner,trial=rows.index(winner)+1,
+                          baseline_loss=rows[0]["final_loss"],best_gain=gain,
+                          selection_rule="Lowest final validation loss. Retain control for gains <= 0.001 nats. Single stream.")
+            print(f"Recommended trial {report['trial']}: {winner['policy']}, clip {winner['clip']:g}, "
+                  f"validation {winner['final_loss']:.6f}. Confirm on independent windows before adoption.",flush=True)
         if a.lr_trials:
             rank_rates(report)
             write_rates(out, report)

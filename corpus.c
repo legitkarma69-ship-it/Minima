@@ -315,6 +315,27 @@ size_t corpus_partition_source(const uint8_t* text, size_t length) {
     return corpus_partition_reader(&input, length, &split) ? split : 0;
 }
 
+/* Explicit prepared text. Both tokenizer sampling and training remove this
+   fixed-size prefix and use the very same document split. */
+#define PREPARED_HEADER 42
+static bool prepared_span(const uint8_t* h,size_t bytes,size_t* offset,size_t* train) {
+    *offset=0;
+    if(bytes<8 || memcmp(h,"MINIMA1 ",8)) return true;
+    if(bytes<PREPARED_HEADER || h[24]!=' ' || h[41]!='\n') return false;
+    uint64_t counts[2]={0};
+    for(int i=0;i<2;i++) for(int j=0;j<16;j++) {
+        unsigned c=h[8+i*17+j];
+        if(c>='0' && c<='9') c-='0';
+        else if(c>='a' && c<='f') c=c-'a'+10;
+        else return false;
+        counts[i]=(counts[i]<<4)|c;
+    }
+    if(!counts[0] || counts[0]>=counts[1] || counts[1]!=bytes-PREPARED_HEADER) return false;
+    *train=(size_t)counts[0];
+    *offset=PREPARED_HEADER;
+    return true;
+}
+
 typedef struct {
     const char* path;
     size_t size;
@@ -324,6 +345,7 @@ typedef struct {
 typedef struct {
     const char* path;
     const uint8_t* data;
+    size_t header_bytes;
     size_t usable_bytes;
     size_t quota;
     size_t sampled;
@@ -410,7 +432,10 @@ static CorpusLoadResult corpus_sample_segmented(Arena* arena,
         const size_t source_bytes = (size_t)end - bom;
         const CorpusPartitionInput input = { f, NULL, bom };
         size_t usable = 0;
-        const bool partition_ok = corpus_partition_reader(&input, source_bytes, &usable);
+        uint8_t header[PREPARED_HEADER];
+        const bool partition_ok=partition_read(&input,0,header,source_bytes<sizeof(header)?source_bytes:sizeof(header)) &&
+            prepared_span(header,source_bytes,&files[file_count].header_bytes,&usable) &&
+            (files[file_count].header_bytes || corpus_partition_reader(&input,source_bytes,&usable));
         fclose(f);
         if (!partition_ok) return CORPUS_LOAD_ERROR;
         if (source_total > SIZE_MAX - source_bytes)
@@ -532,7 +557,7 @@ static CorpusLoadResult corpus_sample_segmented(Arena* arena,
             const size_t start = chunks == 1 ? 0 :
                 (extent / (chunks - 1)) * chunk +
                 ((extent % (chunks - 1)) * chunk) / (chunks - 1);
-            const CorpusPartitionInput input = { f, files[i].data, bom };
+            const CorpusPartitionInput input = { f, files[i].data, bom+files[i].header_bytes };
             if (!partition_read(&input, start, sample + written, this_len)) {
                 if (f) fclose(f);
                 return CORPUS_LOAD_ERROR;
@@ -689,10 +714,16 @@ CorpusLoadResult corpus_load_files(Corpus* corpus, Arena* arena,
             continue;
         }
 
+        size_t header_bytes=0,split=0;
+        if(!prepared_span(data+start,got,&header_bytes,&split)) return CORPUS_LOAD_ERROR;
+        if(header_bytes) {
+            memmove(data+start,data+start+header_bytes,got-header_bytes);
+            got-=header_bytes;
+        }
         corpus->sources[loaded].byte_start = start;
         corpus->sources[loaded].byte_length = got;
         corpus->sources[loaded].train_byte_length =
-            corpus_partition_source(data + start, got);
+            header_bytes?split:corpus_partition_source(data + start, got);
         corpus->sources[loaded].path = files[i].path;
 
         written += got;

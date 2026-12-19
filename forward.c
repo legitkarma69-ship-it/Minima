@@ -174,10 +174,10 @@ float* model_forward(Model* model, Activations* act,
         float* resid_ffn = act->resid_ffn + layer_offset * dim;
 
         // Save the exact input to this layer's attention block.
-        if (!act->evaluation) memcpy(resid_attn, act->x, n * dim * sizeof(float));
+
 
         // Attention pre-norm and QKV projection.
-        MINIMA_PROFILE_KERNEL(KP_FORWARD_NORM, minima_rmsnorm_batch(act->x_norm, resid_attn,
+        MINIMA_PROFILE_KERNEL(KP_FORWARD_NORM, minima_norm_save(act->x_norm, act->x, act->evaluation?NULL:resid_attn,
             model->rms1_scale + (size_t)layer * dim, n, dim, 1e-5f));
 
         const float* w_qkv = model->attn_qkv +
@@ -194,10 +194,10 @@ float* model_forward(Model* model, Activations* act,
         MINIMA_PROFILE_KERNEL(KP_FORWARD_ATTENTION_OUTPUT, matmul_add(act->x, attn_out, w_proj, (int)n, dim, dim));
 
         // Save the input to this layer's FFN block (after attention residual).
-        if (!act->evaluation) memcpy(resid_ffn, act->x, n * dim * sizeof(float));
+
 
         // FFN pre-norm and SwiGLU.
-        MINIMA_PROFILE_KERNEL(KP_FORWARD_NORM, minima_rmsnorm_batch(act->x_norm, resid_ffn,
+        MINIMA_PROFILE_KERNEL(KP_FORWARD_NORM, minima_norm_save(act->x_norm, act->x, act->evaluation?NULL:resid_ffn,
             model->rms2_scale + (size_t)layer * dim, n, dim, 1e-5f));
 
         const float* w_up = model->ffn_up + (size_t)layer * ffn_dim * dim;

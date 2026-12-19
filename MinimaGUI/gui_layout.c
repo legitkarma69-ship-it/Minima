@@ -131,7 +131,7 @@ void gui_layout_layout_controls(HWND hwnd) {
     if (client.right<=0 || client.bottom<=0) return;
     arranging=TRUE;
     // A smaller laptop work area can still reach every control at high scaling.
-    static const int page_heights[]={688,550,310,330,240,704,430,430,430,490};
+    static const int page_heights[]={688,550,310,330,240,704,590,610,430,490};
     const int min_width=scale_px(952), min_height=scale_px(page_heights[g_active_page]);
     for (int pass=0;pass<3;++pass) {
         offset_x=scroll_range(hwnd,SB_HORZ,min_width,client.right,offset_x);
@@ -167,7 +167,7 @@ void gui_layout_layout_controls(HWND hwnd) {
         }
     } else if (g_active_page>=6) {
         int base=IDC_DATA_LAB+20*(g_active_page-6);
-        for(int i=0;i<12;i++) {
+        for(int i=0;i<20;i++) {
             HWND control=GetDlgItem(hwnd,base+i);
             if(!control) continue;
             int x=24,y=54,w=870,h=44;
@@ -177,7 +177,21 @@ void gui_layout_layout_controls(HWND hwnd) {
                 w=i%2?220:610; h=28;
             } else if(i>=7 && i<=9) {
                 x=24+285*(i-7); y=250; w=270; h=36;
-            } else if(i==10) { y=310; h=64; }
+            } else if(i==10) { y=303; h=64; }
+            else if(i>10 && g_active_page==6) {
+                h=32;
+                if(i<=13) { x=24+285*(i-11); y=380; w=270; }
+                else if(i==14) { y=432; w=326; }
+                else if(i==15) { y=436; x=370; w=150; h=24; }
+                else if(i==16) { y=432; x=530; w=92; }
+                else if(i==17) { y=432; x=646; w=214; }
+                else { y=490; x=i==18?24:370; w=320; }
+            } else if(i>10 && g_active_page==7) {
+                h=30;
+                if(i<=16) { x=24+285*((i-11)/2); y=i%2?380:410; w=270; }
+                else if(i<19) { x=24+285*(i-17); y=466; w=270; h=36; }
+                else { y=520; h=44; }
+            }
             place(control,pad+scale_px(x),scale_px(y),scale_px(w),scale_px(h));
         }
     }

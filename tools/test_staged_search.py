@@ -175,6 +175,55 @@ def main():
                 if mode=="advisor":
                     assert report["recommended"]["planned_updates"]>0
             assert inventory()==initial
+        from behavior_lab import language_probes
+        english=language_probes(2026)
+        assert english==language_probes(2026) and len({x["prompt"] for x in english})==240
+        book=root/"books.txt"
+        book.write_text("\n[DOCUMENT]\n".join([("This is chapter %d, the tale of a golden fox. "%i)*48 for i in range(10)]+
+                        [("This is chapter 1, the tale of a golden fox. ")*48]),encoding="utf-8")
+        prepared=root/"prepared"
+        run(research+["--mode","prepare","--corpus",str(book),"--output",str(prepared)])
+        prep=json.loads((prepared/"summary.json").read_bytes())
+        assert prep["duplicates"]==1 and prep["prepared_files"][0]["validation_bytes"]>0
+        raw=(prepared/"prose.txt").read_bytes()
+        cut=42+prep["prepared_files"][0]["train_bytes"]
+        assert cut<len(raw) and len(raw)==cut+prep["prepared_files"][0]["validation_bytes"]
+        heldout=root/"heldout.txt"
+        heldout.write_bytes(raw[:cut]+b"X"*(len(raw)-cut))
+        cache=root/"cache"
+        cache.mkdir()
+        for j,path in enumerate((prepared/"prose.txt",heldout)):
+            folder=root/f"prepared-{j}"
+            flags=base+["--checkpoint-dir",str(folder)]
+            run(flags+["--retrain-tokenizer-only",str(path)])
+            log=run(flags+["--use-existing-tokenizer","--steps","2","--total-steps","3",
+                           "--metrics",str(root/f"prepared-{j}.csv"),"--token-cache-dir",str(cache),str(path)])
+            assert f"train={cut-42} bytes" in log,log[-1600:]
+            if j:
+                assert log.count("Token cache hit:")==1
+                assert sha256(folder/"minima.bpe")==sha256(root/"prepared-0/minima.bpe")
+        (cache/"keep.bin").write_bytes(b"user file")
+        run(research+["--mode","cache","--cache",str(cache),"--prune-mib","0","--output","trim"])
+        assert list(cache.iterdir())==[cache/"keep.bin"]
+        run(research+["--mode","mixture","--corpus",str(prose),str(book),"--output","mixes"])
+        mixes=json.loads((root/"mixes/summary.json").read_bytes())
+        assert mixes["eligible_candidates"]==3 and len({r["tokenizer_sha256"] for r in mixes["results"]})==1
+        from budget_advisor import audit
+        plans=root/"lab-advisor"
+        for name in ("fastest","balanced","quality"):
+            row=json.loads((plans/"summary.json").read_bytes())["profiles"][name]
+            measured=audit(plans/(name+".ini"),plans/f"trial-{row['trial']}/metrics.csv")
+            assert measured["completed_targets"]==16 and measured["observed_seconds"]>0
+        run(research+["--mode","advisor","--corpus",str(prose),"--output","blocked-plan","--max-params","1"],
+            "No viable candidate")
+        assert not list((root/"blocked-plan").glob("*.ini"))
+        run([sys.executable,str(Path(__file__).with_name("clip_lab.py").resolve()),
+             "--policy-search","--exe",str(exe),"--checkpoint-dir",str(source),"--corpus",str(corpus),
+             "--output","policies","--batch","1","--sequence","8","--accumulation-steps","2",
+             "--validation-batches","2","--threads","1","--steps","10"])
+        policies=json.loads((root/"policies/summary.json").read_bytes())
+        assert len(policies["results"])==5 and policies["recommended"] in policies["results"]
+        assert policies["results"][-1]["policy"]=="adaptive-p90-v1" and inventory()==initial
         tuned = base.copy()
         tuned[2] = "2"
         tuned[tuned.index("--sequence-length")+1] = "32"
