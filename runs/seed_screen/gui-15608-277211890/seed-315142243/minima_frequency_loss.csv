@@ -1,0 +1,11 @@
+split,frequency_bucket,target_count,mean_cross_entropy,perplexity
+train_sample,top_1pct,266,7.90283743,2704.94654698
+train_sample,top_10pct,795,8.09946899,3292.71913521
+train_sample,top_50pct,636,8.31555927,4086.97050541
+train_sample,tail,351,8.43037672,4584.22674941
+train_sample,unseen,0,nan,nan
+validation,top_1pct,320,7.87329615,2626.20770969
+validation,top_10pct,790,8.09128697,3265.88798021
+validation,top_50pct,643,8.30257458,4034.24553661
+validation,tail,295,8.37638995,4343.30104249
+validation,unseen,0,nan,nan

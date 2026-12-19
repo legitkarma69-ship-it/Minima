@@ -1,0 +1,832 @@
+{
+  "schema_version": 2,
+  "status": "completed",
+  "steps": 100,
+  "tokenizer": "C:\\Users\\Administrator\\Documents\\GitHub\\Minima\\checkpoints\\minima.bpe",
+  "draw_id": 1342126997,
+  "seed_count": 50,
+  "drawn_seeds": [
+    5187935,
+    675312117,
+    1883798168,
+    1718736703,
+    61635612,
+    1493623109,
+    833108934,
+    1886294237,
+    1088589023,
+    386265680,
+    1067861729,
+    1929891995,
+    1401384713,
+    1732420386,
+    1042429981,
+    225227598,
+    203189204,
+    1387330745,
+    65343447,
+    2119909512,
+    1382915933,
+    594261362,
+    1699310839,
+    184749654,
+    820637178,
+    724014080,
+    1978001492,
+    1280194729,
+    635533607,
+    1680652208,
+    2139411804,
+    381320132,
+    268857308,
+    345310136,
+    315142243,
+    1622064526,
+    542509950,
+    780000030,
+    1773462387,
+    1040584161,
+    697875132,
+    1965211034,
+    1450688680,
+    1677952736,
+    1151028869,
+    1576089754,
+    1386341908,
+    741575616,
+    1958900765,
+    996619397
+  ],
+  "planned_updates": 5000,
+  "completed_updates": 5000,
+  "tournament": false,
+  "rounds": [
+    {
+      "step": 100,
+      "count": 50,
+      "keep": 4,
+      "results": [
+        {
+          "seed": 2119909512,
+          "validation_loss": 8.13512135,
+          "seconds": 19.09651069995016,
+          "step": 100,
+          "checkpoint_sha256": "cbc2db80392fa71d4e0ee8bd8923a2da091a7786f0834f4e4208f2d4c132f729"
+        },
+        {
+          "seed": 635533607,
+          "validation_loss": 8.14044857,
+          "seconds": 18.501759900012985,
+          "step": 100,
+          "checkpoint_sha256": "36a1b7425f2bd3270f79efdb8292047e219439d6a7f1fc46bf73e782d2a40e79"
+        },
+        {
+          "seed": 5187935,
+          "validation_loss": 8.14269352,
+          "seconds": 82.82196770003065,
+          "step": 100,
+          "checkpoint_sha256": "1bbc752aeb764eda7fea12fd3cca67c65ae84e5e4a2ce5fea7b48f39c42abf8a"
+        },
+        {
+          "seed": 1576089754,
+          "validation_loss": 8.14602184,
+          "seconds": 19.155364600010216,
+          "step": 100,
+          "checkpoint_sha256": "c53891b1138c60c406e92fd34949b5bb146041a21e7ce2774256b340e8afabfc"
+        },
+        {
+          "seed": 1067861729,
+          "validation_loss": 8.15208435,
+          "seconds": 20.77896279998822,
+          "step": 100,
+          "checkpoint_sha256": "f649731092a5d8e626bd522317152ce445b0ddaf11bc26d039ee0a6d9e357a45"
+        },
+        {
+          "seed": 996619397,
+          "validation_loss": 8.1520977,
+          "seconds": 18.91794990003109,
+          "step": 100,
+          "checkpoint_sha256": "c5cb8909af5df505e8051caadb91a63a9bef104633e75d3110714fd9564a5491"
+        },
+        {
+          "seed": 61635612,
+          "validation_loss": 8.15510845,
+          "seconds": 19.827595500042662,
+          "step": 100,
+          "checkpoint_sha256": "1e0fb750a9ccc124912f678a899fc54281a3f8b7e7ff5060b231561b423ddf86"
+        },
+        {
+          "seed": 1401384713,
+          "validation_loss": 8.15581036,
+          "seconds": 18.916497199970763,
+          "step": 100,
+          "checkpoint_sha256": "3290a6c2c9e7eb0cf25ec39ebc2d30ffc08d6a32aac6a295ee3553a8777d85a0"
+        },
+        {
+          "seed": 203189204,
+          "validation_loss": 8.15688133,
+          "seconds": 18.527252199943177,
+          "step": 100,
+          "checkpoint_sha256": "bc54f35521b3e962dc45e351a560374863d2e52d5be1941ae46da79d90877cb6"
+        },
+        {
+          "seed": 594261362,
+          "validation_loss": 8.15958595,
+          "seconds": 18.456377100024838,
+          "step": 100,
+          "checkpoint_sha256": "a0282375f1cdebebe31d21c79994095b36b6c971e551f6e484f108bd5916723f"
+        },
+        {
+          "seed": 184749654,
+          "validation_loss": 8.16461468,
+          "seconds": 19.076317200029735,
+          "step": 100,
+          "checkpoint_sha256": "3e4f43a89b0bc5b658277a44efee9fa14dcd64da543e1e7841b3006433d2f2a8"
+        },
+        {
+          "seed": 315142243,
+          "validation_loss": 8.16555786,
+          "seconds": 19.10630320000928,
+          "step": 100,
+          "checkpoint_sha256": "8e4f3f0c1731f3b075fec1eea2e1f5f4f42bc640b4b12e6941d9e18ee06cb305"
+        },
+        {
+          "seed": 345310136,
+          "validation_loss": 8.16609478,
+          "seconds": 21.84067549998872,
+          "step": 100,
+          "checkpoint_sha256": "a9ce25dcd5d43ed4bee0ccef06a0818140b7e58a2a0252292f9322d1886a3fe5"
+        },
+        {
+          "seed": 724014080,
+          "validation_loss": 8.16633224,
+          "seconds": 18.443485900002997,
+          "step": 100,
+          "checkpoint_sha256": "9059d1955b1413c88ede5da987851597bf86ce6164a7c89aeb17f3414713a76c"
+        },
+        {
+          "seed": 697875132,
+          "validation_loss": 8.16634369,
+          "seconds": 22.463991399970837,
+          "step": 100,
+          "checkpoint_sha256": "cb487d764a9f73734c3e2e07ccdc2a4bf50fe5e2ebc3d4b9c459e3869216f821"
+        },
+        {
+          "seed": 2139411804,
+          "validation_loss": 8.16919422,
+          "seconds": 18.480278700008057,
+          "step": 100,
+          "checkpoint_sha256": "9ead85726cbc242e3c6414286913279e7694d1f7493fde3602d6e22cfc26ea62"
+        },
+        {
+          "seed": 741575616,
+          "validation_loss": 8.17045403,
+          "seconds": 21.33994710003026,
+          "step": 100,
+          "checkpoint_sha256": "86207a33998fff4af0a8723888bc6d1578275b8b530a8a106c1923ff8a8b215a"
+        },
+        {
+          "seed": 1042429981,
+          "validation_loss": 8.17505932,
+          "seconds": 19.436207599996123,
+          "step": 100,
+          "checkpoint_sha256": "55baa41fb2142f46f3c6ae03ed909c49812dc7a0bbcdebf380ef9cdcd386ec29"
+        },
+        {
+          "seed": 780000030,
+          "validation_loss": 8.17580509,
+          "seconds": 21.631096600031015,
+          "step": 100,
+          "checkpoint_sha256": "20a73e9d4efbc07985a92684009b3f2c4a9036b53d3dcfa6e9ff9a2fd3210985"
+        },
+        {
+          "seed": 1088589023,
+          "validation_loss": 8.1759758,
+          "seconds": 19.638731400016695,
+          "step": 100,
+          "checkpoint_sha256": "fac01a046fe8f5c0b6d255642aaa2bf5d11cc129d3f83d837bc08c503fd34481"
+        },
+        {
+          "seed": 1386341908,
+          "validation_loss": 8.17605782,
+          "seconds": 18.50061360001564,
+          "step": 100,
+          "checkpoint_sha256": "22b1fcfa13eb986a1a4169f2b0847226e8fe2d820f4ebe7baafc58695369d452"
+        },
+        {
+          "seed": 1677952736,
+          "validation_loss": 8.17672253,
+          "seconds": 19.09207429998787,
+          "step": 100,
+          "checkpoint_sha256": "83f58f77e418643c3ad73590eaa49f1a996e48ccae0284338919ed6c66d6ee77"
+        },
+        {
+          "seed": 65343447,
+          "validation_loss": 8.17691422,
+          "seconds": 18.598605400009546,
+          "step": 100,
+          "checkpoint_sha256": "312d3272b463bbd548e7dc6cf7072dd9e6dc3f25af7a64cf5875e3a9d9bd6df7"
+        },
+        {
+          "seed": 1387330745,
+          "validation_loss": 8.17703915,
+          "seconds": 18.778279699967243,
+          "step": 100,
+          "checkpoint_sha256": "a43ced1db016ba51841e8453798c77bffbae807564b54f5cbcd84c1c7316650c"
+        },
+        {
+          "seed": 1382915933,
+          "validation_loss": 8.17721939,
+          "seconds": 18.681399599998258,
+          "step": 100,
+          "checkpoint_sha256": "2e5243e1334d7455a84e12f5f900dcbae06d27a47150e9ef914ff63b2e845995"
+        },
+        {
+          "seed": 1965211034,
+          "validation_loss": 8.17926025,
+          "seconds": 19.05269679997582,
+          "step": 100,
+          "checkpoint_sha256": "55cfb26e7d576698bdc00c0b30ea6a22a97ec20ea1f08f0e2c899bbb21ed467c"
+        },
+        {
+          "seed": 1978001492,
+          "validation_loss": 8.17930794,
+          "seconds": 18.51318840001477,
+          "step": 100,
+          "checkpoint_sha256": "644eb0741bdef81514d27e76630aefa1d9269a0ef188f647481d0f50ceb28cc6"
+        },
+        {
+          "seed": 1699310839,
+          "validation_loss": 8.18214226,
+          "seconds": 18.72144399996614,
+          "step": 100,
+          "checkpoint_sha256": "bf56ee7c4b7f563e2624085408199f2dcecd3ffa7a4c79d58eb42a3ad8d8d990"
+        },
+        {
+          "seed": 1680652208,
+          "validation_loss": 8.1829834,
+          "seconds": 18.51037490001181,
+          "step": 100,
+          "checkpoint_sha256": "4cd75e5f8aa605f724c2a9dc32639c4b9de9a4467a890a63dafbc77d759d5592"
+        },
+        {
+          "seed": 542509950,
+          "validation_loss": 8.18330288,
+          "seconds": 18.660289599967655,
+          "step": 100,
+          "checkpoint_sha256": "d1925fffbad87a9b9846124ec097f8cd799e29b0d14b6ad4d98b490c8ec39089"
+        },
+        {
+          "seed": 1040584161,
+          "validation_loss": 8.18332958,
+          "seconds": 19.189379599993117,
+          "step": 100,
+          "checkpoint_sha256": "decb3babcc68aeb6316b7973428cb3c7566d641bc8cfa05fa0a2737a12928244"
+        },
+        {
+          "seed": 1883798168,
+          "validation_loss": 8.18345261,
+          "seconds": 19.073923100018874,
+          "step": 100,
+          "checkpoint_sha256": "7613744f82ed969e62d56b5a1ad34d90b7c2e9d271f366ce7b28cef7316250f0"
+        },
+        {
+          "seed": 1450688680,
+          "validation_loss": 8.18459129,
+          "seconds": 18.653046599996742,
+          "step": 100,
+          "checkpoint_sha256": "c256a05ae3cb760aebdfbee764c75c42a396d8a4167a0281691829a969b717fd"
+        },
+        {
+          "seed": 1280194729,
+          "validation_loss": 8.18555355,
+          "seconds": 20.120778099983,
+          "step": 100,
+          "checkpoint_sha256": "1339aa29fe492447f284a674cb984d9e00dcf8d75fb8c73aac63ba0234142920"
+        },
+        {
+          "seed": 1773462387,
+          "validation_loss": 8.18789101,
+          "seconds": 19.717516999982763,
+          "step": 100,
+          "checkpoint_sha256": "719c5b43eb27ad68d031c4364b5309366d93dec4d64f2c43cf74d7f9bdbdf686"
+        },
+        {
+          "seed": 1886294237,
+          "validation_loss": 8.18804455,
+          "seconds": 19.022658199945,
+          "step": 100,
+          "checkpoint_sha256": "293faa570724bded4f5220c26d16fdca1ced82b1376d21e05a876f4ee6bbde42"
+        },
+        {
+          "seed": 268857308,
+          "validation_loss": 8.18819809,
+          "seconds": 20.89411650004331,
+          "step": 100,
+          "checkpoint_sha256": "03b8ca8ad3ab1bb44bebe326606128d168a5dcc0461a295447c409596924d3ce"
+        },
+        {
+          "seed": 1718736703,
+          "validation_loss": 8.18899727,
+          "seconds": 19.382337699993514,
+          "step": 100,
+          "checkpoint_sha256": "7a80876807142405b1463b3c58fd465a531465e0f0c50339556eb337d525d22e"
+        },
+        {
+          "seed": 381320132,
+          "validation_loss": 8.19173622,
+          "seconds": 18.881714100018144,
+          "step": 100,
+          "checkpoint_sha256": "13e07122f345afdb5c6183a3edb1e692186727db43f9e160e3ee2f419a265e84"
+        },
+        {
+          "seed": 1493623109,
+          "validation_loss": 8.1920929,
+          "seconds": 18.61206369998399,
+          "step": 100,
+          "checkpoint_sha256": "c3b150f1f55dd06d9db453c7e85b8923691ad4513c40c29c450c8f2861695e99"
+        },
+        {
+          "seed": 833108934,
+          "validation_loss": 8.19256306,
+          "seconds": 18.906832300010137,
+          "step": 100,
+          "checkpoint_sha256": "642e9ff269ffff22330eff07e2bbbbb66642f25199bf2d86f01d2c61829f9b41"
+        },
+        {
+          "seed": 225227598,
+          "validation_loss": 8.19457817,
+          "seconds": 18.52903699997114,
+          "step": 100,
+          "checkpoint_sha256": "51e4235b196db33e0759bc1515468dc24899a75a3d530d044187de73c756b140"
+        },
+        {
+          "seed": 1929891995,
+          "validation_loss": 8.19783783,
+          "seconds": 20.126327400037553,
+          "step": 100,
+          "checkpoint_sha256": "e97f86007474e693ea8daad2937826a30d63c15e604bcd05718168f36a8d19cf"
+        },
+        {
+          "seed": 386265680,
+          "validation_loss": 8.19872093,
+          "seconds": 20.59846359997755,
+          "step": 100,
+          "checkpoint_sha256": "1d55499cf1713e6ebc04ae2263480c78c5242efbd972e3cb6553e7bbad471aa3"
+        },
+        {
+          "seed": 1622064526,
+          "validation_loss": 8.19899368,
+          "seconds": 19.298400199972093,
+          "step": 100,
+          "checkpoint_sha256": "8db52384d329c6e06ffa1e9699df7b17f9aa5d1262c00ff7a945eb8a0fd05663"
+        },
+        {
+          "seed": 1151028869,
+          "validation_loss": 8.1998024,
+          "seconds": 18.7430637999787,
+          "step": 100,
+          "checkpoint_sha256": "2b67e5f72d2a632bafb23df83a7c15017a197b11d65953a78caca6f9c0fc123c"
+        },
+        {
+          "seed": 1958900765,
+          "validation_loss": 8.2124939,
+          "seconds": 18.68093749997206,
+          "step": 100,
+          "checkpoint_sha256": "bc1a88a1d54752c1ef69f1e41067ea9cff742ce0e9794258a5d1d4169f81f327"
+        },
+        {
+          "seed": 1732420386,
+          "validation_loss": 8.21701241,
+          "seconds": 18.905692100001033,
+          "step": 100,
+          "checkpoint_sha256": "2eb115a1474ede95d913df414fd1912d062eee9f0bb45b317b4f045f811f3538"
+        },
+        {
+          "seed": 675312117,
+          "validation_loss": 8.22194862,
+          "seconds": 19.222981800034177,
+          "step": 100,
+          "checkpoint_sha256": "12a5b342ad97c83dbc7917e767eaccaa411afdfdc73091063f47d5df433a52c1"
+        },
+        {
+          "seed": 820637178,
+          "validation_loss": 8.22552299,
+          "seconds": 19.652057700033765,
+          "step": 100,
+          "checkpoint_sha256": "3fd73e8e38f7f3fbb46b7192cf810b2df674532b8c2ee22fda841a1f8d2c018c"
+        }
+      ],
+      "survivors": [
+        2119909512,
+        635533607,
+        5187935,
+        1576089754
+      ]
+    }
+  ],
+  "tokenizer_sha256": "3e5e940e00a763ba831773c5a85a092023a4439805b1a5bf9131e7ffdd9ef6b1",
+  "executable_sha256": "bd8e0f9ad62003629d43bc4e3d66963ead958bca787c0d32345471bf11149b08",
+  "sources": [
+    {
+      "path": "C:\\Users\\Administrator\\Downloads\\NTD\\Final\\qed.txt",
+      "sha256": "d632fb2b1c6422333465da35606eb026c2c7e48ea8960aa4ed160cd3a06a6d29",
+      "bytes": 54976346
+    },
+    {
+      "path": "C:\\Users\\Administrator\\Downloads\\NTD\\Final\\full_corpus.txt",
+      "sha256": "befa698b83348cf768ea5313f833e50435ed350cdcdc3bb9c76f8525bab40933",
+      "bytes": 26473556
+    },
+    {
+      "path": "C:\\Users\\Administrator\\Downloads\\NTD\\Final\\simple_wikipedia.txt",
+      "sha256": "291b40800fee70c2ef0d3772bf1528a459b6ddf3a72865e3394260794c7e3049",
+      "bytes": 84743739
+    },
+    {
+      "path": "C:\\Users\\Administrator\\Downloads\\NTD\\Final\\switchboard.txt",
+      "sha256": "9f6eafa53dcd605dd1023752b8613a0a06b5a3df683a5b2da284c331ae5f6fe6",
+      "bytes": 6097790
+    },
+    {
+      "path": "C:\\Users\\Administrator\\Downloads\\NTD\\Final\\bnc_spoken.txt",
+      "sha256": "753cfd7932d277dc3736bf41ca5b76629b935e944b01a4b6e6aae77733a5d0ad",
+      "bytes": 42266089
+    },
+    {
+      "path": "C:\\Users\\Administrator\\Downloads\\NTD\\Final\\h-g-wells-complete.txt",
+      "sha256": "e79d25dedab7616f94134fb87558bd2b4cf1e74ddc1341e32285abe0a69b10ae",
+      "bytes": 31203026
+    },
+    {
+      "path": "C:\\Users\\Administrator\\Downloads\\NTD\\Final\\charles-dickens-complete.txt",
+      "sha256": "f8ef5fec487b472eeb432a2b4637794aabaeb1d2d83cf3b13a2ba347a0490fcc",
+      "bytes": 32719546
+    },
+    {
+      "path": "C:\\Users\\Administrator\\Downloads\\NTD\\Final\\arthur-conan-doyle-complete.txt",
+      "sha256": "b5ce37d68fd9c57a7bd2cb83cc3b21152c1a650e0d451b43c7c66a5ff5b895ca",
+      "bytes": 24746774
+    }
+  ],
+  "results": [
+    {
+      "seed": 2119909512,
+      "validation_loss": 8.13512135,
+      "seconds": 19.09651069995016,
+      "step": 100,
+      "checkpoint_sha256": "cbc2db80392fa71d4e0ee8bd8923a2da091a7786f0834f4e4208f2d4c132f729"
+    },
+    {
+      "seed": 635533607,
+      "validation_loss": 8.14044857,
+      "seconds": 18.501759900012985,
+      "step": 100,
+      "checkpoint_sha256": "36a1b7425f2bd3270f79efdb8292047e219439d6a7f1fc46bf73e782d2a40e79"
+    },
+    {
+      "seed": 5187935,
+      "validation_loss": 8.14269352,
+      "seconds": 82.82196770003065,
+      "step": 100,
+      "checkpoint_sha256": "1bbc752aeb764eda7fea12fd3cca67c65ae84e5e4a2ce5fea7b48f39c42abf8a"
+    },
+    {
+      "seed": 1576089754,
+      "validation_loss": 8.14602184,
+      "seconds": 19.155364600010216,
+      "step": 100,
+      "checkpoint_sha256": "c53891b1138c60c406e92fd34949b5bb146041a21e7ce2774256b340e8afabfc"
+    },
+    {
+      "seed": 1067861729,
+      "validation_loss": 8.15208435,
+      "seconds": 20.77896279998822,
+      "step": 100,
+      "checkpoint_sha256": "f649731092a5d8e626bd522317152ce445b0ddaf11bc26d039ee0a6d9e357a45"
+    },
+    {
+      "seed": 996619397,
+      "validation_loss": 8.1520977,
+      "seconds": 18.91794990003109,
+      "step": 100,
+      "checkpoint_sha256": "c5cb8909af5df505e8051caadb91a63a9bef104633e75d3110714fd9564a5491"
+    },
+    {
+      "seed": 61635612,
+      "validation_loss": 8.15510845,
+      "seconds": 19.827595500042662,
+      "step": 100,
+      "checkpoint_sha256": "1e0fb750a9ccc124912f678a899fc54281a3f8b7e7ff5060b231561b423ddf86"
+    },
+    {
+      "seed": 1401384713,
+      "validation_loss": 8.15581036,
+      "seconds": 18.916497199970763,
+      "step": 100,
+      "checkpoint_sha256": "3290a6c2c9e7eb0cf25ec39ebc2d30ffc08d6a32aac6a295ee3553a8777d85a0"
+    },
+    {
+      "seed": 203189204,
+      "validation_loss": 8.15688133,
+      "seconds": 18.527252199943177,
+      "step": 100,
+      "checkpoint_sha256": "bc54f35521b3e962dc45e351a560374863d2e52d5be1941ae46da79d90877cb6"
+    },
+    {
+      "seed": 594261362,
+      "validation_loss": 8.15958595,
+      "seconds": 18.456377100024838,
+      "step": 100,
+      "checkpoint_sha256": "a0282375f1cdebebe31d21c79994095b36b6c971e551f6e484f108bd5916723f"
+    },
+    {
+      "seed": 184749654,
+      "validation_loss": 8.16461468,
+      "seconds": 19.076317200029735,
+      "step": 100,
+      "checkpoint_sha256": "3e4f43a89b0bc5b658277a44efee9fa14dcd64da543e1e7841b3006433d2f2a8"
+    },
+    {
+      "seed": 315142243,
+      "validation_loss": 8.16555786,
+      "seconds": 19.10630320000928,
+      "step": 100,
+      "checkpoint_sha256": "8e4f3f0c1731f3b075fec1eea2e1f5f4f42bc640b4b12e6941d9e18ee06cb305"
+    },
+    {
+      "seed": 345310136,
+      "validation_loss": 8.16609478,
+      "seconds": 21.84067549998872,
+      "step": 100,
+      "checkpoint_sha256": "a9ce25dcd5d43ed4bee0ccef06a0818140b7e58a2a0252292f9322d1886a3fe5"
+    },
+    {
+      "seed": 724014080,
+      "validation_loss": 8.16633224,
+      "seconds": 18.443485900002997,
+      "step": 100,
+      "checkpoint_sha256": "9059d1955b1413c88ede5da987851597bf86ce6164a7c89aeb17f3414713a76c"
+    },
+    {
+      "seed": 697875132,
+      "validation_loss": 8.16634369,
+      "seconds": 22.463991399970837,
+      "step": 100,
+      "checkpoint_sha256": "cb487d764a9f73734c3e2e07ccdc2a4bf50fe5e2ebc3d4b9c459e3869216f821"
+    },
+    {
+      "seed": 2139411804,
+      "validation_loss": 8.16919422,
+      "seconds": 18.480278700008057,
+      "step": 100,
+      "checkpoint_sha256": "9ead85726cbc242e3c6414286913279e7694d1f7493fde3602d6e22cfc26ea62"
+    },
+    {
+      "seed": 741575616,
+      "validation_loss": 8.17045403,
+      "seconds": 21.33994710003026,
+      "step": 100,
+      "checkpoint_sha256": "86207a33998fff4af0a8723888bc6d1578275b8b530a8a106c1923ff8a8b215a"
+    },
+    {
+      "seed": 1042429981,
+      "validation_loss": 8.17505932,
+      "seconds": 19.436207599996123,
+      "step": 100,
+      "checkpoint_sha256": "55baa41fb2142f46f3c6ae03ed909c49812dc7a0bbcdebf380ef9cdcd386ec29"
+    },
+    {
+      "seed": 780000030,
+      "validation_loss": 8.17580509,
+      "seconds": 21.631096600031015,
+      "step": 100,
+      "checkpoint_sha256": "20a73e9d4efbc07985a92684009b3f2c4a9036b53d3dcfa6e9ff9a2fd3210985"
+    },
+    {
+      "seed": 1088589023,
+      "validation_loss": 8.1759758,
+      "seconds": 19.638731400016695,
+      "step": 100,
+      "checkpoint_sha256": "fac01a046fe8f5c0b6d255642aaa2bf5d11cc129d3f83d837bc08c503fd34481"
+    },
+    {
+      "seed": 1386341908,
+      "validation_loss": 8.17605782,
+      "seconds": 18.50061360001564,
+      "step": 100,
+      "checkpoint_sha256": "22b1fcfa13eb986a1a4169f2b0847226e8fe2d820f4ebe7baafc58695369d452"
+    },
+    {
+      "seed": 1677952736,
+      "validation_loss": 8.17672253,
+      "seconds": 19.09207429998787,
+      "step": 100,
+      "checkpoint_sha256": "83f58f77e418643c3ad73590eaa49f1a996e48ccae0284338919ed6c66d6ee77"
+    },
+    {
+      "seed": 65343447,
+      "validation_loss": 8.17691422,
+      "seconds": 18.598605400009546,
+      "step": 100,
+      "checkpoint_sha256": "312d3272b463bbd548e7dc6cf7072dd9e6dc3f25af7a64cf5875e3a9d9bd6df7"
+    },
+    {
+      "seed": 1387330745,
+      "validation_loss": 8.17703915,
+      "seconds": 18.778279699967243,
+      "step": 100,
+      "checkpoint_sha256": "a43ced1db016ba51841e8453798c77bffbae807564b54f5cbcd84c1c7316650c"
+    },
+    {
+      "seed": 1382915933,
+      "validation_loss": 8.17721939,
+      "seconds": 18.681399599998258,
+      "step": 100,
+      "checkpoint_sha256": "2e5243e1334d7455a84e12f5f900dcbae06d27a47150e9ef914ff63b2e845995"
+    },
+    {
+      "seed": 1965211034,
+      "validation_loss": 8.17926025,
+      "seconds": 19.05269679997582,
+      "step": 100,
+      "checkpoint_sha256": "55cfb26e7d576698bdc00c0b30ea6a22a97ec20ea1f08f0e2c899bbb21ed467c"
+    },
+    {
+      "seed": 1978001492,
+      "validation_loss": 8.17930794,
+      "seconds": 18.51318840001477,
+      "step": 100,
+      "checkpoint_sha256": "644eb0741bdef81514d27e76630aefa1d9269a0ef188f647481d0f50ceb28cc6"
+    },
+    {
+      "seed": 1699310839,
+      "validation_loss": 8.18214226,
+      "seconds": 18.72144399996614,
+      "step": 100,
+      "checkpoint_sha256": "bf56ee7c4b7f563e2624085408199f2dcecd3ffa7a4c79d58eb42a3ad8d8d990"
+    },
+    {
+      "seed": 1680652208,
+      "validation_loss": 8.1829834,
+      "seconds": 18.51037490001181,
+      "step": 100,
+      "checkpoint_sha256": "4cd75e5f8aa605f724c2a9dc32639c4b9de9a4467a890a63dafbc77d759d5592"
+    },
+    {
+      "seed": 542509950,
+      "validation_loss": 8.18330288,
+      "seconds": 18.660289599967655,
+      "step": 100,
+      "checkpoint_sha256": "d1925fffbad87a9b9846124ec097f8cd799e29b0d14b6ad4d98b490c8ec39089"
+    },
+    {
+      "seed": 1040584161,
+      "validation_loss": 8.18332958,
+      "seconds": 19.189379599993117,
+      "step": 100,
+      "checkpoint_sha256": "decb3babcc68aeb6316b7973428cb3c7566d641bc8cfa05fa0a2737a12928244"
+    },
+    {
+      "seed": 1883798168,
+      "validation_loss": 8.18345261,
+      "seconds": 19.073923100018874,
+      "step": 100,
+      "checkpoint_sha256": "7613744f82ed969e62d56b5a1ad34d90b7c2e9d271f366ce7b28cef7316250f0"
+    },
+    {
+      "seed": 1450688680,
+      "validation_loss": 8.18459129,
+      "seconds": 18.653046599996742,
+      "step": 100,
+      "checkpoint_sha256": "c256a05ae3cb760aebdfbee764c75c42a396d8a4167a0281691829a969b717fd"
+    },
+    {
+      "seed": 1280194729,
+      "validation_loss": 8.18555355,
+      "seconds": 20.120778099983,
+      "step": 100,
+      "checkpoint_sha256": "1339aa29fe492447f284a674cb984d9e00dcf8d75fb8c73aac63ba0234142920"
+    },
+    {
+      "seed": 1773462387,
+      "validation_loss": 8.18789101,
+      "seconds": 19.717516999982763,
+      "step": 100,
+      "checkpoint_sha256": "719c5b43eb27ad68d031c4364b5309366d93dec4d64f2c43cf74d7f9bdbdf686"
+    },
+    {
+      "seed": 1886294237,
+      "validation_loss": 8.18804455,
+      "seconds": 19.022658199945,
+      "step": 100,
+      "checkpoint_sha256": "293faa570724bded4f5220c26d16fdca1ced82b1376d21e05a876f4ee6bbde42"
+    },
+    {
+      "seed": 268857308,
+      "validation_loss": 8.18819809,
+      "seconds": 20.89411650004331,
+      "step": 100,
+      "checkpoint_sha256": "03b8ca8ad3ab1bb44bebe326606128d168a5dcc0461a295447c409596924d3ce"
+    },
+    {
+      "seed": 1718736703,
+      "validation_loss": 8.18899727,
+      "seconds": 19.382337699993514,
+      "step": 100,
+      "checkpoint_sha256": "7a80876807142405b1463b3c58fd465a531465e0f0c50339556eb337d525d22e"
+    },
+    {
+      "seed": 381320132,
+      "validation_loss": 8.19173622,
+      "seconds": 18.881714100018144,
+      "step": 100,
+      "checkpoint_sha256": "13e07122f345afdb5c6183a3edb1e692186727db43f9e160e3ee2f419a265e84"
+    },
+    {
+      "seed": 1493623109,
+      "validation_loss": 8.1920929,
+      "seconds": 18.61206369998399,
+      "step": 100,
+      "checkpoint_sha256": "c3b150f1f55dd06d9db453c7e85b8923691ad4513c40c29c450c8f2861695e99"
+    },
+    {
+      "seed": 833108934,
+      "validation_loss": 8.19256306,
+      "seconds": 18.906832300010137,
+      "step": 100,
+      "checkpoint_sha256": "642e9ff269ffff22330eff07e2bbbbb66642f25199bf2d86f01d2c61829f9b41"
+    },
+    {
+      "seed": 225227598,
+      "validation_loss": 8.19457817,
+      "seconds": 18.52903699997114,
+      "step": 100,
+      "checkpoint_sha256": "51e4235b196db33e0759bc1515468dc24899a75a3d530d044187de73c756b140"
+    },
+    {
+      "seed": 1929891995,
+      "validation_loss": 8.19783783,
+      "seconds": 20.126327400037553,
+      "step": 100,
+      "checkpoint_sha256": "e97f86007474e693ea8daad2937826a30d63c15e604bcd05718168f36a8d19cf"
+    },
+    {
+      "seed": 386265680,
+      "validation_loss": 8.19872093,
+      "seconds": 20.59846359997755,
+      "step": 100,
+      "checkpoint_sha256": "1d55499cf1713e6ebc04ae2263480c78c5242efbd972e3cb6553e7bbad471aa3"
+    },
+    {
+      "seed": 1622064526,
+      "validation_loss": 8.19899368,
+      "seconds": 19.298400199972093,
+      "step": 100,
+      "checkpoint_sha256": "8db52384d329c6e06ffa1e9699df7b17f9aa5d1262c00ff7a945eb8a0fd05663"
+    },
+    {
+      "seed": 1151028869,
+      "validation_loss": 8.1998024,
+      "seconds": 18.7430637999787,
+      "step": 100,
+      "checkpoint_sha256": "2b67e5f72d2a632bafb23df83a7c15017a197b11d65953a78caca6f9c0fc123c"
+    },
+    {
+      "seed": 1958900765,
+      "validation_loss": 8.2124939,
+      "seconds": 18.68093749997206,
+      "step": 100,
+      "checkpoint_sha256": "bc1a88a1d54752c1ef69f1e41067ea9cff742ce0e9794258a5d1d4169f81f327"
+    },
+    {
+      "seed": 1732420386,
+      "validation_loss": 8.21701241,
+      "seconds": 18.905692100001033,
+      "step": 100,
+      "checkpoint_sha256": "2eb115a1474ede95d913df414fd1912d062eee9f0bb45b317b4f045f811f3538"
+    },
+    {
+      "seed": 675312117,
+      "validation_loss": 8.22194862,
+      "seconds": 19.222981800034177,
+      "step": 100,
+      "checkpoint_sha256": "12a5b342ad97c83dbc7917e767eaccaa411afdfdc73091063f47d5df433a52c1"
+    },
+    {
+      "seed": 820637178,
+      "validation_loss": 8.22552299,
+      "seconds": 19.652057700033765,
+      "step": 100,
+      "checkpoint_sha256": "3fd73e8e38f7f3fbb46b7192cf810b2df674532b8c2ee22fda841a1f8d2c018c"
+    }
+  ],
+  "selected_seeds": [
+    2119909512,
+    635533607,
+    5187935,
+    1576089754
+  ],
+  "validation_token_hash": "44c9f74a5d0ddc96",
+  "heldout": "44c9f74a5d0ddc96"
+}

@@ -1,0 +1,11 @@
+{
+  "schema_version": 1, "stop_reason": "step_limit",
+  "initial_step": 0, "final_step": 100, "requested_steps": 100,
+  "time_limit_seconds": 0, "segment_wall_seconds": 12.012930399971083, "paused_seconds": 0,
+  "segment_targets": 51200, "counted_targets": 51200, "uncounted_steps": 0,
+  "final_train_loss": 8.18990898, "final_validation_loss": 8.18789101,
+  "segment_best": {"step": 100, "loss": 8.18789101},
+  "comparable_best": {"step": 100, "loss": 8.18789101, "file": "minima.best.1d966d710069e2bf.model"},
+  "checkpoint": "84bd84bb079309d8",
+  "clipped_updates": 100
+}

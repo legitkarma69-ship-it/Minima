@@ -395,3 +395,5 @@ runs/evidence/
 # G7 local experiment queues
 runs/queue/
 runs/queue-ci/
+/data/britannica.txt
+checkpoints/minima.model
