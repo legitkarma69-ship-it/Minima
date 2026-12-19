@@ -1,3 +1,4 @@
+#include "platform.h"
 #include "tokenizer.h"
 #include "util.h"
 #include <string.h>
@@ -6,8 +7,6 @@
 #include <limits.h>
 #include <time.h>
 
-#include <io.h>
-#include <windows.h>
 
 // ------------------------------------------------------------------
 // Internal helpers

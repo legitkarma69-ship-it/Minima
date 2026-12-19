@@ -1,3 +1,4 @@
+#include "platform.h"
 #include "arena.h"
 #include "util.h"
 #include "tokenizer.h"
@@ -25,15 +26,12 @@
 #include <math.h>
 #include <errno.h>
 #include <time.h>
-#include <io.h>
 #include <fcntl.h>
-#include <share.h>
 #include <sys/stat.h>
-#include <direct.h>
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
+#ifdef _WIN32
 #include <psapi.h>
 #pragma comment(lib, "Psapi.lib")
+#endif
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -238,11 +236,16 @@ static const char* corpus_mix_name(CorpusMixMode mode) {
    belong to this invocation; failures leave visible artifacts rather than
    allowing later runs to silently attach different metadata. */
 static bool reserve_new_file(const char* path) {
+#ifdef _WIN32
     int fd = -1;
     if (_sopen_s(&fd, path, _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY,
             _SH_DENYRW, _S_IREAD | _S_IWRITE) != 0)
         return false;
     return _close(fd) == 0;
+#else
+    int fd=open(path,O_WRONLY|O_CREAT|O_EXCL,0600);
+    return fd>=0 && close(fd)==0;
+#endif
 }
 
 static bool reserve_run_outputs(const char* metrics_path) {
@@ -263,12 +266,13 @@ static bool reserve_run_outputs(const char* metrics_path) {
 /* Reuse one encoded partition at a time. Source split, EOS boundaries and
    training identity checks still run on every invocation. */
 static bool cache_room(const char* dir,uint64_t cap,uint64_t bytes) {
+#ifdef _WIN32
     ULARGE_INTEGER free_space;
     if(bytes>cap || !GetDiskFreeSpaceExA(dir,&free_space,NULL,NULL) ||
         free_space.QuadPart<bytes+64ULL*1024*1024) return false;
     if(cap==UINT64_MAX) return true;
     char pattern[4096];
-    if(_snprintf_s(pattern,sizeof(pattern),_TRUNCATE,"%s\\tokens-v1-*.bin",dir)<0) return false;
+    if(_snprintf_s(pattern,sizeof(pattern),_TRUNCATE,"%s/tokens-v1-*.bin",dir)<0) return false;
     WIN32_FIND_DATAA entry;
     HANDLE search=FindFirstFileA(pattern,&entry);
     if(search==INVALID_HANDLE_VALUE) return GetLastError()==ERROR_FILE_NOT_FOUND;
@@ -281,6 +285,26 @@ static bool cache_room(const char* dir,uint64_t cap,uint64_t bytes) {
     if(ok && GetLastError()!=ERROR_NO_MORE_FILES) ok=false;
     FindClose(search);
     return ok;
+#else
+    uint64_t available;
+    if(bytes>cap || !platform_space(dir,&available) || available<bytes ||
+       available-bytes<64ULL*1024*1024) return false;
+    DIR* d=opendir(dir);
+    if(!d) return false;
+    bool ok=true;
+    for (;;) {
+        errno=0;
+        struct dirent* e=readdir(d);
+        if (!e) { ok=errno==0; break; }
+        if (strncmp(e->d_name,"tokens-v1-",10)) continue;
+        struct stat st;
+        if (fstatat(dirfd(d),e->d_name,&st,0) || (uint64_t)st.st_size>cap-bytes) { ok=false; break; }
+        bytes+=st.st_size;
+    }
+    closedir(d);
+    return ok;
+#endif
+
 }
 
 static int encode_partition(const char* dir, uint64_t cap, uint64_t tokenizer_hash, const Tokenizer* tok,
@@ -289,7 +313,7 @@ static int encode_partition(const char* dir, uint64_t cap, uint64_t tokenizer_ha
     uint64_t key=hash_bytes(tokenizer_hash,&length,sizeof(length));
     key=hash_bytes(key,text,length);
     char path[4096], tmp[4096];
-    if (_snprintf_s(path,sizeof(path),_TRUNCATE,"%s\\tokens-v1-%016llx.bin",dir,
+    if (_snprintf_s(path,sizeof(path),_TRUNCATE,"%s/tokens-v1-%016llx.bin",dir,
             (unsigned long long)key)<0)
         return corpus_encode_training_source(tok,text,length,ids,capacity,chat);
     uint64_t h[5]={0};
@@ -408,9 +432,13 @@ static bool write_run_metadata(const char* metrics_path,
     write_json_string(file, metrics_path);
     META_PRINT(",\n  \"tokenizer_hash\": \"%016llx\",\n  \"resumed\": %s,\n",
         (unsigned long long)tokenizer_hash, resumed ? "true" : "false");
+#ifdef _WIN32
     MEMORYSTATUSEX ram={0};
     ram.dwLength=sizeof(ram);
     GlobalMemoryStatusEx(&ram);
+#else
+    struct { uint64_t ullTotalPhys; } ram={(uint64_t)sysconf(_SC_PHYS_PAGES)*sysconf(_SC_PAGESIZE)};
+#endif
     META_PRINT("  \"hardware\": {\"logical_cpus\": %lu, \"physical_bytes\": %llu, \"avx2\": %d, \"fma\": %d},\n",
         (unsigned long)GetActiveProcessorCount(ALL_PROCESSOR_GROUPS),(unsigned long long)ram.ullTotalPhys,
         minima_cpu_avx2_available(),minima_cpu_fma_available());
@@ -486,10 +514,7 @@ static bool write_run_metadata(const char* metrics_path,
     return true;
 }
 
-static int parse_arguments(int argc, char** argv, bool* resume,
-    bool* diagnostics_only, int* steps, const char** corpus_paths, TrainOptions* o) {
-    int path_count = 0;
-    *resume = false; *diagnostics_only = false; *steps = DEFAULT_STEPS;
+static void default_options(TrainOptions* o) {
     ModelConfig default_model=MODEL_CONFIG_DEFAULT;
     o->model=default_model;
     o->accumulation_steps=1; o->batch_size=DEFAULT_BATCH_SIZE; o->sequence_length=DEFAULT_SEQUENCE_LENGTH;
@@ -519,7 +544,189 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     o->learning_rate_explicit=false;
     o->total_steps=DEFAULT_TOTAL_STEPS; o->total_steps_explicit=false;
     o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false; o->allow_training_change=false; o->learning_baseline=false; o->profile_kernels=false; o->time_limit_seconds=0; o->gradient_diagnostics=false; o->cpu_backend=NULL; o->cpu_tune=false; o->retune=false; o->adaptive_clip=false;
+}
 
+static void validate_options(TrainOptions* o, bool* resume, bool* diagnostics_only,
+    int* steps, int path_count) {
+        if (o->verify_checkpoint && (o->assistant_records || o->score_bytes))
+            die("--verify-checkpoint is read-only");
+        if (o->verify_checkpoint || o->assistant_records || o->score_bytes) {
+            if (!*resume || path_count || o->chat_mode || o->preflight_only || *diagnostics_only || o->evaluation_protocol ||
+                o->total_steps_explicit || o->use_existing_tokenizer || o->tokenizer_only || o->extension_steps ||
+                o->trial_clip>=0 || o->accumulation_steps!=1 || o->batch_size!=1)
+                die("Isolated checkpoint labs require --resume --batch-size 1 and no ordinary training inputs");
+            o->chat_mode=true; // checkpoint-only startup, no ordinary corpus fit or archive rotation
+        }
+        if (o->extension_percent && !o->extension_steps)
+            die("--extension-percent requires --extend-schedule");
+        if (o->extension_steps) {
+            if (!*resume || *diagnostics_only || o->preflight_only || o->chat_mode || o->tokenizer_only ||
+                o->total_steps_explicit || o->allow_training_change || !path_count)
+                die("--extend-schedule requires a training resume with explicit unchanged inputs and no --total-steps");
+            if (*steps > o->extension_steps) die("--steps exceeds the requested extension");
+            if (!o->extension_percent) o->extension_percent=10;
+        }
+        if (o->expanded_windows && (!*diagnostics_only || !*resume || !path_count ||
+                o->chat_mode || o->preflight_only || o->learning_baseline))
+            die("--expanded-validation requires --resume --diagnostics-only and explicit corpus files");
+        if (o->trial_seed && (o->trial_clip < 0 || !o->extension_steps))
+            die("--trial-seed requires a private cosine clipping trial");
+        if (o->trial_clip >= 0 && (!*resume || o->allow_training_change || o->chat_mode ||
+                *diagnostics_only || o->preflight_only || o->tokenizer_only || o->total_steps_explicit ||
+                o->learning_rate_explicit || *steps < 1 || *steps > (o->trial_seed?10000:2000) || !path_count))
+            die("--trial-clip requires an isolated resume with explicit corpus and 1-2000 trial steps (up to 10000 for seeded repeats)");
+        if(o->time_limit_seconds && (o->chat_mode || o->tokenizer_only || *diagnostics_only))
+            die("--time-limit-seconds requires training mode");
+        if (o->gradient_diagnostics && (o->chat_mode || o->tokenizer_only || o->preflight_only || *diagnostics_only))
+            die("--gradient-diagnostics requires training mode");
+        if (o->adaptive_clip) {
+            if (o->chat_mode || o->preflight_only || o->tokenizer_only || *diagnostics_only ||
+                o->grad_clip_norm<=0 || o->trial_clip==0)
+                die("--adaptive-clip requires training and a positive clip setting");
+            o->gradient_diagnostics=true;
+        }
+        if (o->cpu_tune) {
+            if (o->chat_mode || o->tokenizer_only || o->preflight_only || *diagnostics_only || o->trial_clip>=0)
+                die("--cpu-tune requires ordinary training");
+            if (o->cpu_backend && strcmp(o->cpu_backend,"auto"))
+                die("--cpu-tune requires --cpu-backend auto");
+            o->cpu_backend="auto";
+    #ifndef MINIMA_CAN_TUNE
+            die("--cpu-tune requires the x64 Release OpenMP build");
+    #endif
+        }
+        if (o->profile_kernels && (o->chat_mode || o->tokenizer_only || o->preflight_only || *diagnostics_only))
+            die("--profile-kernels requires training mode");
+        if (o->learning_baseline && (o->chat_mode || o->tokenizer_only || o->preflight_only))
+            die("--learning-baseline requires training or diagnostics-only mode");
+        if (o->allow_training_change && (!*resume || o->chat_mode || *diagnostics_only))
+            die("--allow-training-change requires a training resume");
+        if (o->chat_mode && !*resume) die("--chat requires --resume");
+        if (o->evaluation_protocol && !o->chat_mode) die("--evaluation-protocol requires --chat");
+        if (o->tokenizer_only && (*resume || o->chat_mode || *diagnostics_only || o->use_existing_tokenizer))
+            die("--retrain-tokenizer-only cannot be combined with resume, chat, diagnostics-only, or --use-existing-tokenizer");
+        if (o->use_existing_tokenizer && (*resume || o->chat_mode || *diagnostics_only))
+            die("--use-existing-tokenizer is for fresh training only");
+        if (o->min_new_tokens > o->max_new_tokens)
+            die("--min-new-tokens cannot exceed --max-new-tokens");
+
+        if (o->optimizer == OPTIMIZER_LION) {
+            if (!o->beta1_explicit) o->beta1 = 0.95f;
+            if (!o->beta2_explicit) o->beta2 = 0.98f;
+            if (!o->learning_rate_explicit) o->learning_rate = DEFAULT_LION_LR;
+            if (!o->weight_decay_explicit)
+                o->weight_decay = DEFAULT_LION_WEIGHT_DECAY;
+        }
+        if (*diagnostics_only) {
+            if (!*resume)
+                die("--diagnostics-only requires --resume");
+            *steps = 0;
+        }
+}
+
+static bool parse_numeric_option(int argc, char** argv, int* index, TrainOptions* o, int* steps) {
+    int i = *index;
+    if (strcmp(argv[i], "--steps") == 0 ||
+        strcmp(argv[i], "--warmup") == 0 ||
+        strcmp(argv[i], "--total-steps") == 0 ||
+        strcmp(argv[i], "--log-interval") == 0 ||
+        strcmp(argv[i], "--validation-batches") == 0 ||
+        strcmp(argv[i], "--validation-interval") == 0 ||
+        strcmp(argv[i], "--checkpoint-interval") == 0 ||
+        strcmp(argv[i], "--checkpoint-retention") == 0 ||
+        strcmp(argv[i], "--seed") == 0 ||
+        strcmp(argv[i], "--tokenizer-sample-bytes") == 0 ||
+        strcmp(argv[i], "--threads") == 0 ||
+        strcmp(argv[i], "--memory-budget-gb") == 0 ||
+        strcmp(argv[i], "--vocab-size") == 0 ||
+        strcmp(argv[i], "--dim") == 0 ||
+        strcmp(argv[i], "--layers") == 0 ||
+        strcmp(argv[i], "--heads") == 0 ||
+        strcmp(argv[i], "--ffn-dim") == 0 ||
+        strcmp(argv[i], "--max-seq") == 0 ||
+        strcmp(argv[i], "--accumulation-steps") == 0 ||
+        strcmp(argv[i], "--batch-size") == 0 ||
+        strcmp(argv[i], "--sequence-length") == 0) {
+        const char* opt=argv[i];
+        if (++i >= argc) die("%s requires a value", opt);
+        long lo=1, hi=INT_MAX;
+        if(strcmp(opt,"--validation-batches")==0)hi=4096;
+        if(strcmp(opt,"--checkpoint-retention")==0) { lo=0; hi=20; }
+        if (strcmp(opt,"--seed")==0) { lo=0; hi=LONG_MAX; }
+        if (strcmp(opt,"--tokenizer-sample-bytes")==0) { lo=4096; hi=4194304; }
+        if (strcmp(opt,"--threads")==0) { lo=0; hi=256; }
+        if (strcmp(opt,"--memory-budget-gb")==0) { lo=0; hi=64; }
+        if (strcmp(opt,"--vocab-size")==0) { lo=260; hi=MODEL_MAX_VOCAB_SIZE; }
+        if (strcmp(opt,"--dim")==0) { lo=1; hi=512; }
+        if (strcmp(opt,"--layers")==0) { lo=1; hi=16; }
+        if (strcmp(opt,"--heads")==0) { lo=1; hi=32; }
+        if (strcmp(opt,"--ffn-dim")==0) { lo=1; hi=1024; }
+        if (strcmp(opt,"--max-seq")==0) { lo=32; hi=512; }
+        if (strcmp(opt,"--accumulation-steps")==0) { lo=1; hi=64; }
+        if (strcmp(opt,"--batch-size")==0) { lo=1; hi=16; }
+        if (strcmp(opt,"--sequence-length")==0) { lo=8; hi=512; }
+        long v=parse_long_value(opt,argv[i],lo,hi);
+        if (strcmp(opt,"--steps")==0) *steps=(int)v;
+        else if (strcmp(opt,"--total-steps")==0) { o->total_steps=(int)v; o->total_steps_explicit=true; }
+        else if (strcmp(opt,"--warmup")==0) o->warmup_steps=(int)v;
+        else if (strcmp(opt,"--log-interval")==0) o->log_interval=(int)v;
+        else if (strcmp(opt,"--validation-batches")==0) o->validation_batches=(int)v;
+        else if (strcmp(opt,"--validation-interval")==0) o->validation_interval=(int)v;
+        else if (strcmp(opt,"--checkpoint-interval")==0) o->checkpoint_interval=(int)v;
+        else if (strcmp(opt,"--checkpoint-retention")==0) o->checkpoint_retention=(int)v;
+        else if (strcmp(opt,"--seed")==0) o->seed=(uint64_t)v;
+        else if (strcmp(opt,"--vocab-size")==0) o->model.vocab_size=(int)v;
+        else if (strcmp(opt,"--dim")==0) o->model.dim=(int)v;
+        else if (strcmp(opt,"--layers")==0) o->model.n_layers=(int)v;
+        else if (strcmp(opt,"--heads")==0) o->model.n_heads=(int)v;
+        else if (strcmp(opt,"--ffn-dim")==0) o->model.ffn_dim=(int)v;
+        else if (strcmp(opt,"--max-seq")==0) o->model.max_seq=(int)v;
+        else if (strcmp(opt,"--accumulation-steps")==0) o->accumulation_steps=(int)v;
+        else if (strcmp(opt,"--batch-size")==0) o->batch_size=(int)v;
+        else if (strcmp(opt,"--sequence-length")==0) o->sequence_length=(int)v;
+        else if (strcmp(opt,"--threads")==0) o->threads=(int)v;
+        else if (strcmp(opt,"--memory-budget-gb")==0) o->memory_budget_gb=(int)v;
+        else o->tokenizer_sample_bytes=(size_t)v;
+    }
+    else if (strcmp(argv[i], "--top-k") == 0 || strcmp(argv[i], "--max-new-tokens") == 0 ||
+        strcmp(argv[i], "--min-new-tokens") == 0 || strcmp(argv[i], "--no-repeat-ngram") == 0 ||
+        strcmp(argv[i], "--sampling-seed") == 0) {
+        const char* option=argv[i]; if(++i>=argc)die("%s requires a value",option);
+        long minv = (strcmp(option,"--min-new-tokens")==0 || strcmp(option,"--no-repeat-ngram")==0 || strcmp(option,"--sampling-seed")==0) ? 0 : 1;
+        long maxv = strcmp(option,"--top-k")==0 ? 256 :
+            (strcmp(option,"--no-repeat-ngram")==0 ? 16 :
+             (strcmp(option,"--sampling-seed")==0 ? LONG_MAX : 512));
+        long v=parse_long_value(option,argv[i],minv,maxv);
+        if(strcmp(option,"--top-k")==0)o->top_k=(int)v;
+        else if(strcmp(option,"--max-new-tokens")==0)o->max_new_tokens=(int)v;
+        else if(strcmp(option,"--min-new-tokens")==0)o->min_new_tokens=(int)v;
+        else if(strcmp(option,"--no-repeat-ngram")==0)o->no_repeat_ngram=(int)v;
+        else o->sampling_seed=(uint64_t)v;
+    }
+    else if (strcmp(argv[i], "--temperature") == 0 ||
+        strcmp(argv[i], "--top-p") == 0 ||
+        strcmp(argv[i], "--repetition-penalty") == 0 ||
+        strcmp(argv[i], "--min-p") == 0 ||
+        strcmp(argv[i], "--frequency-penalty") == 0 ||
+        strcmp(argv[i], "--presence-penalty") == 0) {
+        const char* option=argv[i];if(++i>=argc)die("%s requires a value",option);
+        if(strcmp(option,"--temperature")==0)o->temperature=parse_float_value(option,argv[i],0.05f,5.0f);
+        else if(strcmp(option,"--top-p")==0)o->top_p=parse_float_value(option,argv[i],0.01f,1.0f);
+        else if(strcmp(option,"--repetition-penalty")==0)o->repetition_penalty=parse_float_value(option,argv[i],1.0f,3.0f);
+        else if(strcmp(option,"--min-p")==0)o->min_p=parse_float_value(option,argv[i],0.0f,1.0f);
+        else if(strcmp(option,"--frequency-penalty")==0)o->frequency_penalty=parse_float_value(option,argv[i],-2.0f,2.0f);
+        else o->presence_penalty=parse_float_value(option,argv[i],-2.0f,2.0f);
+    }
+    else return false;
+    *index = i;
+    return true;
+}
+
+static int parse_arguments(int argc, char** argv, bool* resume,
+    bool* diagnostics_only, int* steps, const char** corpus_paths, TrainOptions* o) {
+    int path_count = 0;
+    *resume = false; *diagnostics_only = false; *steps = DEFAULT_STEPS;
+    default_options(o);
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
             print_usage(argv[0]);
@@ -562,97 +769,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
             if(++i>=argc) die("--time-limit-seconds requires a value");
             o->time_limit_seconds=(int)parse_long_value("--time-limit-seconds",argv[i],0,INT_MAX);
         }
-        else if (strcmp(argv[i], "--steps") == 0 ||
-            strcmp(argv[i], "--warmup") == 0 ||
-            strcmp(argv[i], "--total-steps") == 0 ||
-            strcmp(argv[i], "--log-interval") == 0 ||
-            strcmp(argv[i], "--validation-batches") == 0 ||
-            strcmp(argv[i], "--validation-interval") == 0 ||
-            strcmp(argv[i], "--checkpoint-interval") == 0 ||
-            strcmp(argv[i], "--checkpoint-retention") == 0 ||
-            strcmp(argv[i], "--seed") == 0 ||
-            strcmp(argv[i], "--tokenizer-sample-bytes") == 0 ||
-            strcmp(argv[i], "--threads") == 0 ||
-            strcmp(argv[i], "--memory-budget-gb") == 0 ||
-            strcmp(argv[i], "--vocab-size") == 0 ||
-            strcmp(argv[i], "--dim") == 0 ||
-            strcmp(argv[i], "--layers") == 0 ||
-            strcmp(argv[i], "--heads") == 0 ||
-            strcmp(argv[i], "--ffn-dim") == 0 ||
-            strcmp(argv[i], "--max-seq") == 0 ||
-            strcmp(argv[i], "--accumulation-steps") == 0 ||
-            strcmp(argv[i], "--batch-size") == 0 ||
-            strcmp(argv[i], "--sequence-length") == 0) {
-            const char* opt=argv[i];
-            if (++i >= argc) die("%s requires a value", opt);
-            long lo=1, hi=INT_MAX;
-            if(strcmp(opt,"--validation-batches")==0)hi=4096;
-            if(strcmp(opt,"--checkpoint-retention")==0) { lo=0; hi=20; }
-            if (strcmp(opt,"--seed")==0) { lo=0; hi=LONG_MAX; }
-            if (strcmp(opt,"--tokenizer-sample-bytes")==0) { lo=4096; hi=4194304; }
-            if (strcmp(opt,"--threads")==0) { lo=0; hi=256; }
-            if (strcmp(opt,"--memory-budget-gb")==0) { lo=0; hi=64; }
-            if (strcmp(opt,"--vocab-size")==0) { lo=260; hi=MODEL_MAX_VOCAB_SIZE; }
-            if (strcmp(opt,"--dim")==0) { lo=1; hi=512; }
-            if (strcmp(opt,"--layers")==0) { lo=1; hi=16; }
-            if (strcmp(opt,"--heads")==0) { lo=1; hi=32; }
-            if (strcmp(opt,"--ffn-dim")==0) { lo=1; hi=1024; }
-            if (strcmp(opt,"--max-seq")==0) { lo=32; hi=512; }
-            if (strcmp(opt,"--accumulation-steps")==0) { lo=1; hi=64; }
-            if (strcmp(opt,"--batch-size")==0) { lo=1; hi=16; }
-            if (strcmp(opt,"--sequence-length")==0) { lo=8; hi=512; }
-            long v=parse_long_value(opt,argv[i],lo,hi);
-            if (strcmp(opt,"--steps")==0) *steps=(int)v;
-            else if (strcmp(opt,"--total-steps")==0) { o->total_steps=(int)v; o->total_steps_explicit=true; }
-            else if (strcmp(opt,"--warmup")==0) o->warmup_steps=(int)v;
-            else if (strcmp(opt,"--log-interval")==0) o->log_interval=(int)v;
-            else if (strcmp(opt,"--validation-batches")==0) o->validation_batches=(int)v;
-            else if (strcmp(opt,"--validation-interval")==0) o->validation_interval=(int)v;
-            else if (strcmp(opt,"--checkpoint-interval")==0) o->checkpoint_interval=(int)v;
-            else if (strcmp(opt,"--checkpoint-retention")==0) o->checkpoint_retention=(int)v;
-            else if (strcmp(opt,"--seed")==0) o->seed=(uint64_t)v;
-            else if (strcmp(opt,"--vocab-size")==0) o->model.vocab_size=(int)v;
-            else if (strcmp(opt,"--dim")==0) o->model.dim=(int)v;
-            else if (strcmp(opt,"--layers")==0) o->model.n_layers=(int)v;
-            else if (strcmp(opt,"--heads")==0) o->model.n_heads=(int)v;
-            else if (strcmp(opt,"--ffn-dim")==0) o->model.ffn_dim=(int)v;
-            else if (strcmp(opt,"--max-seq")==0) o->model.max_seq=(int)v;
-            else if (strcmp(opt,"--accumulation-steps")==0) o->accumulation_steps=(int)v;
-            else if (strcmp(opt,"--batch-size")==0) o->batch_size=(int)v;
-            else if (strcmp(opt,"--sequence-length")==0) o->sequence_length=(int)v;
-            else if (strcmp(opt,"--threads")==0) o->threads=(int)v;
-            else if (strcmp(opt,"--memory-budget-gb")==0) o->memory_budget_gb=(int)v;
-            else o->tokenizer_sample_bytes=(size_t)v;
-        }
-        else if (strcmp(argv[i], "--top-k") == 0 || strcmp(argv[i], "--max-new-tokens") == 0 ||
-            strcmp(argv[i], "--min-new-tokens") == 0 || strcmp(argv[i], "--no-repeat-ngram") == 0 ||
-            strcmp(argv[i], "--sampling-seed") == 0) {
-            const char* option=argv[i]; if(++i>=argc)die("%s requires a value",option);
-            long minv = (strcmp(option,"--min-new-tokens")==0 || strcmp(option,"--no-repeat-ngram")==0 || strcmp(option,"--sampling-seed")==0) ? 0 : 1;
-            long maxv = strcmp(option,"--top-k")==0 ? 256 :
-                (strcmp(option,"--no-repeat-ngram")==0 ? 16 :
-                 (strcmp(option,"--sampling-seed")==0 ? LONG_MAX : 512));
-            long v=parse_long_value(option,argv[i],minv,maxv);
-            if(strcmp(option,"--top-k")==0)o->top_k=(int)v;
-            else if(strcmp(option,"--max-new-tokens")==0)o->max_new_tokens=(int)v;
-            else if(strcmp(option,"--min-new-tokens")==0)o->min_new_tokens=(int)v;
-            else if(strcmp(option,"--no-repeat-ngram")==0)o->no_repeat_ngram=(int)v;
-            else o->sampling_seed=(uint64_t)v;
-        }
-        else if (strcmp(argv[i], "--temperature") == 0 ||
-            strcmp(argv[i], "--top-p") == 0 ||
-            strcmp(argv[i], "--repetition-penalty") == 0 ||
-            strcmp(argv[i], "--min-p") == 0 ||
-            strcmp(argv[i], "--frequency-penalty") == 0 ||
-            strcmp(argv[i], "--presence-penalty") == 0) {
-            const char* option=argv[i];if(++i>=argc)die("%s requires a value",option);
-            if(strcmp(option,"--temperature")==0)o->temperature=parse_float_value(option,argv[i],0.05f,5.0f);
-            else if(strcmp(option,"--top-p")==0)o->top_p=parse_float_value(option,argv[i],0.01f,1.0f);
-            else if(strcmp(option,"--repetition-penalty")==0)o->repetition_penalty=parse_float_value(option,argv[i],1.0f,3.0f);
-            else if(strcmp(option,"--min-p")==0)o->min_p=parse_float_value(option,argv[i],0.0f,1.0f);
-            else if(strcmp(option,"--frequency-penalty")==0)o->frequency_penalty=parse_float_value(option,argv[i],-2.0f,2.0f);
-            else o->presence_penalty=parse_float_value(option,argv[i],-2.0f,2.0f);
-        }
+        else if (parse_numeric_option(argc, argv, &i, o, steps)) continue;
         else if (strcmp(argv[i], "--lr-schedule") == 0) {
             if(++i>=argc)die("--lr-schedule requires cosine or constant");
             if(strcmp(argv[i],"cosine")!=0 && strcmp(argv[i],"constant")!=0)
@@ -764,80 +881,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
             corpus_paths[path_count++] = argv[i];
         }
     }
-    if (o->verify_checkpoint && (o->assistant_records || o->score_bytes))
-        die("--verify-checkpoint is read-only");
-    if (o->verify_checkpoint || o->assistant_records || o->score_bytes) {
-        if (!*resume || path_count || o->chat_mode || o->preflight_only || *diagnostics_only || o->evaluation_protocol ||
-            o->total_steps_explicit || o->use_existing_tokenizer || o->tokenizer_only || o->extension_steps ||
-            o->trial_clip>=0 || o->accumulation_steps!=1 || o->batch_size!=1)
-            die("Isolated checkpoint labs require --resume --batch-size 1 and no ordinary training inputs");
-        o->chat_mode=true; // checkpoint-only startup, no ordinary corpus fit or archive rotation
-    }
-    if (o->extension_percent && !o->extension_steps)
-        die("--extension-percent requires --extend-schedule");
-    if (o->extension_steps) {
-        if (!*resume || *diagnostics_only || o->preflight_only || o->chat_mode || o->tokenizer_only ||
-            o->total_steps_explicit || o->allow_training_change || !path_count)
-            die("--extend-schedule requires a training resume with explicit unchanged inputs and no --total-steps");
-        if (*steps > o->extension_steps) die("--steps exceeds the requested extension");
-        if (!o->extension_percent) o->extension_percent=10;
-    }
-    if (o->expanded_windows && (!*diagnostics_only || !*resume || !path_count ||
-            o->chat_mode || o->preflight_only || o->learning_baseline))
-        die("--expanded-validation requires --resume --diagnostics-only and explicit corpus files");
-    if (o->trial_seed && (o->trial_clip < 0 || !o->extension_steps))
-        die("--trial-seed requires a private cosine clipping trial");
-    if (o->trial_clip >= 0 && (!*resume || o->allow_training_change || o->chat_mode ||
-            *diagnostics_only || o->preflight_only || o->tokenizer_only || o->total_steps_explicit ||
-            o->learning_rate_explicit || *steps < 1 || *steps > (o->trial_seed?10000:2000) || !path_count))
-        die("--trial-clip requires an isolated resume with explicit corpus and 1-2000 trial steps (up to 10000 for seeded repeats)");
-    if(o->time_limit_seconds && (o->chat_mode || o->tokenizer_only || *diagnostics_only))
-        die("--time-limit-seconds requires training mode");
-    if (o->gradient_diagnostics && (o->chat_mode || o->tokenizer_only || o->preflight_only || *diagnostics_only))
-        die("--gradient-diagnostics requires training mode");
-    if (o->adaptive_clip) {
-        if (o->chat_mode || o->preflight_only || o->tokenizer_only || *diagnostics_only ||
-            o->grad_clip_norm<=0 || o->trial_clip==0)
-            die("--adaptive-clip requires training and a positive clip setting");
-        o->gradient_diagnostics=true;
-    }
-    if (o->cpu_tune) {
-        if (o->chat_mode || o->tokenizer_only || o->preflight_only || *diagnostics_only || o->trial_clip>=0)
-            die("--cpu-tune requires ordinary training");
-        if (o->cpu_backend && strcmp(o->cpu_backend,"auto"))
-            die("--cpu-tune requires --cpu-backend auto");
-        o->cpu_backend="auto";
-#ifndef MINIMA_CAN_TUNE
-        die("--cpu-tune requires the x64 Release OpenMP build");
-#endif
-    }
-    if (o->profile_kernels && (o->chat_mode || o->tokenizer_only || o->preflight_only || *diagnostics_only))
-        die("--profile-kernels requires training mode");
-    if (o->learning_baseline && (o->chat_mode || o->tokenizer_only || o->preflight_only))
-        die("--learning-baseline requires training or diagnostics-only mode");
-    if (o->allow_training_change && (!*resume || o->chat_mode || *diagnostics_only))
-        die("--allow-training-change requires a training resume");
-    if (o->chat_mode && !*resume) die("--chat requires --resume");
-    if (o->evaluation_protocol && !o->chat_mode) die("--evaluation-protocol requires --chat");
-    if (o->tokenizer_only && (*resume || o->chat_mode || *diagnostics_only || o->use_existing_tokenizer))
-        die("--retrain-tokenizer-only cannot be combined with resume, chat, diagnostics-only, or --use-existing-tokenizer");
-    if (o->use_existing_tokenizer && (*resume || o->chat_mode || *diagnostics_only))
-        die("--use-existing-tokenizer is for fresh training only");
-    if (o->min_new_tokens > o->max_new_tokens)
-        die("--min-new-tokens cannot exceed --max-new-tokens");
-
-    if (o->optimizer == OPTIMIZER_LION) {
-        if (!o->beta1_explicit) o->beta1 = 0.95f;
-        if (!o->beta2_explicit) o->beta2 = 0.98f;
-        if (!o->learning_rate_explicit) o->learning_rate = DEFAULT_LION_LR;
-        if (!o->weight_decay_explicit)
-            o->weight_decay = DEFAULT_LION_WEIGHT_DECAY;
-    }
-    if (*diagnostics_only) {
-        if (!*resume)
-            die("--diagnostics-only requires --resume");
-        *steps = 0;
-    }
+    validate_options(o, resume, diagnostics_only, steps, path_count);
     return path_count;
 }
 
@@ -846,10 +890,10 @@ static void ensure_checkpoint_storage(const char* directory,
     char* tokenizer_path, size_t tokenizer_capacity,
     char* best_model_path, size_t best_model_capacity, bool read_only) {
     if (!directory || !directory[0] ||
-        _snprintf_s(model_path, model_capacity, _TRUNCATE, "%s\\minima.model", directory) < 0 ||
-        _snprintf_s(tokenizer_path, tokenizer_capacity, _TRUNCATE, "%s\\minima.bpe", directory) < 0 ||
+        _snprintf_s(model_path, model_capacity, _TRUNCATE, "%s/minima.model", directory) < 0 ||
+        _snprintf_s(tokenizer_path, tokenizer_capacity, _TRUNCATE, "%s/minima.bpe", directory) < 0 ||
         _snprintf_s(best_model_path, best_model_capacity, _TRUNCATE,
-            "%s\\minima.segment_best.model", directory) < 0)
+            "%s/minima.segment_best.model", directory) < 0)
         die("checkpoint directory path is invalid or too long");
 
     if (read_only) return;
@@ -887,6 +931,7 @@ static uint64_t preflight_source_bytes(const char* const* paths, size_t count,
     *existing = 0;
     *complete = true;
     for (size_t i = 0; i < count; ++i) {
+#ifdef _WIN32
         WIN32_FILE_ATTRIBUTE_DATA info;
         if (!GetFileAttributesExA(paths[i], GetFileExInfoStandard, &info)) {
             const DWORD error = GetLastError();
@@ -899,6 +944,12 @@ static uint64_t preflight_source_bytes(const char* const* paths, size_t count,
             continue;
         }
         const uint64_t size = ((uint64_t)info.nFileSizeHigh << 32) | info.nFileSizeLow;
+#else
+        struct stat st;
+        if (stat(paths[i],&st)) { if(errno!=ENOENT) *complete=false; continue; }
+        if (!S_ISREG(st.st_mode)) { *complete=false; continue; }
+        const uint64_t size=st.st_size;
+#endif
         if (!size) continue;
         if (size > UINT64_MAX - total) {
             *complete = false;
@@ -911,17 +962,25 @@ static uint64_t preflight_source_bytes(const char* const* paths, size_t count,
 }
 
 static bool preflight_disk_free(const char* directory, uint64_t* bytes) {
+#ifdef _WIN32
     ULARGE_INTEGER available;
     if (!directory || !GetDiskFreeSpaceExA(directory, &available, NULL, NULL))
         return false;
     *bytes = (uint64_t)available.QuadPart;
     return true;
+#else
+    return directory && platform_space(directory,bytes);
+#endif
 }
 
 static bool preflight_temp_free(uint64_t* bytes) {
+#ifdef _WIN32
     char directory[MAX_PATH];
     const DWORD n = GetTempPathA(MAX_PATH, directory);
     return n > 0 && n < MAX_PATH && preflight_disk_free(directory, bytes);
+#else
+    return platform_space("/tmp",bytes);
+#endif
 }
 
 static void report_resource_preflight(const TrainOptions* options,
@@ -994,6 +1053,7 @@ static void report_resource_preflight(const TrainOptions* options,
     }
     if (train && source_bytes >= (uint64_t)INT_MAX)
         printf("WARNING: raw source sizes approach/exceed the current INT_MAX corpus/token mapping envelope; actual usable input is checked by the loader.\n");
+#ifdef _WIN32
     MEMORYSTATUSEX status;
     memset(&status, 0, sizeof(status));
     status.dwLength = sizeof(status);
@@ -1003,6 +1063,9 @@ static void report_resource_preflight(const TrainOptions* options,
         if (managed_plan > (double)status.ullAvailPageFile)
             printf("WARNING: managed allocation planning sum exceeds currently available commit.\n");
     } else printf("  Windows memory availability: unknown\n");
+#else
+    printf("  Available physical memory: %.2f MiB\n",(double)sysconf(_SC_AVPHYS_PAGES)*sysconf(_SC_PAGESIZE)/mib);
+#endif
     uint64_t free_bytes = 0;
     if (train && preflight_temp_free(&free_bytes)) {
         printf("  Temporary volume available: %.2f MiB\n", (double)free_bytes / mib);
@@ -1020,6 +1083,7 @@ static void report_resource_preflight(const TrainOptions* options,
 /* OS counters cover the whole engine process, not just managed arenas.
    Windows maintains the peak working-set/commit counters, so short-lived
    spikes do not depend on a polling interval. */
+#ifdef _WIN32
 static unsigned long long filetime_ticks(FILETIME ft) {
     ULARGE_INTEGER value;
     value.LowPart=ft.dwLowDateTime; value.HighPart=ft.dwHighDateTime;
@@ -1060,6 +1124,206 @@ static void report_process_measurements(void) {
         omp_version,omp_threads,compiler_version,(unsigned int)(sizeof(void*)*8u));
 }
 
+#else
+static void report_process_measurements(void) {
+    struct rusage usage;
+    if (!getrusage(RUSAGE_SELF,&usage))
+        printf("Peak resident bytes: %llu\n",(unsigned long long)usage.ru_maxrss*1024);
+}
+#endif
+static void verify_round_trip(Arena* arena, Model* model, Optim* opt, Rng* rng,
+    Tokenizer* tok, OptimizerType optimizer_type, const char* model_path,
+    const char* tokenizer_path, uint64_t tokenizer_hash) {
+    const int64_t final_step = opt->step;
+    const GradientWindow saved_window=opt->gradients;
+    const bool saved_adaptive=opt->adaptive_clip;
+
+    // ------------------------------------------------------------------
+    // 8. Tokenizer and checkpoint round-trip regression checks
+    // ------------------------------------------------------------------
+    Tokenizer* loaded_tok = (Tokenizer*)arena_alloc(arena, sizeof(Tokenizer));
+    if (!loaded_tok || !tokenizer_load_matching(loaded_tok, arena, tokenizer_path, tokenizer_hash))
+        die("tokenizer round-trip load failed");
+
+    const char* tokenizer_test_text = "The quick brown fox";
+    uint16_t original_ids[64], loaded_ids[64];
+    const int tokenizer_test_len = (int)strlen(tokenizer_test_text);
+    const int original_count = tokenizer_encode(tok,
+        (const uint8_t*)tokenizer_test_text, (size_t)tokenizer_test_len,
+        original_ids, 64);
+    const int loaded_count = tokenizer_encode(loaded_tok,
+        (const uint8_t*)tokenizer_test_text, (size_t)tokenizer_test_len,
+        loaded_ids, 64);
+    if (loaded_tok->vocab_size != tok->vocab_size ||
+        loaded_tok->n_merges != tok->n_merges ||
+        tokenizer_fingerprint(loaded_tok) != tokenizer_hash ||
+        original_count != loaded_count ||
+        memcmp(original_ids, loaded_ids,
+            (size_t)original_count * sizeof(uint16_t)) != 0)
+        die("tokenizer round-trip verification failed");
+
+    printf("Tokenizer round-trip: PASS (vocabulary, merges, encoding)\n");
+
+    /* An undersized output buffer must fail without returning a prefix. */
+    uint16_t capacity_guard[8];
+    for (int i = 0; i < 8; ++i) capacity_guard[i] = 0xBEEFu;
+    const int capacity_result = tokenizer_encode(tok,
+        (const uint8_t*)"123456789", 9, capacity_guard, 8);
+    if (capacity_result != -1)
+        die("tokenizer capacity regression check failed: expected -1");
+    for (int i = 0; i < 8; ++i)
+        if (capacity_guard[i] != 0xBEEFu)
+            die("tokenizer capacity regression check modified output");
+    printf("Tokenizer insufficient-capacity check: PASS (no partial output)\n");
+
+    const float saved_weight = model->tok_emb[0];
+    const float saved_moment = opt->m_tok_emb[0];
+    /* Lion has only a first moment. The verification itself must not
+       dereference absent AdamW variance storage. */
+    const bool has_variance = opt->type == OPTIMIZER_ADAMW;
+    if ((has_variance && !opt->v_tok_emb) || (!has_variance && opt->v_tok_emb))
+        die("checkpoint optimizer variance storage does not match optimizer type");
+    const float saved_variance = has_variance ? opt->v_tok_emb[0] : 0.0f;
+    const uint64_t saved_rng_state = rng->state;
+    const float saved_schedule_lr = opt->schedule_base_lr;
+    const int64_t saved_schedule_total = opt->schedule_total_steps;
+    const int64_t saved_schedule_warmup = opt->schedule_warmup_steps;
+    const int32_t saved_schedule_type = opt->schedule_type;
+    model->tok_emb[0] += 1.0f;
+    opt->m_tok_emb[0] += 1.0f;
+    if (has_variance) opt->v_tok_emb[0] += 1.0f;
+    rng->state ^= 0x55aa55aa55aa55aaULL;
+
+    if (!checkpoint_load(model_path, model, opt,
+        rng, tokenizer_hash))
+        die("checkpoint round-trip load failed");
+    if (model->tok_emb[0] != saved_weight ||
+        opt->m_tok_emb[0] != saved_moment ||
+        opt->type != optimizer_type ||
+        (has_variance ? (!opt->v_tok_emb || opt->v_tok_emb[0] != saved_variance) : opt->v_tok_emb != NULL) ||
+        opt->adaptive_clip!=saved_adaptive || (saved_adaptive && memcmp(&saved_window,&opt->gradients,sizeof(saved_window))) ||
+        opt->step != final_step || rng->state != saved_rng_state ||
+        opt->schedule_base_lr != saved_schedule_lr ||
+        opt->schedule_total_steps != saved_schedule_total ||
+        opt->schedule_warmup_steps != saved_schedule_warmup ||
+        opt->schedule_type != saved_schedule_type)
+        die("checkpoint round-trip verification failed");
+
+    if (opt->schedule_base_lr <= 0.0f || opt->schedule_total_steps <= 0 ||
+        opt->schedule_warmup_steps < 0 ||
+        (opt->schedule_type != 0 && opt->schedule_type != 1))
+        die("checkpoint LR schedule round-trip verification failed");
+    printf("Checkpoint round-trip: PASS (weights, optimizer, step, RNG, LR schedule)\n");
+    printf("Checkpoint compatibility: PASS (model architecture and tokenizer)\n");
+
+    /* A truncated checkpoint must not alter any live destination state. */
+    {
+        FILE* source = fopen(model_path, "rb");
+        FILE* truncated = fopen("minima_truncated.model", "wb");
+        uint8_t prefix[128];
+        size_t bytes = source ? fread(prefix, 1, sizeof(prefix), source) : 0;
+        if (source) fclose(source);
+        if (!truncated || bytes != sizeof(prefix) ||
+            fwrite(prefix, 1, bytes, truncated) != bytes) {
+            if (truncated) fclose(truncated);
+            remove("minima_truncated.model");
+            die("checkpoint atomicity test setup failed");
+        }
+        if (fclose(truncated) != 0) {
+            remove("minima_truncated.model");
+            die("checkpoint atomicity test setup failed");
+        }
+
+        const float guard_weight = model->tok_emb[0];
+        const float guard_moment = opt->m_tok_emb[0];
+        const float guard_variance = has_variance ? opt->v_tok_emb[0] : 0.0f;
+        const float guard_lr = opt->lr;
+        const int64_t guard_step = opt->step;
+        const uint64_t guard_rng = rng->state;
+        const float guard_schedule_lr = opt->schedule_base_lr;
+        const int64_t guard_schedule_total = opt->schedule_total_steps;
+        const int64_t guard_schedule_warmup = opt->schedule_warmup_steps;
+        const int32_t guard_schedule_type = opt->schedule_type;
+        model->tok_emb[0] = guard_weight + 3.0f;
+        opt->m_tok_emb[0] = guard_moment + 4.0f;
+        if (has_variance) opt->v_tok_emb[0] = guard_variance + 5.0f;
+        opt->lr = guard_lr + 0.125f;
+        opt->step = guard_step + 7;
+        rng->state ^= 0x1122334455667788ULL;
+
+        const float expected_weight = model->tok_emb[0];
+        const float expected_moment = opt->m_tok_emb[0];
+        const float expected_variance = has_variance ? opt->v_tok_emb[0] : 0.0f;
+        const float expected_lr = opt->lr;
+        const int64_t expected_step = opt->step;
+        const uint64_t expected_rng = rng->state;
+        const bool rejected = !checkpoint_load("minima_truncated.model",
+            model, opt, rng, tokenizer_hash);
+        const bool unchanged = model->tok_emb[0] == expected_weight &&
+            opt->m_tok_emb[0] == expected_moment &&
+            opt->type == optimizer_type &&
+            (has_variance ? (opt->v_tok_emb && opt->v_tok_emb[0] == expected_variance) : opt->v_tok_emb == NULL) &&
+            opt->lr == expected_lr && opt->step == expected_step &&
+            opt->schedule_base_lr == guard_schedule_lr &&
+            opt->schedule_total_steps == guard_schedule_total &&
+            opt->schedule_warmup_steps == guard_schedule_warmup &&
+            opt->schedule_type == guard_schedule_type && rng->state == expected_rng;
+
+        model->tok_emb[0] = guard_weight;
+        opt->m_tok_emb[0] = guard_moment;
+        if (has_variance && opt->v_tok_emb) opt->v_tok_emb[0] = guard_variance;
+        opt->lr = guard_lr;
+        opt->step = guard_step;
+        rng->state = guard_rng;
+        remove("minima_truncated.model");
+        if (!rejected || !unchanged)
+            die("checkpoint failed-load atomicity regression check failed");
+    }
+    printf("Checkpoint failed-load atomicity: PASS (destination unchanged)\n");
+}
+
+static bool restore_checkpoint(Model* model, Optim* opt, Rng* rng, Arena* arena,
+    OptimizerType* selected, bool explicit_optimizer, bool resume_from_previous,
+    const char* model_path, const char* previous_model_path, uint64_t tokenizer_hash) {
+    OptimizerType optimizer_type = *selected;
+    bool checkpoint_loaded = checkpoint_load(
+        resume_from_previous ? previous_model_path : model_path,
+        model, opt, rng, tokenizer_hash);
+    if (!checkpoint_loaded && !resume_from_previous) {
+        OptimizerType previous_optimizer = optimizer_type;
+        if (checkpoint_read_optimizer_type(previous_model_path,
+                &previous_optimizer)) {
+            if (previous_optimizer != optimizer_type) {
+                if (explicit_optimizer) {
+                    printf("Previous checkpoint uses a different optimizer than the explicit request; skipping archive recovery.\n");
+                } else {
+                    const float recovery_lr = opt->lr;
+                    const float recovery_beta1 = opt->beta1;
+                    const float recovery_beta2 = opt->beta2;
+                    const float recovery_eps = opt->eps;
+                    const float recovery_weight_decay = opt->weight_decay;
+                    if (!optim_init_type(opt, model, arena,
+                            previous_optimizer, recovery_lr,
+                            recovery_beta1, recovery_beta2,
+                            recovery_eps, recovery_weight_decay))
+                        die("could not initialize optimizer for previous checkpoint recovery");
+                    optimizer_type = previous_optimizer;
+                    *selected = previous_optimizer;
+                }
+            }
+            if (previous_optimizer == optimizer_type &&
+                checkpoint_load(previous_model_path, model, opt,
+                    rng, tokenizer_hash)) {
+                resume_from_previous = true;
+                checkpoint_loaded = true;
+            }
+        }
+    }
+    if (!checkpoint_loaded)
+        die("checkpoint load failed: current and previous checkpoint are invalid or incompatible");
+    return resume_from_previous;
+}
+
 int main(int argc, char** argv) {
     /* Keep redirected GUI output responsive instead of fully buffered. */
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -1076,7 +1340,7 @@ int main(int argc, char** argv) {
     char model_path[4096], tokenizer_path[4096], best_model_path[4096];
     char previous_model_path[4096];
     char marker[4096];
-    if(_snprintf_s(marker,sizeof(marker),_TRUNCATE,"%s\\snapshot.json",options.checkpoint_dir)<0)
+    if(_snprintf_s(marker,sizeof(marker),_TRUNCATE,"%s/snapshot.json",options.checkpoint_dir)<0)
         die("Checkpoint folder too long");
     const bool protected_model=_access(marker,0)==0;
     if (protected_model && (!options.chat_mode || options.assistant_records))
@@ -1084,16 +1348,21 @@ int main(int argc, char** argv) {
     ensure_checkpoint_storage(options.checkpoint_dir,
         model_path, sizeof(model_path), tokenizer_path, sizeof(tokenizer_path),
         best_model_path, sizeof(best_model_path), protected_model || options.verify_checkpoint || options.preflight_only || options.expanded_windows || options.trial_clip >= 0);
-    if(_snprintf_s(marker,sizeof(marker),_TRUNCATE,"%s\\run.json",options.checkpoint_dir)<0)
+    if(_snprintf_s(marker,sizeof(marker),_TRUNCATE,"%s/run.json",options.checkpoint_dir)<0)
         die("Run folder too long");
     if (_access(marker,0)==0 && !options.chat_mode && !options.preflight_only && !diagnostics_only) {
+#ifdef _WIN32
         /* Process-lifetime lock, released by Windows even on termination. */
         HANDLE lock=CreateFileA(marker,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL);
         if(lock==INVALID_HANDLE_VALUE) die("Managed run is locked");
         char writer[4096];
-        if(_snprintf_s(writer,sizeof(writer),_TRUNCATE,"%s\\writer.lock",options.checkpoint_dir)<0 ||
+        if(_snprintf_s(writer,sizeof(writer),_TRUNCATE,"%s/writer.lock",options.checkpoint_dir)<0 ||
            CreateFileA(writer,GENERIC_WRITE|DELETE,0,NULL,OPEN_ALWAYS,FILE_FLAG_DELETE_ON_CLOSE,NULL)==INVALID_HANDLE_VALUE)
             die("Managed run already in use or not writable");
+#else
+        int lock=open(marker,O_RDONLY);
+        if(lock<0 || flock(lock,LOCK_EX|LOCK_NB)) die("Managed run is locked");
+#endif
         if(!resume && _access(model_path,0)==0)
             die("Managed run already has a model. Resume it or use New run in Models.");
     }
@@ -1101,7 +1370,7 @@ int main(int argc, char** argv) {
         /* Never start a trial in a normal training directory, even by mistake. */
         if (_access(model_path,0)==0 ||
             _snprintf_s(model_path,sizeof(model_path),_TRUNCATE,
-                "%s\\clip-input.model",options.checkpoint_dir)<0 || _access(model_path,0)!=0)
+                "%s/clip-input.model",options.checkpoint_dir)<0 || _access(model_path,0)!=0)
             die("clip trials require a private clip-input.model and no minima.model");
     }
     const int previous_path_len = snprintf(previous_model_path,
@@ -1636,40 +1905,8 @@ int main(int argc, char** argv) {
             train_sources, train_source_count);
     if (!resume) opt.training_identity = requested_identity;
     if (resume) {
-        bool checkpoint_loaded = checkpoint_load(
-            resume_from_previous ? previous_model_path : model_path,
-            &model, &opt, &rng, tokenizer_hash);
-        if (!checkpoint_loaded && !resume_from_previous) {
-            OptimizerType previous_optimizer = optimizer_type;
-            if (checkpoint_read_optimizer_type(previous_model_path,
-                    &previous_optimizer)) {
-                if (previous_optimizer != optimizer_type) {
-                    if (options.optimizer_explicit) {
-                        printf("Previous checkpoint uses a different optimizer than the explicit request; skipping archive recovery.\n");
-                    } else {
-                        const float recovery_lr = opt.lr;
-                        const float recovery_beta1 = opt.beta1;
-                        const float recovery_beta2 = opt.beta2;
-                        const float recovery_eps = opt.eps;
-                        const float recovery_weight_decay = opt.weight_decay;
-                        if (!optim_init_type(&opt, &model, &arena,
-                                previous_optimizer, recovery_lr,
-                                recovery_beta1, recovery_beta2,
-                                recovery_eps, recovery_weight_decay))
-                            die("could not initialize optimizer for previous checkpoint recovery");
-                        optimizer_type = previous_optimizer;
-                    }
-                }
-                if (previous_optimizer == optimizer_type &&
-                    checkpoint_load(previous_model_path, &model, &opt,
-                        &rng, tokenizer_hash)) {
-                    resume_from_previous = true;
-                    checkpoint_loaded = true;
-                }
-            }
-        }
-        if (!checkpoint_loaded)
-            die("checkpoint load failed: current and previous checkpoint are invalid or incompatible");
+        resume_from_previous = restore_checkpoint(&model, &opt, &rng, &arena, &optimizer_type,
+            options.optimizer_explicit, resume_from_previous, model_path, previous_model_path, tokenizer_hash);
         if(resume_from_previous && (protected_model || options.verify_checkpoint || options.assistant_records || options.score_bytes))
             die("Checkpoint lab requires a valid primary checkpoint");
         options.recovered=resume_from_previous;
@@ -1768,7 +2005,7 @@ int main(int argc, char** argv) {
             opt.lr = opt.schedule_base_lr;
         }
         if (_snprintf_s(model_path,sizeof(model_path),_TRUNCATE,
-                "%s\\minima.model",options.checkpoint_dir)<0)
+                "%s/minima.model",options.checkpoint_dir)<0)
             die("clip trial output path too long");
         printf("Isolated clipping trial: clip %.9g, initial LR %.9g, %d updates\n",
             options.grad_clip_norm, opt.lr, steps_to_run);
@@ -1925,7 +2162,7 @@ int main(int argc, char** argv) {
     uint64_t key=hash_bytes(requested_identity,&tokenizer_hash,sizeof(tokenizer_hash));
     key=hash_bytes(key,policy,sizeof(policy));
     if(_snprintf_s(comparable_path,sizeof(comparable_path),_TRUNCATE,
-        "%s\\minima.best.%016llx.model",options.checkpoint_dir,(unsigned long long)key)<0)
+        "%s/minima.best.%016llx.model",options.checkpoint_dir,(unsigned long long)key)<0)
         die("comparable best path too long");
     TrainRunOptions train_options = {
         .time_limit_seconds = options.time_limit_seconds,
@@ -1966,152 +2203,8 @@ int main(int argc, char** argv) {
         die("could not write immutable run metadata; refusing to train without a configuration snapshot");
     train_run(&model, &opt, &grads, &temp, all_ids,
         train_tokens, validation_tokens, &rng, tokenizer_hash, train_options);
-    const int64_t final_step = opt.step;
-    const GradientWindow saved_window=opt.gradients;
-    const bool saved_adaptive=opt.adaptive_clip;
-
-    // ------------------------------------------------------------------
-    // 8. Tokenizer and checkpoint round-trip regression checks
-    // ------------------------------------------------------------------
-    Tokenizer* loaded_tok = (Tokenizer*)arena_alloc(&arena, sizeof(Tokenizer));
-    if (!loaded_tok || !tokenizer_load_matching(loaded_tok, &arena, tokenizer_path, tokenizer_hash))
-        die("tokenizer round-trip load failed");
-
-    const char* tokenizer_test_text = "The quick brown fox";
-    uint16_t original_ids[64], loaded_ids[64];
-    const int tokenizer_test_len = (int)strlen(tokenizer_test_text);
-    const int original_count = tokenizer_encode(&tok,
-        (const uint8_t*)tokenizer_test_text, (size_t)tokenizer_test_len,
-        original_ids, 64);
-    const int loaded_count = tokenizer_encode(loaded_tok,
-        (const uint8_t*)tokenizer_test_text, (size_t)tokenizer_test_len,
-        loaded_ids, 64);
-    if (loaded_tok->vocab_size != tok.vocab_size ||
-        loaded_tok->n_merges != tok.n_merges ||
-        tokenizer_fingerprint(loaded_tok) != tokenizer_hash ||
-        original_count != loaded_count ||
-        memcmp(original_ids, loaded_ids,
-            (size_t)original_count * sizeof(uint16_t)) != 0)
-        die("tokenizer round-trip verification failed");
-
-    printf("Tokenizer round-trip: PASS (vocabulary, merges, encoding)\n");
-
-    /* An undersized output buffer must fail without returning a prefix. */
-    uint16_t capacity_guard[8];
-    for (int i = 0; i < 8; ++i) capacity_guard[i] = 0xBEEFu;
-    const int capacity_result = tokenizer_encode(&tok,
-        (const uint8_t*)"123456789", 9, capacity_guard, 8);
-    if (capacity_result != -1)
-        die("tokenizer capacity regression check failed: expected -1");
-    for (int i = 0; i < 8; ++i)
-        if (capacity_guard[i] != 0xBEEFu)
-            die("tokenizer capacity regression check modified output");
-    printf("Tokenizer insufficient-capacity check: PASS (no partial output)\n");
-
-    const float saved_weight = model.tok_emb[0];
-    const float saved_moment = opt.m_tok_emb[0];
-    /* Lion has only a first moment. The verification itself must not
-       dereference absent AdamW variance storage. */
-    const bool has_variance = opt.type == OPTIMIZER_ADAMW;
-    if ((has_variance && !opt.v_tok_emb) || (!has_variance && opt.v_tok_emb))
-        die("checkpoint optimizer variance storage does not match optimizer type");
-    const float saved_variance = has_variance ? opt.v_tok_emb[0] : 0.0f;
-    const uint64_t saved_rng_state = rng.state;
-    const float saved_schedule_lr = opt.schedule_base_lr;
-    const int64_t saved_schedule_total = opt.schedule_total_steps;
-    const int64_t saved_schedule_warmup = opt.schedule_warmup_steps;
-    const int32_t saved_schedule_type = opt.schedule_type;
-    model.tok_emb[0] += 1.0f;
-    opt.m_tok_emb[0] += 1.0f;
-    if (has_variance) opt.v_tok_emb[0] += 1.0f;
-    rng.state ^= 0x55aa55aa55aa55aaULL;
-
-    if (!checkpoint_load(model_path, &model, &opt,
-        &rng, tokenizer_hash))
-        die("checkpoint round-trip load failed");
-    if (model.tok_emb[0] != saved_weight ||
-        opt.m_tok_emb[0] != saved_moment ||
-        opt.type != optimizer_type ||
-        (has_variance ? (!opt.v_tok_emb || opt.v_tok_emb[0] != saved_variance) : opt.v_tok_emb != NULL) ||
-        opt.adaptive_clip!=saved_adaptive || (saved_adaptive && memcmp(&saved_window,&opt.gradients,sizeof(saved_window))) ||
-        opt.step != final_step || rng.state != saved_rng_state ||
-        opt.schedule_base_lr != saved_schedule_lr ||
-        opt.schedule_total_steps != saved_schedule_total ||
-        opt.schedule_warmup_steps != saved_schedule_warmup ||
-        opt.schedule_type != saved_schedule_type)
-        die("checkpoint round-trip verification failed");
-
-    if (opt.schedule_base_lr <= 0.0f || opt.schedule_total_steps <= 0 ||
-        opt.schedule_warmup_steps < 0 ||
-        (opt.schedule_type != 0 && opt.schedule_type != 1))
-        die("checkpoint LR schedule round-trip verification failed");
-    printf("Checkpoint round-trip: PASS (weights, optimizer, step, RNG, LR schedule)\n");
-    printf("Checkpoint compatibility: PASS (model architecture and tokenizer)\n");
-
-    /* A truncated checkpoint must not alter any live destination state. */
-    {
-        FILE* source = fopen(model_path, "rb");
-        FILE* truncated = fopen("minima_truncated.model", "wb");
-        uint8_t prefix[128];
-        size_t bytes = source ? fread(prefix, 1, sizeof(prefix), source) : 0;
-        if (source) fclose(source);
-        if (!truncated || bytes != sizeof(prefix) ||
-            fwrite(prefix, 1, bytes, truncated) != bytes) {
-            if (truncated) fclose(truncated);
-            remove("minima_truncated.model");
-            die("checkpoint atomicity test setup failed");
-        }
-        if (fclose(truncated) != 0) {
-            remove("minima_truncated.model");
-            die("checkpoint atomicity test setup failed");
-        }
-
-        const float guard_weight = model.tok_emb[0];
-        const float guard_moment = opt.m_tok_emb[0];
-        const float guard_variance = has_variance ? opt.v_tok_emb[0] : 0.0f;
-        const float guard_lr = opt.lr;
-        const int64_t guard_step = opt.step;
-        const uint64_t guard_rng = rng.state;
-        const float guard_schedule_lr = opt.schedule_base_lr;
-        const int64_t guard_schedule_total = opt.schedule_total_steps;
-        const int64_t guard_schedule_warmup = opt.schedule_warmup_steps;
-        const int32_t guard_schedule_type = opt.schedule_type;
-        model.tok_emb[0] = guard_weight + 3.0f;
-        opt.m_tok_emb[0] = guard_moment + 4.0f;
-        if (has_variance) opt.v_tok_emb[0] = guard_variance + 5.0f;
-        opt.lr = guard_lr + 0.125f;
-        opt.step = guard_step + 7;
-        rng.state ^= 0x1122334455667788ULL;
-
-        const float expected_weight = model.tok_emb[0];
-        const float expected_moment = opt.m_tok_emb[0];
-        const float expected_variance = has_variance ? opt.v_tok_emb[0] : 0.0f;
-        const float expected_lr = opt.lr;
-        const int64_t expected_step = opt.step;
-        const uint64_t expected_rng = rng.state;
-        const bool rejected = !checkpoint_load("minima_truncated.model",
-            &model, &opt, &rng, tokenizer_hash);
-        const bool unchanged = model.tok_emb[0] == expected_weight &&
-            opt.m_tok_emb[0] == expected_moment &&
-            opt.type == optimizer_type &&
-            (has_variance ? (opt.v_tok_emb && opt.v_tok_emb[0] == expected_variance) : opt.v_tok_emb == NULL) &&
-            opt.lr == expected_lr && opt.step == expected_step &&
-            opt.schedule_base_lr == guard_schedule_lr &&
-            opt.schedule_total_steps == guard_schedule_total &&
-            opt.schedule_warmup_steps == guard_schedule_warmup &&
-            opt.schedule_type == guard_schedule_type && rng.state == expected_rng;
-
-        model.tok_emb[0] = guard_weight;
-        opt.m_tok_emb[0] = guard_moment;
-        if (has_variance && opt.v_tok_emb) opt.v_tok_emb[0] = guard_variance;
-        opt.lr = guard_lr;
-        opt.step = guard_step;
-        rng.state = guard_rng;
-        remove("minima_truncated.model");
-        if (!rejected || !unchanged)
-            die("checkpoint failed-load atomicity regression check failed");
-    }
-    printf("Checkpoint failed-load atomicity: PASS (destination unchanged)\n");
+    verify_round_trip(&arena, &model, &opt, &rng, &tok, optimizer_type,
+        model_path, tokenizer_path, tokenizer_hash);
 
     // ------------------------------------------------------------------
     // 9. KV-cache parity and deterministic multi-prompt generation

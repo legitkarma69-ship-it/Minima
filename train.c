@@ -1,3 +1,9 @@
+#ifdef _WIN32
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0600
+#endif
+#endif
+#include "platform.h"
 #include "fault.h"
 #include "train.h"
 #include "tokenizer.h"
@@ -11,13 +17,6 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef _WIN32_WINNT
-#define _WIN32_WINNT 0x0600
-#endif
-#include <windows.h>
 
 static FILE* open_diagnostic_csv(const char* metrics_path, const char* suffix,
     const char* header) {
@@ -499,7 +498,7 @@ static void session_report(const TrainRunOptions* o, const char* reason, int64_t
         (unsigned long long)opt->accounting.uncounted_steps,
         train_loss,valid_loss,(long long)segment_step,segment_loss)>=0;
     if(best->available && isfinite(best->loss)) {
-        const char* name=strrchr(o->comparable_best_path,'\\');
+        const char* name=strrchr(o->comparable_best_path,'/');
         name=name?name+1:o->comparable_best_path;
         if(fprintf(file,"{\"step\": %lld, \"loss\": %.9g, \"file\": \"%s\"}",
             (long long)best->step,best->loss,name)<0) ok=false;
@@ -510,6 +509,55 @@ static void session_report(const TrainRunOptions* o, const char* reason, int64_t
     if(fputs("\n}\n",file)==EOF) ok=false;
     if(fclose(file)!=0 || !ok) die("checkpoint saved but report write failed: %s",o->report_path);
     printf("Training report: %s\n",o->report_path);
+}
+
+static void commit_update(Model* model, Optim* opt, Gradients* grads, Rng* rng,
+    const char* checkpoint_path, uint64_t tokenizer_hash, OptimUpdateStats* stats,
+    const Rng* next_rng, const TrainingAccounting* next_accounting) {
+    const int64_t scheduled_step = opt->step + 1;
+    const float previous_lr = opt->lr;
+    opt->lr = opt->schedule_type == 1 ? opt->schedule_base_lr :
+        optim_lr_cosine(opt->schedule_base_lr, scheduled_step,
+            opt->schedule_warmup_steps, opt->schedule_total_steps);
+    if (inject_fault("update")) grads->rms_final_scale[model->dim-1] = NAN;
+    if (!optim_step_measured(opt, model, grads, stats)) {
+        opt->lr = previous_lr;
+        /* optim_step preflights every tensor, so the previous optimizer
+           step remains intact and can be checkpointed safely. */
+        save_recovery_checkpoint(checkpoint_path,
+            "optimizer numerical update failure", model, opt, rng,
+            tokenizer_hash);
+        fprintf(stderr,
+            "ERROR: optimizer update for step %lld produced a non-finite parameter or moment.\n"
+            "No part of the optimizer update was committed; the in-memory state remains at step %lld.\n"
+            "Resume from the recovery checkpoint if it was saved.\n",
+            (long long)scheduled_step, (long long)opt->step);
+        die("optimizer numerical update failed");
+    }
+    *rng = *next_rng;
+    opt->accounting = *next_accounting;
+}
+
+static void sample_batch(const TrainRunOptions* options, const SourcePlan* training_plan,
+    const uint16_t* all_ids, uint16_t* batch_tokens, uint16_t* batch_targets,
+    Rng* next_rng, TrainingAccounting* next_accounting, uint64_t* next_hash) {
+    for (int b = 0; b < options->batch_size; b++) {
+        const size_t source_index = source_plan_select(training_plan,
+            (double)rng_f32(next_rng));
+        const TrainSourceSpan* source = &options->corpus_sources[source_index];
+        next_accounting->source_targets[source_index]+=(uint64_t)options->sequence_length;
+        const int max_start = source->train_tokens - options->sequence_length - 1;
+        const int start = source->train_start + rng_int(next_rng, 0, max_start);
+        if (next_hash) {
+            /* Compare the ordered source and offset stream across trials. */
+            *next_hash = (*next_hash ^ (uint64_t)source_index) * UINT64_C(1099511628211);
+            *next_hash = (*next_hash ^ (uint64_t)start) * UINT64_C(1099511628211);
+        }
+        for (int t = 0; t < options->sequence_length; t++) {
+            batch_tokens[b * options->sequence_length + t] = all_ids[start + t];
+            batch_targets[b * options->sequence_length + t] = all_ids[start + t + 1];
+        }
+    }
 }
 
 void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
@@ -727,23 +775,8 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         double update_loss = 0.0;
         for (int micro = 0; micro < options.accumulation_steps; ++micro) {
             if (micro > 0) stage_started = now_seconds();
-            for (int b = 0; b < options.batch_size; b++) {
-                const size_t source_index = source_plan_select(&training_plan,
-                    (double)rng_f32(&next_rng));
-                const TrainSourceSpan* source = &options.corpus_sources[source_index];
-                next_accounting.source_targets[source_index]+=(uint64_t)options.sequence_length;
-                const int max_start = source->train_tokens - options.sequence_length - 1;
-                const int start = source->train_start + rng_int(&next_rng, 0, max_start);
-                if (gradient_metrics) {
-                    /* Compare the ordered source and offset stream across trials. */
-                    next_hash = (next_hash ^ (uint64_t)source_index) * UINT64_C(1099511628211);
-                    next_hash = (next_hash ^ (uint64_t)start) * UINT64_C(1099511628211);
-                }
-                for (int t = 0; t < options.sequence_length; t++) {
-                    batch_tokens[b * options.sequence_length + t] = all_ids[start + t];
-                    batch_targets[b * options.sequence_length + t] = all_ids[start + t + 1];
-                }
-            }
+            sample_batch(&options, &training_plan, all_ids, batch_tokens, batch_targets,
+                &next_rng, &next_accounting, gradient_metrics ? &next_hash : NULL);
             profile_sampling_seconds += now_seconds() - stage_started;
 
             stage_started = now_seconds();
@@ -813,30 +846,10 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
 
         // Use the next absolute optimizer step, independent of process restarts.
         stage_started = now_seconds();
-        const int64_t scheduled_step = opt->step + 1;
-        const float previous_lr = opt->lr;
-        opt->lr = opt->schedule_type == 1 ? opt->schedule_base_lr :
-            optim_lr_cosine(opt->schedule_base_lr, scheduled_step,
-                opt->schedule_warmup_steps, opt->schedule_total_steps);
-        if (inject_fault("update")) grads->rms_final_scale[model->dim-1] = NAN;
         OptimUpdateStats update_stats;
-        if (!optim_step_measured(opt, model, grads, sample_gradients?&update_stats:NULL)) {
-            opt->lr = previous_lr;
-            /* optim_step preflights every tensor, so the previous optimizer
-               step remains intact and can be checkpointed safely. */
-            save_recovery_checkpoint(checkpoint_path,
-                "optimizer numerical update failure", model, opt, rng,
-                tokenizer_hash);
-            fprintf(stderr,
-                "ERROR: optimizer update for step %lld produced a non-finite parameter or moment.\n"
-                "No part of the optimizer update was committed; the in-memory state remains at step %lld.\n"
-                "Resume from the recovery checkpoint if it was saved.\n",
-                (long long)scheduled_step, (long long)opt->step);
-            die("optimizer numerical update failed");
-        }
-        *rng = next_rng;
+        commit_update(model, opt, grads, rng, checkpoint_path, tokenizer_hash,
+            sample_gradients ? &update_stats : NULL, &next_rng, &next_accounting);
         window_hash = next_hash;
-        opt->accounting = next_accounting;
         profile_optimizer_seconds += now_seconds() - stage_started;
         if (gradient_metrics || opt->adaptive_clip) {
             int spike=window->count>=8 && median>0 && gradient_norm>5*median;

@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "status": "completed",
+  "cases": 289,
+  "usable": 289,
+  "statuses": {
+    "ok": 289
+  },
+  "objective": {
+    "correct": 0,
+    "total": 264,
+    "usable": 264,
+    "both_variants_correct": 0,
+    "pairs": 132,
+    "categories": {
+      "arithmetic": {
+        "correct": 0,
+        "total": 6,
+        "usable": 6
+      },
+      "ordering": {
+        "correct": 0,
+        "total": 6,
+        "usable": 6
+      },
+      "copy": {
+        "correct": 0,
+        "total": 6,
+        "usable": 6
+      },
+      "counting": {
+        "correct": 0,
+        "total": 6,
+        "usable": 6
+      },
+      "reference": {
+        "correct": 0,
+        "total": 40,
+        "usable": 40
+      },
+      "chronology": {
+        "correct": 0,
+        "total": 40,
+        "usable": 40
+      },
+      "negation": {
+        "correct": 0,
+        "total": 40,
+        "usable": 40
+      },
+      "detail": {
+        "correct": 0,
+        "total": 40,
+        "usable": 40
+      },
+      "grammar": {
+        "correct": 0,
+        "total": 40,
+        "usable": 40
+      },
+      "possession": {
+        "correct": 0,
+        "total": 40,
+        "usable": 40
+      }
+    }
+  },
+  "human_scoring": {
+    "cases": 25,
+    "status": "unscored"
+  },
+  "efficiency": {
+    "median_case_wall_seconds": 0.07873859999995148,
+    "total_generated_tokens": 4624,
+    "generation_seconds": 22.357,
+    "generated_tokens_per_second": 206.8256027195062
+  },
+  "identity": {
+    "checkpoint_sha256": "9ba00cf732ba1362ae23a5ba222b127fb07acb5e98203b3644718029c505cfd4",
+    "tokenizer_sha256": "3e5e940e00a763ba831773c5a85a092023a4439805b1a5bf9131e7ffdd9ef6b1",
+    "dataset_sha256": "86dea164451e6746274a1d2032b9c5a133b48d216ca0e334a4356a76cfc86931",
+    "executable_sha256": "39ead43aeac4e3dd249a4a013b7c2e9828857f845a8e29b9ed5a584a19ebf96d",
+    "model": {
+      "vocab_size": 4096,
+      "dim": 192,
+      "layers": 4,
+      "heads": 6,
+      "ffn_dim": 384,
+      "max_seq": 128
+    },
+    "decoding": {
+      "temperature": 1,
+      "top_k": 1,
+      "top_p": 1,
+      "min_p": 0,
+      "repetition_penalty": 1,
+      "frequency_penalty": 0,
+      "presence_penalty": 0,
+      "no_repeat_ngram": 0,
+      "min_new_tokens": 0,
+      "sampling_seed": 1234,
+      "stop_sequence": null,
+      "max_new_tokens": 16,
+      "profile_name": "baseline",
+      "strategy": "greedy"
+    }
+  },
+  "compact_cases": [
+    "L003",
+    "L005",
+    "L010",
+    "L011",
+    "L012",
+    "L013",
+    "L014",
+    "L015",
+    "L016",
+    "L018",
+    "L019",
+    "L022",
+    "L023",
+    "L024",
+    "L025"
+  ],
+  "limited_replies": 0,
+  "probe_seed": 2026,
+  "suite": "core-and-objective-english-v1",
+  "commit": "0ea1e69101a761c4c151379c777ea2ef20399709",
+  "run": 50549356763,
+  "seed": 2026
+}

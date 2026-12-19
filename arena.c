@@ -1,3 +1,4 @@
+#include "platform.h"
 #include "fault.h"
 #include "arena.h"
 #include <string.h>
@@ -5,8 +6,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
 
 typedef union {
     struct { uint64_t magic; ArenaBudget* budget; size_t size; } fields;
@@ -15,11 +14,19 @@ typedef union {
 #define BUDGET_ALLOCATION_MAGIC UINT64_C(0x4D494E494D414D45)
 
 static void budget_lock(ArenaBudget* budget) {
+#ifdef _WIN32
     while (InterlockedCompareExchange((volatile LONG*)&budget->lock, 1, 0) != 0)
         Sleep(0);
+#else
+    while (__atomic_exchange_n(&budget->lock,1,__ATOMIC_ACQUIRE)) sched_yield();
+#endif
 }
 static void budget_unlock(ArenaBudget* budget) {
+#ifdef _WIN32
     InterlockedExchange((volatile LONG*)&budget->lock, 0);
+#else
+    __atomic_store_n(&budget->lock,0,__ATOMIC_RELEASE);
+#endif
 }
 static bool budget_reserve(ArenaBudget* budget, size_t bytes, bool external) {
     if (!budget || bytes == 0) return true;
@@ -96,6 +103,7 @@ bool arena_init_with_budget(Arena* a, size_t size, ArenaBudget* budget) {
 
     memset(a, 0, sizeof(*a));
 
+#ifdef _WIN32
     SYSTEM_INFO info;
     GetSystemInfo(&info);
     if (info.dwPageSize == 0) return false;
@@ -105,6 +113,14 @@ bool arena_init_with_budget(Arena* a, size_t size, ArenaBudget* budget) {
     if (!a->base) return false;
 
     a->page_size = (size_t)info.dwPageSize;
+#else
+    long page=sysconf(_SC_PAGESIZE);
+    if (page<=0) return false;
+    a->page_size=(size_t)page;
+    void* base=mmap(NULL,size,PROT_NONE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    if (base==MAP_FAILED) return false;
+    a->base=base;
+#endif
     a->committed = 0;
     a->budget = budget;
 
@@ -177,7 +193,11 @@ void arena_free(Arena* a) {
 #ifdef MINIMA_ARENA_DIAGNOSTICS
     arena_rewind(a, 0);
 #endif
+#ifdef _WIN32
     VirtualFree(a->base, 0, MEM_RELEASE);
+#else
+    munmap(a->base,a->size);
+#endif
     budget_release(a->budget, a->committed, false);
     memset(a, 0, sizeof(*a));
 }
@@ -211,11 +231,17 @@ void* arena_alloc(Arena* a, size_t n) {
                     (double)commit_bytes / (1024.0 * 1024.0));
                 return NULL;
             }
+#ifdef _WIN32
             void* committed = inject_fault("commit") ? NULL : VirtualAlloc(a->base + a->committed,
                 commit_bytes, MEM_COMMIT, PAGE_READWRITE);
+#else
+            void* committed = inject_fault("commit") ||
+                mprotect(a->base+a->committed,commit_bytes,PROT_READ|PROT_WRITE)
+                ? NULL : a->base+a->committed;
+#endif
             if (!committed) {
                 budget_release(a->budget, commit_bytes, false);
-                fprintf(stderr, "Arena page commitment failed (Windows error %lu).\n",
+                fprintf(stderr, "Arena page commitment failed (OS error %lu).\n",
                     (unsigned long)GetLastError());
                 return NULL;
             }

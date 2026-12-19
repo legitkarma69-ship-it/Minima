@@ -1,3 +1,4 @@
+#include "platform.h"
 #include "fault.h"
 #include "checkpoint.h"
 
@@ -6,11 +7,7 @@
 #include <string.h>
 #include <math.h>
 #include <stdlib.h>
-#include <io.h>
-#include <share.h>
 
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
 
 #define CHECKPOINT_MAGIC_V4 "MINIMA04"
 #define CHECKPOINT_MAGIC_V5 "MINIMA05"
@@ -298,8 +295,8 @@ bool checkpoint_save(const char* path, const Model* model, const Optim* opt,
 
     /* Hash the complete serialized header and payload before appending the hash. */
     if (fflush(f) != 0) goto fail;
-    const __int64 checkpoint_end = _ftelli64(f);
-    if (checkpoint_end < (__int64)CHECKPOINT_V6_PAYLOAD_OFFSET ||
+    const int64_t checkpoint_end = _ftelli64(f);
+    if (checkpoint_end < (int64_t)CHECKPOINT_V6_PAYLOAD_OFFSET ||
         _fseeki64(f, 0, SEEK_SET) != 0)
         goto fail;
     unsigned char hash_buffer[65536];
@@ -550,8 +547,8 @@ static bool checkpoint_read(const char* path, Model* model, Optim* opt,
          !gradient_window_valid(&gradients) || gradients.count>step)) goto fail;
     if (version == CHECKPOINT_VERSION_V6 || version == CHECKPOINT_VERSION_V7 || version == CHECKPOINT_VERSION_V8 || version == CHECKPOINT_VERSION_V9) {
         uint64_t expected_checkpoint_hash = 0;
-        const __int64 checkpoint_end = _ftelli64(f);
-        if (checkpoint_end < (__int64)CHECKPOINT_V6_PAYLOAD_OFFSET ||
+        const int64_t checkpoint_end = _ftelli64(f);
+        if (checkpoint_end < (int64_t)CHECKPOINT_V6_PAYLOAD_OFFSET ||
             _fseeki64(f, 0, SEEK_SET) != 0)
             goto fail;
         unsigned char hash_buffer[65536];

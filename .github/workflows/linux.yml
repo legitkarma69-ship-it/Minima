@@ -1,0 +1,29 @@
+name: Linux CLI
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitize: ['ON', 'OFF']
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMINIMA_FAULT_TESTS=ON -DMINIMA_SANITIZE=${{ matrix.sanitize }}
+      - run: cmake --build build --parallel 3
+      - run: ctest --test-dir build --output-on-failure
+      - name: Check ordinary CLI with Valgrind
+        if: matrix.sanitize == 'OFF'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y valgrind
+          python3 -c "print('The quick brown fox jumps over the lazy dog. Learning from small examples. ' * 500)" > sample.txt
+          valgrind --error-exitcode=99 --leak-check=full --errors-for-leak-kinds=definite,indirect build/Minima --threads 1 --checkpoint-dir probe --metrics probe.csv --steps 1 --total-steps 2 --warmup 1 --vocab-size 300 --dim 32 --layers 1 --heads 4 --ffn-dim 64 --batch-size 1 --max-seq 32 --sequence-length 8 --validation-batches 1 --validation-interval 1 --checkpoint-interval 1 --log-interval 1 sample.txt

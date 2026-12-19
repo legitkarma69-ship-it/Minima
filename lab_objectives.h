@@ -71,7 +71,7 @@ static double assistant_validation(Model* m,Arena* temp,AssistantPair* pairs,uns
 static void lab_assistant(Model* m,Tokenizer* tok,Arena* arena,Arena* temp,
     const char* path,const char* directory,int steps,float lr,float clip,uint64_t seed,uint64_t tokenizer_hash) {
     char output[4096];
-    if(_snprintf_s(output,sizeof(output),_TRUNCATE,"%s\\assistant.model",directory)<0 ||
+    if(_snprintf_s(output,sizeof(output),_TRUNCATE,"%s/assistant.model",directory)<0 ||
        _access(output,0)==0 || steps<1 || steps>100000 || lr<=0 || clip<=0)
         die("Assistant training requires a new output, positive LR and clipping, 1-100000 steps");
     FILE* f=NULL;
