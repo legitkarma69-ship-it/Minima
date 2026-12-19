@@ -205,9 +205,18 @@ def main():
         (cache/"keep.bin").write_bytes(b"user file")
         run(research+["--mode","cache","--cache",str(cache),"--prune-mib","0","--output","trim"])
         assert list(cache.iterdir())==[cache/"keep.bin"]
+        log=run(base+["--checkpoint-dir",str(root/"read-only-cache"),"--steps","2","--total-steps","3",
+                     "--metrics","readonly.csv","--token-cache-dir",str(cache),"--cache-cap-mib","0",str(prepared/"prose.txt")])
+        assert "Token cache write skipped" in log and not list(cache.glob("tokens-*.bin"))
         run(research+["--mode","mixture","--corpus",str(prose),str(book),"--output","mixes"])
         mixes=json.loads((root/"mixes/summary.json").read_bytes())
         assert mixes["eligible_candidates"]==3 and len({r["tokenizer_sha256"] for r in mixes["results"]})==1
+        paired=research.copy()
+        paired[paired.index("--batch")+1]="2"
+        run(paired+["--mode","advisor","--compare-batches","--corpus",str(prose),"--output","paired-budget"])
+        paired_rows=json.loads((root/"paired-budget/summary.json").read_bytes())["results"]
+        assert len(paired_rows)==4 and {(r["batch"],r["accumulation"]) for r in paired_rows}=={(1,2),(2,1)}
+        assert all("error" not in r for r in paired_rows)
         from budget_advisor import audit
         plans=root/"lab-advisor"
         for name in ("fastest","balanced","quality"):

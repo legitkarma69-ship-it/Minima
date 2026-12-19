@@ -89,8 +89,14 @@ def normalize(s):
 
 
 def prepare(a,report):
-    from behavior_lab import SHORT_CORE
+    from behavior_lab import SHORT_CORE,language_probes,probes
     prompts=[normalize(c["prompt"]) for c in load_cases(DEFAULT_DATASET)]+[normalize(q) for q in SHORT_CORE]
+    for seed in sorted({2026,a.seed}):
+        prompts.extend(normalize(c["prompt"]) for c in probes(seed)+language_probes(seed))
+    # Index by first word to avoid hundreds of full document scans.
+    by_word=defaultdict(set)
+    for prompt in prompts:
+        by_word[prompt.split()[0]].add(prompt)
     groups=defaultdict(list)
     seen=set()
     report.update(preparation_version=1,inputs={},duplicates=0,quarantined=0)
@@ -104,7 +110,7 @@ def prepare(a,report):
                 docid=hashlib.sha256(key.encode()).hexdigest()
                 row=dict(source=str(path),ordinal=ordinal,document=docid,dialogue=chat)
                 report["results"].append(row)
-                if "\x00" in text or any(q in key for q in prompts):
+                if "\x00" in text or any(q in key for word in by_word if word in key for q in by_word[word]):
                     row["status"]="quarantined"
                     report["quarantined"]+=1
                     continue
@@ -135,11 +141,15 @@ def prepare(a,report):
             total=sum(r["bytes"] for r in rows)
             valid=set()
             held=0
-            for k in ordered[:-1]:
+            for k in ordered:
                 size=sum(r["bytes"] for r in families[k])
-                if not valid or abs(held+size-total*.05)<abs(held-total*.05):
+                if abs(held+size-total*.05)<abs(held-total*.05):
                     valid.add(k)
                     held+=size
+            if not valid:
+                smallest=min(ordered,key=lambda k:sum(r["bytes"] for r in families[k]))
+                valid.add(smallest)
+                held=sum(r["bytes"] for r in families[smallest])
             name="dialogue.txt" if chat else "prose.txt"
             path=Path(staging)/name
             with path.open("xb") as out:

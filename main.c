@@ -58,6 +58,7 @@ typedef struct {
     float grad_clip_norm;
     int expanded_windows, trial_seed;
     const char* token_cache_dir;
+    uint64_t cache_limit;
     int extension_steps, extension_percent;
     float prior_base_lr;
     float trial_clip; /* negative outside isolated clipping experiments */
@@ -150,6 +151,7 @@ static void print_usage(const char* exe) {
     printf("  --memory-budget-gb N (aggregate arena + tracked heap budget; 0 disables)\n");
     printf("  --extend-schedule N [--extension-percent P]  completed cosine resume, N >= 2, P=1..100 (default 10)\n");
     printf("  --expanded-validation N (1-4096 held-out windows per source, requires --resume --diagnostics-only)\n");
+    printf("  --cache-cap-mib N (skip new token cache writes over N MiB; zero reads only)\n");
     printf("  --token-cache-dir PATH (existing folder for optional encoded partitions)\n");
     printf("  --trial-seed N (private cosine clip trials only, 1-2147483647)\n");
     printf("  --trial-clip N (private clip-input.model only, optionally with --extend-schedule)\n");
@@ -260,7 +262,28 @@ static bool reserve_run_outputs(const char* metrics_path) {
 
 /* Reuse one encoded partition at a time. Source split, EOS boundaries and
    training identity checks still run on every invocation. */
-static int encode_partition(const char* dir, uint64_t tokenizer_hash, const Tokenizer* tok,
+static bool cache_room(const char* dir,uint64_t cap,uint64_t bytes) {
+    ULARGE_INTEGER free_space;
+    if(bytes>cap || !GetDiskFreeSpaceExA(dir,&free_space,NULL,NULL) ||
+        free_space.QuadPart<bytes+64ULL*1024*1024) return false;
+    if(cap==UINT64_MAX) return true;
+    char pattern[4096];
+    if(_snprintf_s(pattern,sizeof(pattern),_TRUNCATE,"%s\\tokens-v1-*.bin",dir)<0) return false;
+    WIN32_FIND_DATAA entry;
+    HANDLE search=FindFirstFileA(pattern,&entry);
+    if(search==INVALID_HANDLE_VALUE) return GetLastError()==ERROR_FILE_NOT_FOUND;
+    bool ok=true;
+    do {
+        uint64_t size=((uint64_t)entry.nFileSizeHigh<<32)|entry.nFileSizeLow;
+        if(size>cap-bytes) { ok=false; break; }
+        bytes+=size;
+    } while(FindNextFileA(search,&entry));
+    if(ok && GetLastError()!=ERROR_NO_MORE_FILES) ok=false;
+    FindClose(search);
+    return ok;
+}
+
+static int encode_partition(const char* dir, uint64_t cap, uint64_t tokenizer_hash, const Tokenizer* tok,
     const uint8_t* text, size_t length, uint16_t* ids, int capacity, bool* chat) {
     if (!dir) return corpus_encode_training_source(tok,text,length,ids,capacity,chat);
     uint64_t key=hash_bytes(tokenizer_hash,&length,sizeof(length));
@@ -289,6 +312,10 @@ static int encode_partition(const char* dir, uint64_t tokenizer_hash, const Toke
     }
     const int count=corpus_encode_training_source(tok,text,length,ids,capacity,chat);
     if (count<=0) return count;
+    if(!cache_room(dir,cap,sizeof(h)+(uint64_t)count*sizeof(*ids))) {
+        printf("Token cache write skipped: size limit or low disk space.\n");
+        return count;
+    }
     h[0]=key; h[1]=tokenizer_hash; h[2]=(uint64_t)count; h[3]=*chat?1:0;
     h[4]=hash_bytes(hash_bytes(key,h,4*sizeof(*h)),ids,(size_t)count*sizeof(*ids));
     if (_snprintf_s(tmp,sizeof(tmp),_TRUNCATE,"%s.%lu.tmp",path,(unsigned long)GetCurrentProcessId())<0)
@@ -470,7 +497,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     o->weight_decay=0.01f; o->weight_decay_explicit=false;
     o->beta1=0.9f; o->beta2=0.95f; o->epsilon=1e-8f;
     o->beta1_explicit=false; o->beta2_explicit=false; o->epsilon_explicit=false;
-    o->expanded_windows=0; o->trial_seed=0; o->token_cache_dir=NULL;
+    o->expanded_windows=0; o->trial_seed=0; o->token_cache_dir=NULL; o->cache_limit=UINT64_MAX;
     o->extension_steps=0; o->extension_percent=0; o->prior_base_lr=0.0f;
     o->verify_checkpoint=false;
     o->assistant_records=NULL; o->score_bytes=NULL;
@@ -675,6 +702,10 @@ static int parse_arguments(int argc, char** argv, bool* resume,
         else if (strcmp(argv[i], "--expanded-validation") == 0) {
             if (++i >= argc) die("--expanded-validation requires a window count");
             o->expanded_windows=(int)parse_long_value("--expanded-validation",argv[i],1,4096);
+        }
+        else if (strcmp(argv[i],"--cache-cap-mib")==0) {
+            if(++i>=argc) die("--cache-cap-mib requires MiB");
+            o->cache_limit=(uint64_t)parse_long_value("--cache-cap-mib",argv[i],0,INT_MAX)*1048576ULL;
         }
         else if (strcmp(argv[i], "--token-cache-dir") == 0) {
             if (++i>=argc || !argv[i][0]) die("--token-cache-dir needs an existing directory");
@@ -1490,7 +1521,7 @@ int main(int argc, char** argv) {
         if (token_capacity - token_cursor < 2u)
             die("token mapping has no room for source boundary markers");
         bool train_is_chat = false, validation_is_chat = false;
-        const int source_train_text_count = encode_partition(options.token_cache_dir,tokenizer_hash,&tok,
+        const int source_train_text_count = encode_partition(options.token_cache_dir,options.cache_limit,tokenizer_hash,&tok,
             source_text, train_bytes, all_ids + token_cursor,
             (int)(token_capacity - token_cursor - 2u), &train_is_chat);
         if (source_train_text_count < 0)
@@ -1504,7 +1535,7 @@ int main(int argc, char** argv) {
         if (train_boundary_extra) all_ids[validation_start - 1u] = TOK_EOS_ID;
         if (validation_start >= token_capacity)
             die("token mapping has no room for validation partition");
-        const int validation_text_count = encode_partition(options.token_cache_dir,tokenizer_hash,&tok,
+        const int validation_text_count = encode_partition(options.token_cache_dir,options.cache_limit,tokenizer_hash,&tok,
             source_text + train_bytes, source_bytes - train_bytes,
             all_ids + validation_start,
             (int)(token_capacity - validation_start - 1u), &validation_is_chat);

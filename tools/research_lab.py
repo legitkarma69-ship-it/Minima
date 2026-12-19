@@ -172,14 +172,19 @@ def assistant(a, report):
 def sample(a, report):
     # Reserve disjoint source tails before either fitting or encoding.
     train=[]
+    spans=[data_workspace.spans(p) for p in a.corpus]
+    usable=sum(span[1] for span in spans)
     test=a.output/"heldout.txt"
     with test.open("xb") as va:
         for i,path in enumerate(a.corpus):
-            base,stop,total=data_workspace.spans(path)
+            base,stop,total=spans[i]
             held=min(total-stop,8192//len(a.corpus))
             if stop<240 or not held:
                 raise ValueError(f"{path.name} is too small for a disjoint pilot")
             take=min(stop,a.sample_bytes//len(a.corpus))
+            if a.mode=="mixture":
+                floor=min(4096,a.sample_bytes//(2*len(a.corpus)))
+                take=min(stop,floor+(a.sample_bytes-floor*len(a.corpus))*stop//usable)
             pieces=min(8,max(1,take//4096))
             sample_path=a.output/f"source-{i+1}.txt"
             train.append(sample_path)
@@ -215,7 +220,17 @@ def pilot(a,report):
     train,test=sample(a,report)
     shapes=list(candidates(a)) if a.mode!="mixture" else [(a.vocab,a.dim,a.layers,a.heads,a.ffn)]
     mixes=["sqrt","equal","proportional"] if a.mode=="mixture" else [a.mix]
-    trials=[(shape,mix) for shape in shapes for mix in mixes]
+    batches=[(a.batch,a.accumulation)]
+    if a.compare_batches:
+        if a.mode!="advisor":
+            raise ValueError("Batch comparison requires advisor mode")
+        effective=a.batch*a.accumulation
+        choices=[b for b in range(1,17) if b!=a.batch and effective%b==0 and effective//b<=64]
+        if not choices:
+            raise ValueError("No alternative batch within the accumulation limit at this effective batch")
+        other=min(choices,key=lambda b:abs(math.log2(b/a.batch)))
+        batches.append((other,effective//other))
+    trials=[(shape,mix,b,n) for shape in shapes for mix in mixes for b,n in batches]
     if a.mode=="mixture" and len(train)<2:
         raise ValueError("Select at least two sources to compare mixtures")
     raw_bytes=sum(p.stat().st_size for p in a.corpus)
@@ -226,14 +241,14 @@ def pilot(a,report):
     root=a.output
     best=None
     fixed=None
-    for i,((v,d,l,h,f),mix) in enumerate(trials):
+    for i,((v,d,l,h,f),mix,batch,accum) in enumerate(trials):
         if not (260<=v<=32768 and 1<=d<=512 and 1<=l<=16 and 1<=h<=32 and d%h==0 and d//h>=2 and 1<=f<=1024):
             raise ValueError("Invalid architecture or vocabulary")
         folder=root/f"trial-{i+1}"
         row=dict(trial=i+1,vocab=v,dim=d,layers=l,heads=h,ffn=f,context=a.context,sequence=a.sequence,
-                 optimizer=a.optimizer,mix=mix,accumulation=a.accumulation,backend=a.backend,
+                 optimizer=a.optimizer,mix=mix,accumulation=accum,backend=a.backend,
                  minutes=a.minutes,memory=a.memory,lr=a.lr,clip=a.clip,
-                 batch=a.batch,steps=a.steps,seed=a.seed,threads=a.threads)
+                 batch=batch,steps=a.steps,seed=a.seed,threads=a.threads)
         report["results"].append(row)
         save(a,report)
         print(f"Trial {i+1}/{len(trials)}", row,flush=True)
@@ -252,19 +267,19 @@ def pilot(a,report):
             row["error"]="Insufficient disk for staged checkpoints"
             continue
         cmd=[str(a.exe),"--vocab-size",str(v),"--dim",str(d),"--layers",str(l),"--heads",str(h),
-             "--ffn-dim",str(f),"--max-seq",str(a.context),"--batch-size",str(a.batch),"--sequence-length",str(a.sequence),
+             "--ffn-dim",str(f),"--max-seq",str(a.context),"--batch-size",str(batch),"--sequence-length",str(a.sequence),
              "--steps",str(a.steps),"--total-steps",str(max(1000,a.steps*2)),"--warmup",str(min(10,max(1,a.steps//10))),
              "--threads",str(a.threads),"--memory-budget-gb",str(a.memory),"--seed",str(a.seed),
              "--tokenizer-sample-bytes",str(a.sample_bytes),"--validation-batches","2","--checkpoint-retention","0",
              "--log-interval",str(a.steps),"--validation-interval",str(a.steps),"--checkpoint-interval",str(a.steps),
              "--cpu-backend",a.backend,"--metrics","metrics.csv","--corpus-mix",mix,
              "--optimizer",a.optimizer,"--lr",str(a.lr),"--grad-clip",str(a.clip),
-             "--accumulation-steps",str(a.accumulation)]
+             "--accumulation-steps",str(accum)]
         if a.tune:
             cmd.append("--cpu-tune")
         if a.cache:
             a.cache.mkdir(parents=True,exist_ok=True)
-            cmd.extend(["--token-cache-dir",str(a.cache.resolve())])
+            cmd.extend(["--token-cache-dir",str(a.cache.resolve()),"--cache-cap-mib",str(a.cache_cap_mib)])
         if fixed:
             (folder/"checkpoints").mkdir(parents=True)
             shutil.copyfile(fixed,folder/"checkpoints/minima.bpe")
@@ -332,19 +347,24 @@ def main():
     p.add_argument("--lr",type=float)
     p.add_argument("--cache",type=Path)
     p.add_argument("--prune-mib",type=int)
+    p.add_argument("--cache-cap-mib",type=int,default=2048)
+    p.add_argument("--compare-batches",action="store_true")
     p.add_argument("--tune",action="store_true")
     p.add_argument("--clip",type=float,default=1)
     p.add_argument("--optimizer",choices=("adamw","lion"),default="adamw")
     p.add_argument("--mix",choices=("sqrt","equal","proportional"),default="sqrt")
     p.add_argument("--backend",choices=("auto","portable","avx2-forward","avx2-fma"),default="auto")
     for name,default in dict(vocab=4096,dim=192,layers=4,heads=6,ffn=384,batch=4,sequence=128,
-                             context=512,accumulation=1,goal_steps=0,goal_tokens=0,max_params=0,disk_mib=0,                             threads=8,memory=8,steps=100,minutes=60,seed=1234,sample_bytes=1048576).items():
+                             context=512,accumulation=1,goal_steps=0,goal_tokens=0,max_params=0,disk_mib=0,
+                             threads=8,memory=8,steps=100,minutes=60,seed=1234,sample_bytes=1048576).items():
         p.add_argument("--"+name.replace("_","-"),type=int,default=default)
     a=p.parse_args()
     if a.lr is None:
         a.lr=0.00003 if a.mode=="assistant" else 0.0003
     if a.tune and a.backend!="auto":
         p.error("Tuning requires the auto backend")
+    if not 0<=a.cache_cap_mib<=2147483647:
+        p.error("Invalid cache cap")
     if a.mode=="cache" and (not a.cache or (a.prune_mib is not None and a.prune_mib<0)):
         p.error("Provide a cache directory and a nonnegative size limit")
     if not (32<=a.context<=512 and a.sequence<=a.context and 1<=a.accumulation<=64 and

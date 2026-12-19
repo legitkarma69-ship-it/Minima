@@ -158,3 +158,7 @@ training on held-out text.
 ## Historical Britannica artifact
 
 The tracked `data/britannica.txt` at the Q7 review is 1,083,537 bytes. It is not the historical approximately 906 MiB merge of 195 parts. The `britannica-merge.yml` workflow requires the missing `data/EN CY COM/` directory and produces root-level merge artifacts; it cannot recreate the full corpus from this checkout alone. Restore authorized source files separately and record their provenance and checksums before preparing training text. This is not a build or CI prerequisite.
+
+## Document-aware training inputs
+
+See [Planning a training run](../MinimaGUI/README.md#planning-a-training-run) for explicit document markers, held-out partitions and source mixtures. Use original UTF-8 files for preparation, then select only the generated inputs for training. Keep the manifest with them. Never concatenate prepared files or include the evaluation directory.

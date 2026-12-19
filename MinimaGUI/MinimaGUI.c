@@ -1847,7 +1847,8 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
         wchar_t cache[MAX_PATH];
         if(shared_cache(cache,_countof(cache))) {
             if(!append_argument(command,_countof(command),L"--token-cache-dir") ||
-               !append_argument(command,_countof(command),cache)) return;
+               !append_argument(command,_countof(command),cache) ||
+               !append_option(command,_countof(command),L"--cache-cap-mib",GetDlgItem(g_window,1216))) return;
         } else append_log(L"Cache unavailable. Continuing with normal encoding.\r\n");
     }
     if (extension) {
@@ -2319,6 +2320,8 @@ static void start_research(int id) {
         if(!shared_cache(extra,_countof(extra)) || !append_argument(command,_countof(command),L"--cache") ||
            !append_argument(command,_countof(command),extra)) goto invalid;
     }
+    if(!cache_job && id!=1211 && id!=1207 && page!=2 && SendDlgItemMessageW(g_window,1214,BM_GETCHECK,0,0)==BST_CHECKED &&
+        !append_option(command,_countof(command),L"--cache-cap-mib",GetDlgItem(g_window,1216))) goto invalid;
     if(id==1217) {
         if(!append_option(command,_countof(command),L"--prune-mib",GetDlgItem(g_window,1216))) goto invalid;
         if(!g_gui_self_test && MessageBoxW(g_window,L"Remove oldest cached partitions down to the selected size? Zero clears all shared entries. Original files and models stay intact.",L"Trim cache",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES) return;
@@ -2346,6 +2349,8 @@ static void start_research(int id) {
                !append_combo_option(command,_countof(command),L"--optimizer",g_optimizer) ||
                !append_combo_option(command,_countof(command),L"--mix",g_corpus_mix) ||
                !append_combo_option(command,_countof(command),L"--backend",GetDlgItem(g_window,IDC_CPU_BACKEND_SELECT))) goto invalid;
+            if(id==1228 && SendDlgItemMessageW(g_window,1239,BM_GETCHECK,0,0)==BST_CHECKED &&
+               !append_argument(command,_countof(command),L"--compare-batches")) goto invalid;
             if(id==1228 && SendDlgItemMessageW(g_window,IDC_CPU_TUNE,BM_GETCHECK,0,0)==BST_CHECKED &&
                !append_argument(command,_countof(command),L"--tune")) goto invalid;
             HWND choices=GetDlgItem(g_window,base+4);
@@ -3015,7 +3020,7 @@ static const ToolDefault preset_tools[] = {
 };
 static const int preset_checks[] = {
     IDC_ALLOW_CHANGE, IDC_REUSE_TOKENIZER, IDC_LEARNING_BASELINE,
-    1214,1218,IDC_GRADIENT_DIAGNOSTICS, IDC_PROFILE_KERNELS, IDC_CPU_TUNE, IDC_ADAPTIVE, IDC_TOURNAMENT
+    1214,1218,1239,IDC_GRADIENT_DIAGNOSTICS, IDC_PROFILE_KERNELS, IDC_CPU_TUNE, IDC_ADAPTIVE, IDC_TOURNAMENT
 };
 
 static void apply_preset_settings(HWND hwnd, const ModelPreset* p) {
@@ -3174,8 +3179,8 @@ static void create_controls(HWND hwnd) {
          L"Steps per model",L"100",L"Extra shapes (blank = auto)",L"",L"Budget in minutes",L"60",
          L"Compare architectures",L"Advise on budget",L"Open reports",
          L"Enter width x layers x heads x FFN, e.g. 128x2x4x256,192x4x6x384. The advisor estimates training after the pilots with a 15% speed margin. Zero removes an optional limit.",
-         L"Minimum steps",L"0",L"Max parameters",L"0",L"Disk budget (MiB)",L"0",L"Apply plan...",L"Check prediction...",
-         L"Apply to a new run. Check prediction compares the selected metrics CSV to a saved plan."},
+         L"Target steps",L"0",L"Max parameters",L"0",L"Disk budget (MiB)",L"0",L"Apply plan...",L"Check prediction...",
+         L"Compare a second batch size at equal targets per update"},
         {L"Select the parent checkpoint and only paired text files on Training. Use alternating Human: and Assistant: lines with at least two distinct prompts.",
          L"Updates",L"100",L"Learning rate",L"0.00003",NULL,NULL,
          L"Fine-tune a copy",NULL,L"Open reports",
@@ -3184,8 +3189,8 @@ static void create_controls(HWND hwnd) {
     for(int page=0;page<3;page++) for(int i=0;i<20;i++) {
         if(!research[page][i]) continue;
         BOOL edit=i==2 || i==4 || i==6 || (page==0 && i==16) || (page==1 && (i==12 || i==14 || i==16));
-        BOOL check=page==0 && (i==14 || i==18);
-        BOOL button=(i>=7 && i<=9) || (page==0 && i>=11 && i!=15 && i!=16) || (page==1 && (i==17 || i==18));
+        BOOL check=(page==0 && (i==14 || i==18)) || (page==1 && i==19);
+        BOOL button=check || (i>=7 && i<=9) || (page==0 && i>=11 && i!=15 && i!=16) || (page==1 && (i==17 || i==18));
         CreateWindowExW(edit?WS_EX_CLIENTEDGE:0,edit?L"EDIT":button?L"BUTTON":L"STATIC",research[page][i],
             WS_CHILD|(edit?(WS_TABSTOP|ES_AUTOHSCROLL):button?(WS_TABSTOP|(check?BS_AUTOCHECKBOX:0)):SS_LEFT),
             0,0,1,1,hwnd,(HMENU)(INT_PTR)(IDC_DATA_LAB+page*20+i),NULL,NULL);
@@ -3381,7 +3386,7 @@ static void create_controls(HWND hwnd) {
 
     /* Make every interactive control reachable through normal keyboard tab navigation. */
     HWND tab_controls[] = {
-        GetDlgItem(hwnd,1211),GetDlgItem(hwnd,1212),GetDlgItem(hwnd,1213),GetDlgItem(hwnd,1214),GetDlgItem(hwnd,1216),GetDlgItem(hwnd,1217),GetDlgItem(hwnd,1218),GetDlgItem(hwnd,1219),GetDlgItem(hwnd,1232),GetDlgItem(hwnd,1234),GetDlgItem(hwnd,1236),GetDlgItem(hwnd,1237),GetDlgItem(hwnd,1238),
+        GetDlgItem(hwnd,1211),GetDlgItem(hwnd,1212),GetDlgItem(hwnd,1213),GetDlgItem(hwnd,1214),GetDlgItem(hwnd,1216),GetDlgItem(hwnd,1217),GetDlgItem(hwnd,1218),GetDlgItem(hwnd,1219),GetDlgItem(hwnd,1232),GetDlgItem(hwnd,1234),GetDlgItem(hwnd,1236),GetDlgItem(hwnd,1237),GetDlgItem(hwnd,1238),GetDlgItem(hwnd,1239),
         GetDlgItem(hwnd,IDC_MODELS+2),GetDlgItem(hwnd,IDC_MODELS+3),GetDlgItem(hwnd,IDC_MODELS+4),GetDlgItem(hwnd,IDC_MODELS+5),GetDlgItem(hwnd,IDC_MODELS+6),GetDlgItem(hwnd,IDC_MODELS+7),GetDlgItem(hwnd,IDC_MODELS+8),GetDlgItem(hwnd,IDC_MODELS+9),GetDlgItem(hwnd,IDC_MODELS+10),GetDlgItem(hwnd,IDC_MODELS+11),GetDlgItem(hwnd,IDC_MODELS+12),GetDlgItem(hwnd,IDC_MODELS+13),GetDlgItem(hwnd,IDC_MODELS+14),
         GetDlgItem(hwnd,1202),GetDlgItem(hwnd,1204),GetDlgItem(hwnd,1207),GetDlgItem(hwnd,1208),GetDlgItem(hwnd,1209),GetDlgItem(hwnd,1222),GetDlgItem(hwnd,1224),GetDlgItem(hwnd,1226),GetDlgItem(hwnd,1227),GetDlgItem(hwnd,1228),GetDlgItem(hwnd,1229),GetDlgItem(hwnd,1242),GetDlgItem(hwnd,1244),GetDlgItem(hwnd,1247),GetDlgItem(hwnd,1249),
         g_corpus, GetDlgItem(hwnd,IDC_ADD), GetDlgItem(hwnd,IDC_REMOVE),

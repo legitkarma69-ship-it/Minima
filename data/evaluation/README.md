@@ -54,3 +54,7 @@ The JSONL schema is one object per line:
 ## G5 Behavior Lab
 
 The 25-case core is unchanged and still human-scored. `tools/behavior_lab.py` adds a generated suite of 12 paired objective probes (24 cases), with an exact string rubric after trimming surrounding whitespace. Reference answers stay in the evaluator; context-limit/empty/invalid-UTF8 answers are recorded, not silently dropped. The suite seed and generated cases are persisted; never train on these or any output. Paired correctness is both variants correct, not merely agreement. The seeded public suite measures limited task behavior, not independent reasoning ability. A completed run with zero correct answers is a valid measurement, not an engine regression failure.
+
+## Extended English evaluation
+
+Add `--expanded-language` to Behavior Lab or enable **Data → Add 240 English checks to G5** before launching G5 in Chat. Report the seed, suite size and context failures alongside the score. Keep the 25 human judgments separate from the 264 objective checks. For comparisons across versions use the same suite, questions, generation settings and seed.
