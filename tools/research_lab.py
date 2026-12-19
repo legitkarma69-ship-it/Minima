@@ -106,46 +106,13 @@ def assistant(a, report):
     if not a.checkpoint_dir or not 0<a.lr<=1:
         raise ValueError("Select a checkpoint and a positive learning rate")
     model, tok = resolve_checkpoint_pair(a.checkpoint_dir,a.checkpoint_dir)
-    pairs = {}
-    for path in a.corpus:
-        question = None
-        with path.open(encoding="utf-8-sig") as stream:
-            for i,line in enumerate(stream,1):
-                line = line.strip()
-                if not line:
-                    continue
-                role,sep,text = line.partition(":")
-                text = text.strip()
-                if not sep or not text or "\0" in text or role!=("Human" if question is None else "Assistant"):
-                    raise ValueError(f"{path.name} line {i}: expected alternating Human: and Assistant: lines")
-                if question is None:
-                    question = text
-                else:
-                    key = " ".join(question.casefold().split())
-                    if key in pairs and pairs[key][1]!=text:
-                        raise ValueError(f"Conflicting answers for prompt at {path.name} line {i}")
-                    pairs.setdefault(key,(question,text))
-                    question = None
-        if question is not None:
-            raise ValueError(f"{path.name}: missing final answer")
-    if len(pairs)<2:
-        raise ValueError("Need at least two distinct prompt/answer pairs")
-    ordered = [pairs[k] for k in sorted(pairs,key=lambda x:hashlib.sha256(x.encode()).digest())]
-    valid = min(10000,max(1,len(ordered)//10))
-    if len(ordered)-valid>1000000:
-        raise ValueError("Reduce the number of examples to one million training pairs")
+    from messages import prepare
     data = a.output/"examples.sft"
-    with data.open("xb") as f:
-        f.write(struct.pack("<4sII",b"SFT1",len(ordered)-valid,valid))
-        for question, answer in ordered:
-            x = f"Human: {question}\nAssistant:".encode()
-            y = (" "+answer).encode()
-            if max(len(x),len(y))>8192:
-                raise ValueError("Input or answer exceeds 8192 bytes")
-            f.write(struct.pack("<II",len(x),len(y))+x+y)
+    training,valid = prepare(a.corpus,data)
+    report.update(message_version=1,records_sha256=sha256(data))
     parent = a.output/"parent"
     parent.mkdir()
-    report.update(parent_sha256=sha256(model),tokenizer_sha256=sha256(tok),train_pairs=len(ordered)-valid,
+    report.update(parent_sha256=sha256(model),tokenizer_sha256=sha256(tok),train_pairs=training,
                   validation_pairs=valid,objective="assistant-and-eos-v1",learning_rate=a.lr,seed=a.seed)
     save(a,report)
     shutil.copyfile(model,parent/"minima.model")

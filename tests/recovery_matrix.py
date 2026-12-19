@@ -47,7 +47,7 @@ def matrix(exe, root):
         restore()
         log = run(fault, fault, True)
         if fault in ("loss","gradient","update"):
-            assert "recovery checkpoint" in log.lower(), log[-1000:]
+            assert "Recovery checkpoint saved at optimizer step 2" in log, log[-1000:]
         assert model.read_bytes() == original and token.read_bytes() == bpe, fault
         run("retry-"+fault)
         assert model.read_bytes() == reference, fault
@@ -60,6 +60,13 @@ def matrix(exe, root):
         run(name, fail=True)
         assert model.read_bytes() == damaged
         print(name, "rejected without overwriting")
+        restore()
+        (folder / "minima.model.prev.1").write_bytes(original)
+        model.write_bytes(damaged)
+        log = run(name+"-archive")
+        assert "Recovered checkpoint from previous archive" in log
+        assert model.read_bytes() == reference
+        print(name,"recovered through the previous archive, retry identical")
 
 
 if __name__ == "__main__":

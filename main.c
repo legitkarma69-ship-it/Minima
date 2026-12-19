@@ -1324,6 +1324,204 @@ static bool restore_checkpoint(Model* model, Optim* opt, Rng* rng, Arena* arena,
     return resume_from_previous;
 }
 
+typedef struct {
+    MappedBuffer mapping;
+    TrainSourceSpan spans[TRAIN_MAX_SOURCES];
+    size_t count;
+    int training, validation;
+    double seconds;
+} EncodedCorpus;
+
+static void encode_sources(EncodedCorpus* result, const TrainOptions* options,
+    Tokenizer* tok, uint64_t tokenizer_hash, const uint8_t* corpus,
+    size_t corpus_len, const Corpus* loaded_corpus) {
+    const bool have_corpus = loaded_corpus != NULL;
+    const size_t source_count = have_corpus ? loaded_corpus->source_count : 1u;
+    double source_weights[TRAIN_MAX_SOURCES];
+    for (size_t i = 0; i < TRAIN_MAX_SOURCES; ++i) source_weights[i] = 1.0;
+    if (options->source_weights) {
+        size_t parsed_weight_count = 0;
+        if (!parse_source_weights_csv(options->source_weights, source_weights,
+                TRAIN_MAX_SOURCES, &parsed_weight_count))
+            die("--source-weights must be a comma-separated list of 0.001..1000 multipliers");
+        if (parsed_weight_count != source_count)
+            die("--source-weights needs one multiplier for each non-empty corpus file (%zu expected, %zu supplied)",
+                source_count, parsed_weight_count);
+    }
+    if (source_count == 0 || source_count > TRAIN_MAX_SOURCES ||
+        source_count > SIZE_MAX / 2u)
+        die("corpus source metadata or token mapping size is invalid");
+    size_t chat_eos_capacity = 0;
+    if (have_corpus) {
+        for (size_t i = 0; i < source_count; ++i) {
+            const CorpusSource* source = &loaded_corpus->sources[i];
+            const size_t turns = corpus_chat_assistant_turn_count(
+                corpus + source->byte_start, source->byte_length);
+            if (turns > SIZE_MAX - chat_eos_capacity)
+                die("chat EOS marker count overflow");
+            chat_eos_capacity += turns;
+        }
+    }
+    const size_t boundary_capacity = 2u * source_count;
+    if (corpus_len > SIZE_MAX - boundary_capacity ||
+        chat_eos_capacity > SIZE_MAX - corpus_len - boundary_capacity)
+        die("corpus source metadata or token mapping size is invalid");
+    const size_t token_capacity =
+        corpus_len + boundary_capacity + chat_eos_capacity;
+    if (token_capacity > (size_t)INT_MAX ||
+        token_capacity > SIZE_MAX / sizeof(uint16_t))
+        die("token ID mapping size overflow");
+    MappedBuffer token_ids_mapping;
+    memset(&token_ids_mapping, 0, sizeof(token_ids_mapping));
+    uint64_t temporary_free = 0;
+    const size_t mapping_bytes = token_capacity * sizeof(uint16_t);
+    if (preflight_temp_free(&temporary_free) && (uint64_t)mapping_bytes > temporary_free)
+        die("insufficient temporary disk space for token-ID mapping: need %.2f MiB, available %.2f MiB",
+            (double)mapping_bytes / (1024.0 * 1024.0),
+            (double)temporary_free / (1024.0 * 1024.0));
+    if (!mapped_buffer_create(&token_ids_mapping, mapping_bytes))
+        die("could not create disk-backed token ID mapping");
+    uint16_t* all_ids = (uint16_t*)token_ids_mapping.data;
+    TrainSourceSpan* train_sources = result->spans;
+    size_t train_source_count = 0;
+    size_t token_cursor = 0;
+    int train_tokens = 0;
+    int validation_tokens = 0;
+
+    const double corpus_encode_started = now_seconds();
+    /* Tokenize files independently. Chat sources are additionally encoded
+       line-by-line, with EOS after every Assistant reply. Source-local train
+       and validation regions are also kept behind EOS boundaries. */
+    for (size_t source_index = 0; !options->chat_mode && source_index < source_count; ++source_index) {
+        const uint8_t* source_text = corpus;
+        size_t source_bytes = corpus_len;
+        const char* source_name = "synthetic corpus";
+        size_t train_bytes = have_corpus ? 0 : corpus_partition_source(corpus, corpus_len);
+        if (have_corpus) {
+            const CorpusSource* source = &loaded_corpus->sources[source_index];
+            source_text = corpus + source->byte_start;
+            source_bytes = source->byte_length;
+            train_bytes = source->train_byte_length;
+            source_name = source->path;
+        }
+        if (source_bytes == 0 || source_bytes > (size_t)INT_MAX ||
+            token_cursor >= token_capacity)
+            die("corpus source has invalid byte or token bounds");
+
+        if (!train_bytes || train_bytes >= source_bytes) {
+            printf("Skipping source without an eligible train/validation byte partition: %s\n", source_name);
+            continue;
+        }
+        const size_t source_token_start = token_cursor;
+        if (token_capacity - token_cursor < 2u)
+            die("token mapping has no room for source boundary markers");
+        bool train_is_chat = false, validation_is_chat = false;
+        const int source_train_text_count = encode_partition(options->token_cache_dir,options->cache_limit,tokenizer_hash,tok,
+            source_text, train_bytes, all_ids + token_cursor,
+            (int)(token_capacity - token_cursor - 2u), &train_is_chat);
+        if (source_train_text_count < 0)
+            die("training partition tokenization failed for %s", source_name);
+        if (source_train_text_count == 0) continue;
+        const size_t train_boundary_extra =
+            all_ids[source_token_start + (size_t)source_train_text_count - 1u]
+                == TOK_EOS_ID ? 0u : 1u;
+        const size_t validation_start = source_token_start +
+            (size_t)source_train_text_count + train_boundary_extra;
+        if (train_boundary_extra) all_ids[validation_start - 1u] = TOK_EOS_ID;
+        if (validation_start >= token_capacity)
+            die("token mapping has no room for validation partition");
+        const int validation_text_count = encode_partition(options->token_cache_dir,options->cache_limit,tokenizer_hash,tok,
+            source_text + train_bytes, source_bytes - train_bytes,
+            all_ids + validation_start,
+            (int)(token_capacity - validation_start - 1u), &validation_is_chat);
+        if (validation_text_count < 0)
+            die("validation partition tokenization failed for %s", source_name);
+        if (validation_text_count == 0) continue;
+        const size_t validation_boundary_extra =
+            all_ids[validation_start + (size_t)validation_text_count - 1u]
+                == TOK_EOS_ID ? 0u : 1u;
+        if (validation_boundary_extra)
+            all_ids[validation_start + (size_t)validation_text_count] = TOK_EOS_ID;
+        if ((size_t)source_train_text_count + train_boundary_extra <= (size_t)options->sequence_length ||
+            (size_t)validation_text_count + validation_boundary_extra <= (size_t)options->sequence_length) {
+            printf("Skipping source with insufficient tokens in fixed byte partitions: %s (train=%d, validation=%d); reduce sequence length or supply more text.\n",
+                source_name, source_train_text_count, validation_text_count);
+            continue;
+        }
+        printf("Source partition: %s train=%zu bytes validation=%zu bytes%s\n",
+            source_name, train_bytes, source_bytes - train_bytes,
+            train_is_chat && validation_is_chat ? " (chat exchange boundary)" : "");
+
+        TrainSourceSpan* span = &train_sources[train_source_count++];
+        span->name = source_name;
+        span->train_start = (int)source_token_start;
+        span->train_tokens = source_train_text_count +
+            (int)train_boundary_extra;
+        span->validation_start = (int)validation_start;
+        span->validation_tokens = validation_text_count +
+            (int)validation_boundary_extra;
+        span->weight = source_weights[source_index];
+        train_tokens += span->train_tokens;
+        validation_tokens += span->validation_tokens;
+        token_cursor = validation_start + (size_t)validation_text_count +
+            validation_boundary_extra;
+    }
+
+    result->seconds = now_seconds() - corpus_encode_started;
+    printf("Corpus encoding profile (wall seconds): %.3f\n",
+        result->seconds);
+    if (!options->chat_mode && (train_source_count == 0 || token_cursor == 0))
+        die("no fixed corpus partition is long enough for the configured sequence length; reduce sequence length or supply more text");
+    const int n_tokens = (int)token_cursor;
+    printf("total tokens = %d from %zu usable sources (disk-backed token array: %.1f MiB)\n\n",
+        n_tokens, train_source_count,
+        (double)token_capacity * sizeof(uint16_t) / (1024.0 * 1024.0));
+
+    result->mapping = token_ids_mapping;
+    result->count = train_source_count;
+    result->training = train_tokens;
+    result->validation = validation_tokens;
+}
+
+static double fit_tokenizer(Tokenizer* tok, Arena* arena, const TrainOptions* options,
+    uint8_t* tokenizer_sample, size_t tokenizer_sample_len, size_t* tokenizer_sample_segment_ends,
+    size_t tokenizer_sample_segment_count, const uint8_t* corpus, size_t corpus_len) {
+    if (!tokenizer_sample) {
+        if (options->tokenizer_only)
+            die("tokenizer rebuild requires a non-empty corpus sample");
+        if (!corpus || !corpus_len)
+            die("tokenizer training requires a non-empty corpus");
+        const size_t train_corpus_len = corpus_partition_source(corpus, corpus_len);
+        if (train_corpus_len < (size_t)options->batch_size * options->sequence_length + 1)
+            die("training portion is too small");
+        tokenizer_sample_len = train_corpus_len < options->tokenizer_sample_bytes
+            ? train_corpus_len : options->tokenizer_sample_bytes;
+        tokenizer_sample = (uint8_t*)arena_alloc(arena, tokenizer_sample_len);
+        if (!tokenizer_sample) die("tokenizer sample allocation failed");
+        memcpy(tokenizer_sample, corpus, tokenizer_sample_len);
+        tokenizer_sample_segment_ends[0] = tokenizer_sample_len;
+        tokenizer_sample_segment_count = 1;
+    }
+
+    const size_t sample_len = tokenizer_sample_len;
+    printf("Tokenizer trainer sample: %zu bytes\n", sample_len);
+    printf("Estimated BPE workspace: approximately %.1f MiB (conservative)\n",
+        ((double)sample_len * 230.0 + 3.0 * 1024.0 * 1024.0) /
+            (1024.0 * 1024.0));
+    const double tokenizer_train_started = now_seconds();
+    if (!tokenizer_train_segments(tok, arena, tokenizer_sample,
+        sample_len, tokenizer_sample_segment_ends,
+        tokenizer_sample_segment_count, options->model.vocab_size))
+        die("tokenizer_train failed");
+    const double elapsed = now_seconds() - tokenizer_train_started;
+    printf("Tokenizer preflight: valid tokenizer produced %d / %d requested vocabulary entries.\n",
+        tok->vocab_size, options->model.vocab_size);
+    if (tok->vocab_size != options->model.vocab_size)
+        die("valid tokenizer did not reach the exact configured vocabulary target (%d / %d); this run treats --vocab-size as a hard requirement. Increase or diversify the tokenizer sample, or lower --vocab-size",
+            tok->vocab_size, options->model.vocab_size);
+    return elapsed;
+}
+
 int main(int argc, char** argv) {
     /* Keep redirected GUI output responsive instead of fully buffered. */
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -1645,39 +1843,9 @@ int main(int argc, char** argv) {
             resume ? "fingerprint-matched checkpoint" : "prebuilt minima.bpe", tok.vocab_size);
     }
     else {
-        if (!tokenizer_sample) {
-            if (options.tokenizer_only)
-                die("tokenizer rebuild requires a non-empty corpus sample");
-            if (!corpus || !corpus_len)
-                die("tokenizer training requires a non-empty corpus");
-            const size_t train_corpus_len = corpus_partition_source(corpus, corpus_len);
-            if (train_corpus_len < (size_t)options.batch_size * options.sequence_length + 1)
-                die("training portion is too small");
-            tokenizer_sample_len = train_corpus_len < options.tokenizer_sample_bytes
-                ? train_corpus_len : options.tokenizer_sample_bytes;
-            tokenizer_sample = (uint8_t*)arena_alloc(&arena, tokenizer_sample_len);
-            if (!tokenizer_sample) die("tokenizer sample allocation failed");
-            memcpy(tokenizer_sample, corpus, tokenizer_sample_len);
-            tokenizer_sample_segment_ends[0] = tokenizer_sample_len;
-            tokenizer_sample_segment_count = 1;
-        }
-
-        const size_t sample_len = tokenizer_sample_len;
-        printf("Tokenizer trainer sample: %zu bytes\n", sample_len);
-        printf("Estimated BPE workspace: approximately %.1f MiB (conservative)\n",
-            ((double)sample_len * 230.0 + 3.0 * 1024.0 * 1024.0) /
-                (1024.0 * 1024.0));
-        const double tokenizer_train_started = now_seconds();
-        if (!tokenizer_train_segments(&tok, &arena, tokenizer_sample,
-            sample_len, tokenizer_sample_segment_ends,
-            tokenizer_sample_segment_count, options.model.vocab_size))
-            die("tokenizer_train failed");
-        profile_tokenizer_train_seconds = now_seconds() - tokenizer_train_started;
-        printf("Tokenizer preflight: valid tokenizer produced %d / %d requested vocabulary entries.\n",
-            tok.vocab_size, options.model.vocab_size);
-        if (tok.vocab_size != options.model.vocab_size)
-            die("valid tokenizer did not reach the exact configured vocabulary target (%d / %d); this run treats --vocab-size as a hard requirement. Increase or diversify the tokenizer sample, or lower --vocab-size",
-                tok.vocab_size, options.model.vocab_size);
+        profile_tokenizer_train_seconds = fit_tokenizer(&tok, &arena, &options,
+            tokenizer_sample, tokenizer_sample_len, tokenizer_sample_segment_ends,
+            tokenizer_sample_segment_count, corpus, corpus_len);
     }
 
     const uint64_t tokenizer_hash = tokenizer_fingerprint(&tok);
@@ -1712,146 +1880,15 @@ int main(int argc, char** argv) {
     // ------------------------------------------------------------------
     // 4. Encode each source and create source-local held-out regions
     // ------------------------------------------------------------------
-    const size_t source_count = have_corpus ? loaded_corpus.source_count : 1u;
-    double source_weights[TRAIN_MAX_SOURCES];
-    for (size_t i = 0; i < TRAIN_MAX_SOURCES; ++i) source_weights[i] = 1.0;
-    if (options.source_weights) {
-        size_t parsed_weight_count = 0;
-        if (!parse_source_weights_csv(options.source_weights, source_weights,
-                TRAIN_MAX_SOURCES, &parsed_weight_count))
-            die("--source-weights must be a comma-separated list of 0.001..1000 multipliers");
-        if (parsed_weight_count != source_count)
-            die("--source-weights needs one multiplier for each non-empty corpus file (%zu expected, %zu supplied)",
-                source_count, parsed_weight_count);
-    }
-    if (source_count == 0 || source_count > TRAIN_MAX_SOURCES ||
-        source_count > SIZE_MAX / 2u)
-        die("corpus source metadata or token mapping size is invalid");
-    size_t chat_eos_capacity = 0;
-    if (have_corpus) {
-        for (size_t i = 0; i < source_count; ++i) {
-            const CorpusSource* source = &loaded_corpus.sources[i];
-            const size_t turns = corpus_chat_assistant_turn_count(
-                corpus + source->byte_start, source->byte_length);
-            if (turns > SIZE_MAX - chat_eos_capacity)
-                die("chat EOS marker count overflow");
-            chat_eos_capacity += turns;
-        }
-    }
-    const size_t boundary_capacity = 2u * source_count;
-    if (corpus_len > SIZE_MAX - boundary_capacity ||
-        chat_eos_capacity > SIZE_MAX - corpus_len - boundary_capacity)
-        die("corpus source metadata or token mapping size is invalid");
-    const size_t token_capacity =
-        corpus_len + boundary_capacity + chat_eos_capacity;
-    if (token_capacity > (size_t)INT_MAX ||
-        token_capacity > SIZE_MAX / sizeof(uint16_t))
-        die("token ID mapping size overflow");
-    MappedBuffer token_ids_mapping;
-    memset(&token_ids_mapping, 0, sizeof(token_ids_mapping));
-    uint64_t temporary_free = 0;
-    const size_t mapping_bytes = token_capacity * sizeof(uint16_t);
-    if (preflight_temp_free(&temporary_free) && (uint64_t)mapping_bytes > temporary_free)
-        die("insufficient temporary disk space for token-ID mapping: need %.2f MiB, available %.2f MiB",
-            (double)mapping_bytes / (1024.0 * 1024.0),
-            (double)temporary_free / (1024.0 * 1024.0));
-    if (!mapped_buffer_create(&token_ids_mapping, mapping_bytes))
-        die("could not create disk-backed token ID mapping");
-    uint16_t* all_ids = (uint16_t*)token_ids_mapping.data;
-    TrainSourceSpan train_sources[TRAIN_MAX_SOURCES];
-    size_t train_source_count = 0;
-    size_t token_cursor = 0;
-    int train_tokens = 0;
-    int validation_tokens = 0;
-
-    const double corpus_encode_started = now_seconds();
-    /* Tokenize files independently. Chat sources are additionally encoded
-       line-by-line, with EOS after every Assistant reply. Source-local train
-       and validation regions are also kept behind EOS boundaries. */
-    for (size_t source_index = 0; !options.chat_mode && source_index < source_count; ++source_index) {
-        const uint8_t* source_text = corpus;
-        size_t source_bytes = corpus_len;
-        const char* source_name = "synthetic corpus";
-        size_t train_bytes = have_corpus ? 0 : corpus_partition_source(corpus, corpus_len);
-        if (have_corpus) {
-            const CorpusSource* source = &loaded_corpus.sources[source_index];
-            source_text = corpus + source->byte_start;
-            source_bytes = source->byte_length;
-            train_bytes = source->train_byte_length;
-            source_name = source->path;
-        }
-        if (source_bytes == 0 || source_bytes > (size_t)INT_MAX ||
-            token_cursor >= token_capacity)
-            die("corpus source has invalid byte or token bounds");
-
-        if (!train_bytes || train_bytes >= source_bytes) {
-            printf("Skipping source without an eligible train/validation byte partition: %s\n", source_name);
-            continue;
-        }
-        const size_t source_token_start = token_cursor;
-        if (token_capacity - token_cursor < 2u)
-            die("token mapping has no room for source boundary markers");
-        bool train_is_chat = false, validation_is_chat = false;
-        const int source_train_text_count = encode_partition(options.token_cache_dir,options.cache_limit,tokenizer_hash,&tok,
-            source_text, train_bytes, all_ids + token_cursor,
-            (int)(token_capacity - token_cursor - 2u), &train_is_chat);
-        if (source_train_text_count < 0)
-            die("training partition tokenization failed for %s", source_name);
-        if (source_train_text_count == 0) continue;
-        const size_t train_boundary_extra =
-            all_ids[source_token_start + (size_t)source_train_text_count - 1u]
-                == TOK_EOS_ID ? 0u : 1u;
-        const size_t validation_start = source_token_start +
-            (size_t)source_train_text_count + train_boundary_extra;
-        if (train_boundary_extra) all_ids[validation_start - 1u] = TOK_EOS_ID;
-        if (validation_start >= token_capacity)
-            die("token mapping has no room for validation partition");
-        const int validation_text_count = encode_partition(options.token_cache_dir,options.cache_limit,tokenizer_hash,&tok,
-            source_text + train_bytes, source_bytes - train_bytes,
-            all_ids + validation_start,
-            (int)(token_capacity - validation_start - 1u), &validation_is_chat);
-        if (validation_text_count < 0)
-            die("validation partition tokenization failed for %s", source_name);
-        if (validation_text_count == 0) continue;
-        const size_t validation_boundary_extra =
-            all_ids[validation_start + (size_t)validation_text_count - 1u]
-                == TOK_EOS_ID ? 0u : 1u;
-        if (validation_boundary_extra)
-            all_ids[validation_start + (size_t)validation_text_count] = TOK_EOS_ID;
-        if ((size_t)source_train_text_count + train_boundary_extra <= (size_t)options.sequence_length ||
-            (size_t)validation_text_count + validation_boundary_extra <= (size_t)options.sequence_length) {
-            printf("Skipping source with insufficient tokens in fixed byte partitions: %s (train=%d, validation=%d); reduce sequence length or supply more text.\n",
-                source_name, source_train_text_count, validation_text_count);
-            continue;
-        }
-        printf("Source partition: %s train=%zu bytes validation=%zu bytes%s\n",
-            source_name, train_bytes, source_bytes - train_bytes,
-            train_is_chat && validation_is_chat ? " (chat exchange boundary)" : "");
-
-        TrainSourceSpan* span = &train_sources[train_source_count++];
-        span->name = source_name;
-        span->train_start = (int)source_token_start;
-        span->train_tokens = source_train_text_count +
-            (int)train_boundary_extra;
-        span->validation_start = (int)validation_start;
-        span->validation_tokens = validation_text_count +
-            (int)validation_boundary_extra;
-        span->weight = source_weights[source_index];
-        train_tokens += span->train_tokens;
-        validation_tokens += span->validation_tokens;
-        token_cursor = validation_start + (size_t)validation_text_count +
-            validation_boundary_extra;
-    }
-
-    profile_corpus_encode_seconds = now_seconds() - corpus_encode_started;
-    printf("Corpus encoding profile (wall seconds): %.3f\n",
-        profile_corpus_encode_seconds);
-    if (!options.chat_mode && (train_source_count == 0 || token_cursor == 0))
-        die("no fixed corpus partition is long enough for the configured sequence length; reduce sequence length or supply more text");
-    const int n_tokens = (int)token_cursor;
-    printf("total tokens = %d from %zu usable sources (disk-backed token array: %.1f MiB)\n\n",
-        n_tokens, train_source_count,
-        (double)token_capacity * sizeof(uint16_t) / (1024.0 * 1024.0));
+    EncodedCorpus encoded;
+    encode_sources(&encoded, &options, &tok, tokenizer_hash, corpus, corpus_len,
+        have_corpus ? &loaded_corpus : NULL);
+    profile_corpus_encode_seconds = encoded.seconds;
+    MappedBuffer token_ids_mapping = encoded.mapping;
+    uint16_t* all_ids = token_ids_mapping.data;
+    TrainSourceSpan* train_sources = encoded.spans;
+    size_t train_source_count = encoded.count;
+    int train_tokens = encoded.training, validation_tokens = encoded.validation;
 
     /* Raw source bytes are no longer needed after tokenization. Releasing this
        separate arena avoids retaining the complete text beside the token map. */

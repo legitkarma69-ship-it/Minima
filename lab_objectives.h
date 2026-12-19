@@ -2,7 +2,7 @@
 #define MINIMA_LAB_OBJECTIVES_H
 /* Private checkpoint jobs launched by research_lab.py. */
 #include "corpus.h"
-#include "backward.h"
+#include "assistant_loss.h"
 #include "checkpoint.h"
 
 static void lab_score_bytes(Model* m,Tokenizer* tok,Arena* arena,Arena* temp,const char* path) {
@@ -41,18 +41,14 @@ typedef struct {
 static float assistant_objective(Model* m,Arena* temp,AssistantPair pair,Gradients* g) {
     arena_reset(temp);
     Activations a;
-    int n=pair.count-1, first=pair.prefix-1;
+    int n=pair.count-1;
     if(!(g?activations_init(&a,temp,1,n,m):activations_init_eval(&a,temp,1,n,m)))
         die("Assistant workspace exhausted");
     float* logits=model_forward(m,&a,pair.tokens,1,n);
     if(!logits) die("Assistant forward failed");
-    /* Position prefix-1 predicts the first answer token. Keep prompt
-       context in attention, but remove its direct prediction gradients. */
-    size_t skip=(size_t)first*m->vocab_size;
-    float loss=loss_cross_entropy(logits+skip,pair.tokens+pair.prefix,logits+skip,1,n-first,m->vocab_size);
+    float loss=assistant_loss(logits,pair.tokens,pair.count,pair.prefix,m->vocab_size);
     if(!isfinite(loss)) die("Non-finite assistant loss");
     if(g) {
-        memset(logits,0,skip*sizeof(float));
         model_backward(m,g,&a,logits,pair.tokens,1,n);
     }
     return loss;

@@ -560,6 +560,73 @@ static void sample_batch(const TrainRunOptions* options, const SourcePlan* train
     }
 }
 
+/* Only publish sampling state after the optimizer accepts every tensor. */
+typedef struct {
+    Rng rng;
+    uint64_t hash;
+    TrainingAccounting accounting;
+} PendingUpdate;
+
+typedef struct { double sampling, forward, loss, backward; } GroupTimings;
+
+static double accumulate_group(Model* model, Optim* opt, Gradients* grads,
+    Arena* temp, Activations* act, const TrainRunOptions* options,
+    const SourcePlan* training_plan, const uint16_t* all_ids, const char* checkpoint_path,
+    uint64_t tokenizer_hash, Rng* rng, PendingUpdate* pending, bool track_hash,
+    GroupTimings* timings) {
+    double stage_started = now_seconds();
+    arena_reset(temp);
+    if (!activations_init(act, temp, options->batch_size, options->sequence_length, model))
+        die("activation allocation failed");
+
+    uint16_t* batch_tokens = arena_alloc(temp, options->batch_size * options->sequence_length * sizeof(uint16_t));
+    uint16_t* batch_targets = arena_alloc(temp, options->batch_size * options->sequence_length * sizeof(uint16_t));
+    if (!batch_tokens || !batch_targets)
+        die("training scratch allocation failed");
+
+    /* Complete every started group before servicing pause/save/stop.
+       Reuse the same activations, and publish no partial RNG or counts. */
+    double update_loss = 0.0;
+    for (int micro = 0; micro < options->accumulation_steps; ++micro) {
+        if (micro > 0) stage_started = now_seconds();
+        sample_batch(options, training_plan, all_ids, batch_tokens, batch_targets,
+            &pending->rng, &pending->accounting, track_hash ? &pending->hash : NULL);
+        timings->sampling += now_seconds() - stage_started;
+
+        stage_started = now_seconds();
+        minima_kernel_profile_active = options->profile_kernels;
+        float* logits = model_forward(model, act,
+            batch_tokens, options->batch_size, options->sequence_length);
+        minima_kernel_profile_active = false;
+        timings->forward += now_seconds() - stage_started;
+        if (!logits) die("model_forward failed");
+
+        /* Reuse the logits allocation for the gradient; no second
+           vocabulary-sized temporary buffer is needed during training. */
+        stage_started = now_seconds();
+        const float loss = inject_fault("loss") ? NAN : loss_cross_entropy_microbatch(logits, batch_targets, logits,
+            options->batch_size, options->sequence_length, model->vocab_size, NULL, options->accumulation_steps);
+        timings->loss += now_seconds() - stage_started;
+        if (!isfinite(loss)) {
+            save_recovery_checkpoint(checkpoint_path, "non-finite training loss",
+                model, opt, rng, tokenizer_hash);
+            die("training loss became non-finite; model and optimizer were not updated");
+        }
+
+        stage_started = now_seconds();
+        minima_kernel_profile_active = options->profile_kernels;
+        if (micro == 0) {
+            MINIMA_PROFILE_KERNEL(KP_GRADIENT_ZERO, gradients_zero(grads, model));
+        }
+        model_backward(model, grads, act, logits,
+            batch_tokens, options->batch_size, options->sequence_length);
+        minima_kernel_profile_active = false;
+        timings->backward += now_seconds() - stage_started;
+        update_loss += loss;
+    }
+    return update_loss;
+}
+
 void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     const uint16_t* all_ids, int train_tokens, int validation_tokens,
     Rng* rng, uint64_t tokenizer_hash, TrainRunOptions options) {
@@ -595,8 +662,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         die("no corpus source has enough tokens for the configured sequence length");
 
     Activations act;
-    uint16_t* batch_tokens;
-    uint16_t* batch_targets;
+
 
     const int64_t initial_step = opt->step;
     uint64_t window_hash = UINT64_C(14695981039346656037);
@@ -710,10 +776,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
 
     double train_loss_sum = 0.0;
     int train_loss_count = 0;
-    double profile_sampling_seconds = 0.0;
-    double profile_forward_seconds = 0.0;
-    double profile_loss_seconds = 0.0;
-    double profile_backward_seconds = 0.0;
+    GroupTimings timings = {0};
     double profile_optimizer_seconds = 0.0;
     double profile_validation_seconds = 0.0;
     double profile_checkpoint_seconds = 0.0;
@@ -754,62 +817,11 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             reason="time_limit";
             break;
         }
-        stage_started = now_seconds();
-        arena_reset(temp);
-        if (!activations_init(&act, temp, options.batch_size, options.sequence_length, model))
-            die("activation allocation failed");
-
-        batch_tokens = arena_alloc(temp, options.batch_size * options.sequence_length * sizeof(uint16_t));
-        batch_targets = arena_alloc(temp, options.batch_size * options.sequence_length * sizeof(uint16_t));
-        if (!batch_tokens || !batch_targets)
-            die("training scratch allocation failed");
-
-        /* Sample against a tentative RNG. Publish it only after the optimizer
-           has committed the corresponding update. */
-        Rng next_rng = *rng;
-        uint64_t next_hash = window_hash;
-        TrainingAccounting next_accounting=opt->accounting;
-        next_accounting.counted_targets+=targets_per_update;
-        /* Complete every started group before servicing pause/save/stop.
-           Reuse the same activations, and publish no partial RNG or counts. */
-        double update_loss = 0.0;
-        for (int micro = 0; micro < options.accumulation_steps; ++micro) {
-            if (micro > 0) stage_started = now_seconds();
-            sample_batch(&options, &training_plan, all_ids, batch_tokens, batch_targets,
-                &next_rng, &next_accounting, gradient_metrics ? &next_hash : NULL);
-            profile_sampling_seconds += now_seconds() - stage_started;
-
-            stage_started = now_seconds();
-            minima_kernel_profile_active = options.profile_kernels;
-            float* logits = model_forward(model, &act,
-                batch_tokens, options.batch_size, options.sequence_length);
-            minima_kernel_profile_active = false;
-            profile_forward_seconds += now_seconds() - stage_started;
-            if (!logits) die("model_forward failed");
-
-            /* Reuse the logits allocation for the gradient; no second
-               vocabulary-sized temporary buffer is needed during training. */
-            stage_started = now_seconds();
-            const float loss = inject_fault("loss") ? NAN : loss_cross_entropy_microbatch(logits, batch_targets, logits,
-                options.batch_size, options.sequence_length, model->vocab_size, NULL, options.accumulation_steps);
-            profile_loss_seconds += now_seconds() - stage_started;
-            if (!isfinite(loss)) {
-                save_recovery_checkpoint(checkpoint_path, "non-finite training loss",
-                    model, opt, rng, tokenizer_hash);
-                die("training loss became non-finite; model and optimizer were not updated");
-            }
-
-            stage_started = now_seconds();
-            minima_kernel_profile_active = options.profile_kernels;
-            if (micro == 0) {
-                MINIMA_PROFILE_KERNEL(KP_GRADIENT_ZERO, gradients_zero(grads, model));
-            }
-            model_backward(model, grads, &act, logits,
-                batch_tokens, options.batch_size, options.sequence_length);
-            minima_kernel_profile_active = false;
-            profile_backward_seconds += now_seconds() - stage_started;
-            update_loss += loss;
-        }
+        PendingUpdate pending = { *rng, window_hash, opt->accounting };
+        pending.accounting.counted_targets += targets_per_update;
+        const double update_loss = accumulate_group(model, opt, grads, temp, &act,
+            &options, &training_plan, all_ids, checkpoint_path, tokenizer_hash,
+            rng, &pending, gradient_metrics != NULL, &timings);
         stage_started = now_seconds();
         minima_kernel_profile_active = options.profile_kernels;
         bool gradient_was_clipped = false;
@@ -822,7 +834,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             gradient_norm = gradients_clip_global_norm(grads, model,
                 limit, &gradient_was_clipped));
         minima_kernel_profile_active = false;
-        profile_backward_seconds += now_seconds() - stage_started;
+        timings.backward += now_seconds() - stage_started;
         if (!isfinite(gradient_norm)) {
             save_recovery_checkpoint(checkpoint_path, "non-finite gradient norm",
                 model, opt, rng, tokenizer_hash);
@@ -848,8 +860,8 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         stage_started = now_seconds();
         OptimUpdateStats update_stats;
         commit_update(model, opt, grads, rng, checkpoint_path, tokenizer_hash,
-            sample_gradients ? &update_stats : NULL, &next_rng, &next_accounting);
-        window_hash = next_hash;
+            sample_gradients ? &update_stats : NULL, &pending.rng, &pending.accounting);
+        window_hash = pending.hash;
         profile_optimizer_seconds += now_seconds() - stage_started;
         if (gradient_metrics || opt->adaptive_clip) {
             int spike=window->count>=8 && median>0 && gradient_norm>5*median;
@@ -1104,15 +1116,15 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     printf("  valid loss      : %.4f\n", final_validation_loss);
     printf("  valid perplexity: %.2f\n", expf(final_validation_loss));
     printf("  training duration: %.2f seconds\n",training_seconds);
-    const double profiled_seconds = profile_sampling_seconds +
-        profile_forward_seconds + profile_loss_seconds +
-        profile_backward_seconds + profile_optimizer_seconds +
+    const double profiled_seconds = timings.sampling +
+        timings.forward + timings.loss +
+        timings.backward + profile_optimizer_seconds +
         profile_validation_seconds + profile_checkpoint_seconds;
     if (profiled_seconds > 0.0) {
         const double steps = (double)(final_step - initial_step);
         printf("  stage profile (wall seconds): sample %.3f | forward %.3f | loss %.3f | backward %.3f | optimizer %.3f | validation %.3f | checkpoint %.3f\n",
-            profile_sampling_seconds, profile_forward_seconds,
-            profile_loss_seconds, profile_backward_seconds,
+            timings.sampling, timings.forward,
+            timings.loss, timings.backward,
             profile_optimizer_seconds, profile_validation_seconds,
             profile_checkpoint_seconds);
         if (steps > 0.0)
@@ -1126,8 +1138,8 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         (unsigned long long)(final_step - initial_step) *
             (unsigned long long)targets_per_update,
         segment_wall_seconds, segment_pause_seconds,
-        profile_sampling_seconds, profile_forward_seconds, profile_loss_seconds,
-        profile_backward_seconds, profile_optimizer_seconds,
+        timings.sampling, timings.forward, timings.loss,
+        timings.backward, profile_optimizer_seconds,
         profile_validation_seconds, profile_checkpoint_seconds,
         (double)final_train_loss, (double)final_validation_loss);
     if(!options.diagnostics_only) {

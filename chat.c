@@ -194,6 +194,7 @@ int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
     char line[8192], decoded[512 * TOK_MAX_TOKEN_LEN + 1];
     char history[CHAT_HISTORY_BYTES] = "";
     char prompt_text[CHAT_PROMPT_BYTES];
+    char system[8192] = "";
     ChatOptions active_options = *options;
     bool test_pending = false;
 
@@ -204,6 +205,7 @@ int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
 
     for (;;) {
         if (!fgets(line, sizeof(line), stdin)) break;
+        if (!history[0] && system[0]) memcpy(history, system, strlen(system)+1);
         size_t bytes = strlen(line);
         while (bytes && (line[bytes - 1] == '\n' || line[bytes - 1] == '\r'))
             line[--bytes] = '\0';
@@ -211,8 +213,18 @@ int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
         if (strcmp(line, "/quit") == 0 || strcmp(line, "/exit") == 0)
             break;
 
+        if (!options->evaluation_protocol && !strncmp(line, "/system ", 8)) {
+            if (!line[8] || strlen(line+8)+9 > sizeof(system)) {
+                puts("BOT: [invalid system message]");
+            } else {
+                snprintf(system, sizeof(system), "System: %s", line+8);
+                memcpy(history, system, strlen(system)+1);
+            }
+            puts("CHAT_READY");
+            continue;
+        }
         if (strcmp(line, "/clear") == 0 || strcmp(line, "/reset") == 0) {
-            history[0] = '\0';
+            system[0] = history[0] = '\0';
             active_options = *options;
             test_pending = false;
             puts("CHAT_READY");
@@ -291,7 +303,11 @@ int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
                     built = true;
                     break;
                 }
-                if (!trim_oldest_chat_turn(history)) break;
+                if (system[0]) {
+                    size_t prefix = strlen(system);
+                    if (!history[prefix] || !trim_oldest_chat_turn(history+prefix+1)) break;
+                    if (!history[prefix+1]) history[prefix] = 0;
+                } else if (!trim_oldest_chat_turn(history)) break;
             }
 
             if (!built) {
@@ -299,7 +315,7 @@ int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
                  * A single message can exceed the model context. Preserve
                  * its most recent UTF-8 text while keeping the role markers.
                  */
-                history[0] = '\0';
+                memcpy(history, system, strlen(system)+1);
                 for (;;) {
                     if (build_chat_prompt(history, line, prompt_text,
                         sizeof(prompt_text)) &&
@@ -616,3 +632,4 @@ bool chat_run_generation_benchmark(Model* model, Tokenizer* tok,
     printf("\nDeterministic greedy check: PASS (all prompts reproduced exactly)\n");
     return true;
 }
+

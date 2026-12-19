@@ -658,6 +658,9 @@ jobs:
       - name: Test expanded validation on a completed checkpoint
         run: python tools/test_expanded_validation.py --exe x64/Release/Minima.exe --corpus minima_ci_corpus.txt
 
+      - name: Exercise multi-turn assistant training and matched experiments
+        run: python tests/research_integration.py x64/Release/Minima.exe
+
       - name: Test G5 behavioral scorecard
         run: python tools/test_behavior_lab.py
 

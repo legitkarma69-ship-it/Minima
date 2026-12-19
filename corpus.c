@@ -111,7 +111,11 @@ static int corpus_encode_chat_lines(const Tokenizer* tokenizer,
         return -1;
 
     const CorpusChatInfo info = corpus_inspect_chat_source(text, length);
-    if (!info.is_chat)
+    /* Prompt-only preambles do not change existing raw corpus detection. */
+    const bool preamble = leave_final_assistant_open && text &&
+        (corpus_line_starts_with(text,0,length,"System: ",8) ||
+         corpus_line_starts_with(text,0,length,"Developer: ",11));
+    if (!info.is_chat && !preamble)
         return tokenizer_encode(tokenizer, text, length, out, out_capacity);
     if (is_chat_out) *is_chat_out = true;
 
@@ -741,3 +745,4 @@ CorpusLoadResult corpus_load_files(Corpus* corpus, Arena* arena,
     corpus->source_count = loaded;
     return CORPUS_LOAD_OK;
 }
+
