@@ -41,7 +41,8 @@
 #define IDC_SAVE_PROFILE 1037
 #define IDC_LOAD_PROFILE 1038
 #define IDC_COMPARE_RUNS 1039
-typedef struct { HWND hwnd; RECT rect; } GuiInitialRect;
+typedef struct { HWND label, input; } GuiField;
+extern GuiField g_training_fields[12];
 extern HWND g_window, g_corpus, g_log, g_main_tabs, g_chat_display, g_log_label;
 extern HWND g_chat_input, g_chat_test, g_graph;
 extern HWND g_cpu_limit, g_ram_limit, g_arena_budget, g_cpu_warning, g_ram_warning, g_resource_profile, g_resource_status;
@@ -50,14 +51,13 @@ extern HWND g_group_corpus, g_group_model, g_group_training;
 extern HWND g_group_advanced, g_group_monitor, g_group_output, g_output_label;
 extern HWND g_advanced_controls[64];
 extern int g_advanced_control_count;
-extern GuiInitialRect g_initial_rects[224];
-extern int g_initial_rect_count;
 extern int g_active_page;
 extern BOOL g_advanced_expanded;
 extern UINT g_dpi;
 void gui_layout_layout_controls(HWND hwnd);
 void gui_layout_select_main_page(HWND hwnd, int page);
-void gui_layout_scale_children(HWND hwnd, UINT old_dpi, UINT new_dpi);
+void gui_layout_scroll(HWND hwnd, int bar, int command);
+void gui_layout_reveal(HWND hwnd, HWND child);
 extern HWND g_group_generation;
 extern HWND g_status_bar;
 #define IDC_GEN_TEMP_LABEL 1040

@@ -93,18 +93,6 @@ UINT g_dpi = 96;
 static HFONT g_ui_font;
 HWND g_advanced_controls[64];
 int g_advanced_control_count;
-GuiInitialRect g_initial_rects[224];
-int g_initial_rect_count;
-static BOOL CALLBACK capture_initial_rect(HWND child, LPARAM unused) {
-    (void)unused;
-    if (g_initial_rect_count >= (int)_countof(g_initial_rects)) return FALSE;
-    RECT r; if (!GetWindowRect(child, &r)) return TRUE;
-    MapWindowPoints(NULL, g_window, (POINT*)&r, 2);
-    g_initial_rects[g_initial_rect_count].hwnd=child;
-    g_initial_rects[g_initial_rect_count].rect=r;
-    ++g_initial_rect_count; return TRUE;
-}
-
 static void register_advanced_control(HWND control) {
     if (control && g_advanced_control_count < (int)_countof(g_advanced_controls))
         g_advanced_controls[g_advanced_control_count++] = control;
@@ -115,7 +103,7 @@ static int scale_px(int value) {
 }
 
 static BOOL CALLBACK set_child_font(HWND child, LPARAM font) {
-    SendMessageW(child, WM_SETFONT, (WPARAM)font, TRUE);
+    if (GetParent(child)==g_window) SendMessageW(child, WM_SETFONT, (WPARAM)font, FALSE);
     return TRUE;
 }
 
@@ -128,6 +116,7 @@ static void rebuild_ui_font(HWND hwnd) {
         L"Segoe UI");
     if (!g_ui_font) g_ui_font = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
     EnumChildWindows(hwnd, set_child_font, (LPARAM)g_ui_font);
+    if (g_tooltip) SendMessageW(g_tooltip,TTM_SETMAXTIPWIDTH,0,scale_px(320));
     if (old_font && old_font != (HFONT)GetStockObject(DEFAULT_GUI_FONT))
         DeleteObject(old_font);
 }
@@ -193,6 +182,12 @@ static void append_log(const wchar_t* text) {
     capture_tokens_per_second(text);
     if (!g_log) return;
     int end=GetWindowTextLengthW(g_log);
+    // Keep recent output visible even when a long run reaches the edit limit.
+    if ((size_t)end+wcslen(text)>4u*1024*1024) {
+        SendMessageW(g_log,EM_SETSEL,0,end/2);
+        SendMessageW(g_log,EM_REPLACESEL,FALSE,(LPARAM)L"");
+        end=GetWindowTextLengthW(g_log);
+    }
     SendMessageW(g_log,EM_SETSEL,(WPARAM)end,(LPARAM)end);
     SendMessageW(g_log,EM_REPLACESEL,FALSE,(LPARAM)text);
     SendMessageW(g_log,EM_SCROLLCARET,0,0);
@@ -383,6 +378,7 @@ static void update_status_bar(double cpu_percent, SIZE_T committed_bytes,
         wcscpy_s(tps_field, _countof(tps_field), L"--");
     } else {
         const wchar_t* mode_text = g_training_paused ? L"Paused" :
+            g_preflight_mode ? L"Preflight" : g_diagnostics_mode ? L"Diagnostics" :
             (g_evaluation_mode ? L"Evaluation" :
             (g_tokenizer_rebuild_mode ? L"Tokenizer" :
             (g_chat_mode ? L"Chat" : L"Training")));
@@ -418,7 +414,9 @@ static void update_status_bar(double cpu_percent, SIZE_T committed_bytes,
     _snwprintf_s(status, _countof(status), _TRUNCATE,
         L"%s | CPU %s | Commit %s | Threads %s | tok/s %s",
         mode, cpu_field, memory_field, threads_field, tps_field);
-    SetWindowTextW(g_status_bar, status);
+    wchar_t previous[512];
+    GetWindowTextW(g_status_bar,previous,_countof(previous));
+    if (wcscmp(previous,status)) SetWindowTextW(g_status_bar, status);
 }
 
 static void update_resource_monitor(void) {
@@ -429,7 +427,9 @@ static void update_resource_monitor(void) {
             L"Last peak: CPU %.0f%% | RAM %.2f GB",
             g_peak_cpu_percent,
             (double)g_peak_working_bytes / (1024.0 * 1024.0 * 1024.0));
-        SetWindowTextW(g_resource_status, idle_status);
+        wchar_t previous[160];
+        GetWindowTextW(g_resource_status,previous,_countof(previous));
+        if (wcscmp(previous,idle_status)) SetWindowTextW(g_resource_status, idle_status);
         update_status_bar(0.0, 0, FALSE);
         g_last_cpu_pid = 0;
         g_last_cpu_100ns = g_last_cpu_tick = 0;
@@ -685,7 +685,7 @@ static void set_running(BOOL running) {
     EnableWindow(GetDlgItem(g_window, IDC_ADD), !running);
     EnableWindow(GetDlgItem(g_window, IDC_REMOVE), !running);
     EnableWindow(g_steps,!running);EnableWindow(g_resume,!running);
-    EnableWindow(GetDlgItem(g_window,IDC_CHAT_START),!running);
+    EnableWindow(g_corpus,!running);
     EnableWindow(GetDlgItem(g_window,IDC_REBUILD_TOKENIZER),!running);
     EnableWindow(GetDlgItem(g_window,IDC_AUTO_SETTINGS),!running);
     EnableWindow(GetDlgItem(g_window,IDC_BASIC_DEFAULTS),!running);
@@ -741,7 +741,8 @@ static void set_running(BOOL running) {
     EnableWindow(g_stop_sequence,!running || g_chat_mode);
     EnableWindow(g_chat_test,FALSE);
     EnableWindow(g_eval_button,!running);
-    SetWindowTextW(g_status,running?(g_chat_mode?L"Starting chat":L"Training running"):L"Idle");
+    SetWindowTextW(g_status,!running?L"Idle":g_chat_mode?L"Starting chat":
+        g_evaluation_mode?L"Evaluation":training?L"Training running":L"Utility running");
     update_fresh_only_controls();
     update_resource_monitor();
 }
@@ -1857,7 +1858,6 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
     if(diagnostics)SetWindowTextW(g_status,L"Diagnostics only");
     if(preflight || diagnostics) gui_layout_select_main_page(g_window,4);
     EnableWindow(GetDlgItem(g_window,IDC_STOP),training);
-    EnableWindow(GetDlgItem(g_window,IDC_CHAT_STOP),chat_mode);
     EnableWindow(GetDlgItem(g_window,IDC_SAVE_NOW),training);
     EnableWindow(GetDlgItem(g_window,IDC_CHAT_SEND),FALSE);
     EnableWindow(GetDlgItem(g_window,IDC_CHAT_STOP),chat_mode);
@@ -2638,6 +2638,7 @@ static void initialize_settings_context(HWND hwnd) {
 static void create_controls(HWND hwnd) {
     g_dpi = GetDpiForWindow(hwnd);
     if (!g_dpi) g_dpi = 96;
+    minima_graph_set_dpi(g_dpi);
     rebuild_ui_font(hwnd);
 
     gui_pages_create_shell(hwnd, &g_main_tabs, &g_group_corpus,
@@ -2849,13 +2850,6 @@ static void create_controls(HWND hwnd) {
     g_eval_button = CreateWindowW(L"BUTTON", L"Run G5 evaluation", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
         12, 665, 150, 26, hwnd, (HMENU)(INT_PTR)IDC_RUN_EVAL, NULL, NULL);
 
-    HWND controls[] = { g_corpus,g_steps,g_resume,g_log,g_chat_display,g_clear_chat,g_clear_logs,g_eval_button,g_log_label,g_lr,g_warmup,g_log_interval,
-        g_validation_batches,g_validation_interval,g_checkpoint_interval,g_seed,g_tokenizer_bytes,g_graph,
-        g_temperature,g_top_k,g_top_p,g_repetition,g_max_tokens,g_chat_input,
-        g_vocab,g_dim,g_layers,g_heads,g_ffn,g_max_seq,g_lr_schedule,g_tokenizer_sampling,g_corpus_mix,g_grad_clip,
-        g_batch_size,g_sequence_length,g_accumulation_steps,g_total_steps,g_optimizer,g_weight_decay,g_threads,g_cpu_limit,g_ram_limit,g_arena_budget,g_cpu_warning,g_ram_warning,g_resource_profile,g_resource_status,GetDlgItem(hwnd,IDC_PAUSE),GetDlgItem(hwnd,IDC_SAVE_PROFILE),GetDlgItem(hwnd,IDC_LOAD_PROFILE),g_source_weights,g_beta1,g_beta2,g_epsilon,g_checkpoint_retention,g_compare_runs_button,g_min_p,g_frequency_penalty,g_presence_penalty,g_no_repeat_ngram,g_min_new_tokens,g_sampling_seed,g_stop_sequence,g_group_generation,g_status_bar };
-    for (int i = 0; i < (int)_countof(controls); ++i)
-        SendMessageW(controls[i], WM_SETFONT, (WPARAM)font, TRUE);
     EnumChildWindows(hwnd, set_child_font, (LPARAM)font);
 
     g_tooltip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, NULL,
@@ -2930,12 +2924,6 @@ static void create_controls(HWND hwnd) {
         add_tooltip(g_chat_test, L"Run one isolated generation with the current sampling settings. It does not change the active chat defaults or model checkpoint.");
     }
 
-    gui_layout_scale_children(hwnd, 96, g_dpi);
-    g_initial_rect_count=0;
-    EnumChildWindows(hwnd,capture_initial_rect,0);
-    gui_layout_layout_controls(hwnd);
-    gui_layout_select_main_page(hwnd, 0);
-
     /* Make every interactive control reachable through normal keyboard tab navigation. */
     HWND tab_controls[] = {
         g_corpus, GetDlgItem(hwnd,IDC_ADD), GetDlgItem(hwnd,IDC_REMOVE),
@@ -2957,6 +2945,7 @@ static void create_controls(HWND hwnd) {
         GetDlgItem(hwnd,IDC_BENCHMARK_THREADS),GetDlgItem(hwnd,IDC_BENCHMARK_STEPS),GetDlgItem(hwnd,IDC_BENCHMARK_REPEATS),GetDlgItem(hwnd,IDC_BENCHMARK_RUN),GetDlgItem(hwnd,IDC_CLIP_LAB),GetDlgItem(hwnd,IDC_SEARCH_BUDGET),GetDlgItem(hwnd,IDC_SEARCH_SEEDS),GetDlgItem(hwnd,IDC_RESUME_SEARCH),GetDlgItem(hwnd,IDC_SCREEN_COUNT),GetDlgItem(hwnd,IDC_SCREEN_STEPS),GetDlgItem(hwnd,IDC_DRAW_ID),GetDlgItem(hwnd,IDC_SEED_SCREEN),GetDlgItem(hwnd,IDC_STAGED_SEARCH),GetDlgItem(hwnd,IDC_JOINT_LAB),GetDlgItem(hwnd,IDC_LR_LAB),GetDlgItem(hwnd,IDC_LR_HORIZON),GetDlgItem(hwnd,IDC_BENCHMARK_REPORTS),GetDlgItem(hwnd,IDC_EVIDENCE_REPORT),
         GetDlgItem(hwnd,IDC_QUEUE_LABEL_EDIT),GetDlgItem(hwnd,IDC_QUEUE_ADD),GetDlgItem(hwnd,IDC_QUEUE_RUN),GetDlgItem(hwnd,IDC_QUEUE_STATUS),GetDlgItem(hwnd,IDC_QUEUE_FOLDER),GetDlgItem(hwnd,IDC_QUEUE_ID),GetDlgItem(hwnd,IDC_QUEUE_ACCEPT),GetDlgItem(hwnd,IDC_QUEUE_REJECT)
     };
+    C_ASSERT(_countof(tab_controls)<=_countof(g_tab_controls));
     g_tab_control_count=(int)_countof(tab_controls);
     for(int i=0;i<g_tab_control_count;i++) {
         g_tab_controls[i]=tab_controls[i];
@@ -3090,33 +3079,42 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_TIMER:
         if(wp==IDT_GRAPH_REFRESH) {
-            if (g_graph) { minima_graph_refresh(); InvalidateRect(g_graph,NULL,FALSE); }
+            if (g_active_page==0 && !IsIconic(hwnd) && minima_graph_refresh())
+                InvalidateRect(g_graph,NULL,FALSE);
             update_resource_monitor();
         }
         return 0;
+    case WM_HSCROLL:
+    case WM_VSCROLL:
+        if (!lp) {
+            gui_layout_scroll(hwnd,msg==WM_HSCROLL?SB_HORZ:SB_VERT,LOWORD(wp));
+            return 0;
+        }
+        break;
+    case WM_MOUSEWHEEL:
+        if (GetWindowLongPtrW(hwnd,GWL_STYLE)&WS_VSCROLL) {
+            gui_layout_scroll(hwnd,SB_VERT,GET_WHEEL_DELTA_WPARAM(wp)>0?SB_LINEUP:SB_LINEDOWN);
+            return 0;
+        }
+        break;
     case WM_GETMINMAXINFO: {
         MINMAXINFO* info=(MINMAXINFO*)lp;
-        info->ptMinTrackSize.x=scale_px(1000);
-        info->ptMinTrackSize.y=scale_px(780);
+        info->ptMinTrackSize.x=scale_px(600);
+        info->ptMinTrackSize.y=scale_px(360);
         return 0;
-    }    case WM_SIZE:
+    }
+    case WM_SIZE:
         if (wp != SIZE_MINIMIZED) gui_layout_layout_controls(hwnd);
         return 0;
     case WM_DPICHANGED: {
-        const UINT old_dpi = g_dpi ? g_dpi : 96;
-        UINT new_dpi = HIWORD(wp);
-        if (!new_dpi) new_dpi = old_dpi;
-        RECT* suggested = (RECT*)lp;
-        SetWindowPos(hwnd, NULL, suggested->left, suggested->top,
-            suggested->right - suggested->left,
-            suggested->bottom - suggested->top,
-            SWP_NOZORDER | SWP_NOACTIVATE);
-        gui_layout_scale_children(hwnd, old_dpi, new_dpi);
-        g_dpi = new_dpi;
+        const RECT* suggested=(const RECT*)lp;
+        if (HIWORD(wp)) g_dpi=HIWORD(wp);
+        SetWindowPos(hwnd,NULL,suggested->left,suggested->top,
+            suggested->right-suggested->left,suggested->bottom-suggested->top,
+            SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOREDRAW);
         minima_graph_set_dpi(g_dpi);
         rebuild_ui_font(hwnd);
         gui_layout_layout_controls(hwnd);
-        minima_graph_refresh();
         if (g_graph) InvalidateRect(g_graph, NULL, FALSE);
         return 0;
     }
@@ -3124,6 +3122,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (((NMHDR*)lp)->hwndFrom == g_main_tabs &&
             ((NMHDR*)lp)->code == TCN_SELCHANGE) {
             gui_layout_select_main_page(hwnd, TabCtrl_GetCurSel(g_main_tabs));
+            if (g_active_page==0 && minima_graph_refresh()) InvalidateRect(g_graph,NULL,FALSE);
             return 0;
         }
         break;
@@ -3335,9 +3334,82 @@ static void test_preset(HWND hwnd,int selection) {
     SendDlgItemMessageW(hwnd,IDC_MODEL_PRESET,CB_SETCURSEL,selection,0);
     test_click(hwnd,IDC_BASIC_DEFAULTS);
 }
+// Check the actual Win32 rectangles, including unnamed labels. Group boxes
+// intentionally enclose their siblings and are excluded from pairwise tests.
+static BOOL test_layout_rects(HWND hwnd) {
+    RECT boxes[256],client;
+    HWND controls[256];
+    int count=0;
+    GetClientRect(hwnd,&client);
+    for (HWND child=GetWindow(hwnd,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT)) {
+        LONG_PTR style=GetWindowLongPtrW(child,GWL_STYLE);
+        if (!(style&WS_VISIBLE)) continue;
+        RECT r;
+        if (!GetWindowRect(child,&r)) return FALSE;
+        MapWindowPoints(NULL,hwnd,(POINT*)&r,2);
+        if (r.left<0 || r.top<0 || r.right>client.right || r.bottom>client.bottom ||
+            r.right-r.left<2 || r.bottom-r.top<2) {
+            fwprintf(stderr,L"Page %d, control %d out of bounds: %ld %ld %ld %ld in %ld x %ld\n",
+                g_active_page,GetDlgCtrlID(child),r.left,r.top,r.right,r.bottom,client.right,client.bottom);
+            return FALSE;
+        }
+        wchar_t cls[32]={0};
+        GetClassNameW(child,cls,32);
+        if (!lstrcmpiW(cls,L"Button") && (style&BS_TYPEMASK)==BS_GROUPBOX) continue;
+        if (count>=(int)_countof(boxes)) return FALSE;
+        for (int i=0;i<count;++i) {
+            RECT overlap;
+            if (IntersectRect(&overlap,&r,&boxes[i]) &&
+                overlap.right-overlap.left>1 && overlap.bottom-overlap.top>1) {
+                wchar_t a[80],b[80];
+                GetWindowTextW(child,a,80);
+                GetWindowTextW(controls[i],b,80);
+                fwprintf(stderr,L"Page %d overlap: %d %ls and %d %ls\n",g_active_page,
+                         GetDlgCtrlID(child),a,GetDlgCtrlID(controls[i]),b);
+                return FALSE;
+            }
+        }
+        controls[count]=child;
+        boxes[count++]=r;
+    }
+    return count>4;
+}
+
+static BOOL test_layout_sizes(HWND hwnd) {
+    const UINT original=g_dpi;
+    const UINT scales[]={96,120,144,192};
+    RECT window;
+    GetWindowRect(hwnd,&window);
+    for(int i=0;i<(int)_countof(scales);++i) {
+        g_dpi=scales[i];
+        rebuild_ui_font(hwnd);
+        SetWindowPos(hwnd,NULL,0,0,scale_px(1000),scale_px(780),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+        for(int page=0;page<6;++page) {
+            gui_layout_select_main_page(hwnd,page);
+            if (!test_layout_rects(hwnd)) return FALSE;
+        }
+    }
+    g_dpi=original;
+    rebuild_ui_font(hwnd);
+    SetWindowPos(hwnd,NULL,0,0,scale_px(720),scale_px(480),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+    gui_layout_reveal(hwnd,GetDlgItem(hwnd,IDC_RESUME_SEARCH));
+    RECT client,r;
+    GetClientRect(hwnd,&client);
+    GetWindowRect(GetDlgItem(hwnd,IDC_RESUME_SEARCH),&r);
+    MapWindowPoints(NULL,hwnd,(POINT*)&r,2);
+    if (r.left<0 || r.top<0 || r.right>client.right || r.bottom>client.bottom) return FALSE;
+    SetWindowPos(hwnd,NULL,0,0,window.right-window.left,window.bottom-window.top,
+                 SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+    gui_layout_select_main_page(hwnd,0);
+    return TRUE;
+}
+
 static int gui_self_test(HWND hwnd) {
 #define REQUIRE_GUI(x) do { if (!(x)) return __LINE__; } while(0)
     REQUIRE_GUI(TabCtrl_GetItemCount(g_main_tabs)==6);
+    REQUIRE_GUI(g_advanced_control_count==38);
+    set_advanced_expanded(hwnd,TRUE);
+    REQUIRE_GUI(test_layout_sizes(hwnd));
     REQUIRE_GUI(g_tab_control_count<=(int)_countof(g_tab_controls));
     for(int i=0;i<g_tab_control_count;++i) REQUIRE_GUI(IsWindow(g_tab_controls[i]));
     SendMessageW(g_corpus,LB_RESETCONTENT,0,0);
@@ -3518,6 +3590,12 @@ static int gui_self_test(HWND hwnd) {
     REQUIRE_GUI(test_option(L"--stop-sequence",L"two words \"quoted\""));
     REQUIRE_GUI(test_option(L"--sequence-length",L"8") && test_option(L"--threads",L"8"));
     test_preset(hwnd,3);
+    set_running(TRUE);
+    REQUIRE_GUI(IsWindowEnabled(GetDlgItem(hwnd,IDC_PAUSE)) && IsWindowEnabled(GetDlgItem(hwnd,IDC_SAVE_NOW)) &&
+        IsWindowEnabled(GetDlgItem(hwnd,IDC_STOP)) && !IsWindowEnabled(g_corpus) &&
+        !IsWindowEnabled(GetDlgItem(hwnd,IDC_SEED_SCREEN)) && !IsWindowEnabled(GetDlgItem(hwnd,IDC_DRAW_ID)));
+    set_running(FALSE);
+    REQUIRE_GUI(IsWindowEnabled(GetDlgItem(hwnd,IDC_SEED_SCREEN)) && IsWindowEnabled(g_corpus));
     g_preflight_mode=TRUE;set_running(TRUE);
     REQUIRE_GUI(!IsWindowEnabled(GetDlgItem(hwnd,IDC_START)) &&
         !IsWindowEnabled(GetDlgItem(hwnd,IDC_SAVE_NOW)) &&
@@ -3574,9 +3652,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
     if (!RegisterClassW(&wc)) return 1;
 
+    RECT work={0};
+    SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0);
+    const int initial_width=work.right>work.left?min(scale_px(1000),work.right-work.left):scale_px(1000);
+    const int initial_height=work.bottom>work.top?min(scale_px(780),work.bottom-work.top):scale_px(780);
     HWND hwnd = CreateWindowW(wc.lpszClassName, L"ProjectMinima",
-        WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
-        scale_px(1000), scale_px(780), NULL, NULL, instance, NULL);
+        WS_OVERLAPPEDWINDOW, work.left+(work.right-work.left-initial_width)/2,
+        work.top+(work.bottom-work.top-initial_height)/2, initial_width, initial_height, NULL, NULL, instance, NULL);
     if (!hwnd) return 1;
     if (g_gui_self_test) {
         const int result=gui_self_test(hwnd);
@@ -3617,13 +3699,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
             BOOL backwards=(GetKeyState(VK_SHIFT)&0x8000)!=0;
             int current=-1;
             for(int i=0;i<g_tab_control_count;i++)
-                if(g_tab_controls[i]==GetFocus()){current=i;break;}
+                if(g_tab_controls[i]==GetFocus() || IsChild(g_tab_controls[i],GetFocus())){current=i;break;}
             for(int offset=1;offset<=g_tab_control_count;offset++) {
                 int index=backwards
                     ? (current-offset+g_tab_control_count*2)%g_tab_control_count
                     : (current+offset)%g_tab_control_count;
                 HWND target=g_tab_controls[index];
                 if(IsWindowVisible(target) && IsWindowEnabled(target)) {
+                    gui_layout_reveal(hwnd,target);
                     SetFocus(target);
                     break;
                 }

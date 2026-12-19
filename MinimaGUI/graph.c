@@ -19,7 +19,10 @@ static HBITMAP g_graph_back_bitmap;
 static HGDIOBJ g_graph_back_old_bitmap;
 static int g_graph_back_width, g_graph_back_height;
 static float g_graph_train[512], g_graph_valid[512];
-static int g_graph_count;
+static int g_graph_count, g_first;
+static WIN32_FILE_ATTRIBUTE_DATA g_stamp;
+static BOOL g_stamp_valid;
+static HFONT g_font;
 static long long g_graph_step[512], g_graph_validation_step[512];
 static int g_graph_fresh[512]; /* -1 legacy/unknown, 0 cached, 1 fresh */
 
@@ -28,6 +31,8 @@ static int graph_scale_px(int value) {
 }
 
 void minima_graph_set_metrics_path(const wchar_t* path) {
+    g_stamp_valid=FALSE;
+    g_graph_count=0;
     if (!path) { g_metrics_path[0] = L'\0'; return; }
     wcsncpy_s(g_metrics_path, _countof(g_metrics_path), path, _TRUNCATE);
 }
@@ -36,25 +41,31 @@ void minima_graph_set_dpi(UINT dpi) {
     g_graph_dpi = dpi ? dpi : 96;
 }
 
-void minima_graph_refresh(void) {
-    g_graph_count = 0;
-    FILE* file = _wfopen(g_metrics_path, L"rt");
-    if (!file) return;
-
-    char line[8192];
-    if (!fgets(line, sizeof(line), file)) { fclose(file); return; }
-    const int marked = strstr(line, ",validation_step,validation_fresh") != NULL;
-    if (fseek(file, 0, SEEK_END) == 0) {
-        long end = ftell(file);
-        long start = end > 262144 ? end - 262144 : 0;
-        if (start > 0) {
-            fseek(file, start, SEEK_SET);
-            (void)fgets(line, sizeof(line), file);
-        } else {
-            rewind(file);
-            (void)fgets(line, sizeof(line), file);
-        }
+BOOL minima_graph_refresh(void) {
+    WIN32_FILE_ATTRIBUTE_DATA stamp;
+    if (!GetFileAttributesExW(g_metrics_path,GetFileExInfoStandard,&stamp)) {
+        DWORD error=GetLastError();
+        if (error!=ERROR_FILE_NOT_FOUND && error!=ERROR_PATH_NOT_FOUND) return FALSE;
+        BOOL changed=g_graph_count!=0;
+        g_stamp_valid=FALSE;
+        g_graph_count=0;
+        return changed;
     }
+    if (g_stamp_valid && stamp.nFileSizeLow==g_stamp.nFileSizeLow &&
+        stamp.nFileSizeHigh==g_stamp.nFileSizeHigh &&
+        !CompareFileTime(&stamp.ftLastWriteTime,&g_stamp.ftLastWriteTime) &&
+        !CompareFileTime(&stamp.ftCreationTime,&g_stamp.ftCreationTime)) return FALSE;
+    FILE* file=NULL;
+    if (_wfopen_s(&file,g_metrics_path,L"rb")!=0 || !file) return FALSE;
+    char line[8192];
+    if (!fgets(line,sizeof(line),file)) { fclose(file); return FALSE; }
+    const int marked = strstr(line, ",validation_step,validation_fresh") != NULL;
+    const ULONGLONG size=((ULONGLONG)stamp.nFileSizeHigh<<32)|stamp.nFileSizeLow;
+    if (size>262144) {
+        if (_fseeki64(file,-262144,SEEK_END)!=0) { fclose(file); return FALSE; }
+        (void)fgets(line,sizeof(line),file);
+    }
+    g_graph_count=g_first=0;
     while (fgets(line, sizeof(line), file)) {
         if (!strchr(line, '\n')) continue; /* live partial write */
         long long step, evaluated = -1;
@@ -67,23 +78,20 @@ void minima_graph_refresh(void) {
             isfinite((float)train) && isfinite((float)valid) &&
             (!marked || (evaluated >= 0 &&
              ((fresh == 1 && evaluated == step) || (fresh == 0 && evaluated < step))))) {
-            if (g_graph_count == 512) {
-                memmove(g_graph_train, g_graph_train + 1, 511 * sizeof(float));
-                memmove(g_graph_valid, g_graph_valid + 1, 511 * sizeof(float));
-                memmove(g_graph_step, g_graph_step + 1, 511 * sizeof(long long));
-                memmove(g_graph_validation_step, g_graph_validation_step + 1, 511 * sizeof(long long));
-                memmove(g_graph_fresh, g_graph_fresh + 1, 511 * sizeof(int));
-                g_graph_count = 511;
-            }
-            g_graph_train[g_graph_count] = (float)train;
-            g_graph_valid[g_graph_count] = (float)valid;
-            g_graph_step[g_graph_count] = step;
-            g_graph_validation_step[g_graph_count] = marked ? evaluated : -1;
-            g_graph_fresh[g_graph_count] = marked ? fresh : -1;
-            ++g_graph_count;
+            const int slot=(g_first+g_graph_count)%512;
+            if (g_graph_count==512) g_first=(g_first+1)%512;
+            else ++g_graph_count;
+            g_graph_train[slot]=(float)train;
+            g_graph_valid[slot]=(float)valid;
+            g_graph_step[slot]=step;
+            g_graph_validation_step[slot]=marked?evaluated:-1;
+            g_graph_fresh[slot]=marked?fresh:-1;
         }
     }
+    g_stamp_valid=!ferror(file);
+    g_stamp=stamp;
     fclose(file);
+    return TRUE;
 }
 
 static void release_graph_backbuffer(void) {
@@ -134,7 +142,12 @@ static BOOL ensure_graph_backbuffer(HDC reference, int width, int height) {
 }
 
 LRESULT CALLBACK minima_graph_window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
-    (void)wp; (void)lp;
+    if (msg==WM_SETFONT) {
+        g_font=(HFONT)wp;
+        if (lp) InvalidateRect(hwnd,NULL,FALSE);
+        return 0;
+    }
+    if (msg==WM_ERASEBKGND) return 1;
     if (msg == WM_CREATE) {
         g_graph_grid_pen = CreatePen(PS_SOLID, 1, RGB(220,220,220));
         g_graph_train_pen = CreatePen(PS_SOLID, 2, RGB(35,105,190));
@@ -157,6 +170,8 @@ LRESULT CALLBACK minima_graph_window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM
         const int height = rect.bottom - rect.top;
         if (ensure_graph_backbuffer(dc, width, height)) {
             HDC back = g_graph_back_dc;
+            int saved=SaveDC(back);
+            if (saved && g_font) SelectObject(back,g_font);
             FillRect(back, &rect, (HBRUSH)(COLOR_WINDOW + 1));
             SetBkMode(back, TRANSPARENT);
             SetTextColor(back, RGB(40,40,40));
@@ -189,12 +204,13 @@ LRESULT CALLBACK minima_graph_window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM
             }
 
             if (g_graph_count > 0) {
-                const double first = (double)g_graph_step[0];
-                const double span = (double)g_graph_step[g_graph_count - 1] - first;
+                const double first = (double)g_graph_step[g_first];
+                const double span = (double)g_graph_step[(g_first+g_graph_count-1)%512] - first;
                 for (int series = 0; series < 2; ++series) {
                     SelectObject(back, series ? g_graph_valid_pen : g_graph_train_pen);
                     int drawn = 0;
-                    for (int i = 0; i < g_graph_count; ++i) {
+                    for (int point=0;point<g_graph_count;++point) {
+                        const int i=(g_first+point)%512;
                         if (series && g_graph_fresh[i] == 0) continue;
                         const float value = series ? g_graph_valid[i] : g_graph_train[i];
                         const int x = left + (span > 0.0
@@ -211,7 +227,7 @@ LRESULT CALLBACK minima_graph_window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM
                     }
                 }
                 wchar_t legend[128];
-                const int last = g_graph_count - 1;
+                const int last = (g_first+g_graph_count-1)%512;
                 if (g_graph_fresh[last] < 0)
                     swprintf_s(legend, _countof(legend), L"Train %.3f   Valid %.3f (legacy unmarked)",
                         g_graph_train[last], g_graph_valid[last]);
@@ -224,6 +240,7 @@ LRESULT CALLBACK minima_graph_window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM
             } else {
                 TextOutW(back, left, top + graph_scale_px(35), L"Waiting for training metrics...", 31);
             }
+            if (saved) RestoreDC(back,saved);
             BitBlt(dc, 0, 0, width, height, back, 0, 0, SRCCOPY);
         } else {
             FillRect(dc, &rect, (HBRUSH)(COLOR_WINDOW + 1));

@@ -55,7 +55,7 @@ The GUI displays engine output, including:
 - Numerical gradient-check results.
 - Checkpoint save and compatibility status.
 
-The engine appends structured rows to `minima_metrics.csv`. The lightweight GDI graph reads that CSV and plots training and validation loss. It refreshes once per second and does not participate in training.
+The engine appends structured rows to `minima_metrics.csv`. The lightweight GDI graph reads that CSV and plots training and validation loss. While Training is visible, the GUI checks for CSV changes once per second. The plot keeps the latest 512 complete measurements in a circular buffer and skips unchanged files.
 
 ## Chat and evaluation
 
@@ -278,3 +278,10 @@ final saves and evaluation can extend overall runtime. Keep Windows awake.
 Find the automatic .report.json beside the metrics CSV. It names the
 comparable best file when available. The GUI archives the report with
 the metrics before the next run. Resume still uses the latest checkpoint. [Windows x64 CI](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50183234341) verified GUI time-limit routing and timed resume.
+
+
+### Window layout and keyboard access
+
+Training groups the model and training fields into separate grids. Advanced uses paired labels and inputs, with a full row for source weights. The six training actions stay below the monitor. Chat and Logs expand with the window. On smaller work areas, scroll to reach offscreen controls or use Tab and Shift+Tab to bring the focused control into view. The GUI recalculates positions from logical dimensions when display scaling changes.
+
+The Windows GUI self-test checks the six tabs at 100%, 125%, 150% and 200% layout scaling, tests scrolling in a smaller window, and checks training, utility and idle button states alongside the command and preset tests.

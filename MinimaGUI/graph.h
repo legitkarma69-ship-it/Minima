@@ -6,7 +6,7 @@
 
 void minima_graph_set_metrics_path(const wchar_t* path);
 void minima_graph_set_dpi(UINT dpi);
-void minima_graph_refresh(void);
+BOOL minima_graph_refresh(void);
 LRESULT CALLBACK minima_graph_window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 
 #endif

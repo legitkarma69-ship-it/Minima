@@ -42,7 +42,8 @@ static BOOL is_tools_page_control(HWND child) {
 
 static BOOL CALLBACK apply_page_visibility(HWND child, LPARAM page_parameter) {
     const int page = (int)page_parameter;
-    if (child == g_main_tabs) return TRUE;
+    // Combo boxes own their internal edits and list windows.
+    if (GetParent(child)!=g_window || child == g_main_tabs) return TRUE;
     BOOL visible;
     if (child == g_status_bar)
         visible = TRUE;
@@ -60,247 +61,277 @@ static BOOL CALLBACK apply_page_visibility(HWND child, LPARAM page_parameter) {
         visible = is_logs_page_control(child);
     else
         visible = is_tools_page_control(child);
-    ShowWindow(child, visible ? SW_SHOWNA : SW_HIDE);
+    if (!!(GetWindowLongPtrW(child,GWL_STYLE)&WS_VISIBLE) != visible)
+        ShowWindow(child, visible ? SW_SHOWNA : SW_HIDE);
     return TRUE;
+}
+
+static int offset_x, offset_y;
+static BOOL arranging;
+
+static void place(HWND child, int x, int y, int width, int height) {
+    if (!child) return;
+    SetWindowPos(child,NULL,x-offset_x,y-offset_y,width,height,
+        SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOREDRAW);
+}
+
+static int scroll_range(HWND hwnd, int bar, int content, int viewport, int position) {
+    SCROLLINFO info={sizeof(info), SIF_RANGE|SIF_PAGE|SIF_POS,0,content-1,(UINT)viewport,position};
+    return SetScrollInfo(hwnd,bar,&info,TRUE);
+}
+
+void gui_layout_scroll(HWND hwnd, int bar, int command) {
+    SCROLLINFO info={sizeof(info),SIF_ALL};
+    if (!GetScrollInfo(hwnd,bar,&info)) return;
+    int pos=info.nPos;
+    switch(command) {
+    case SB_LINEUP: pos-=scale_px(40); break;
+    case SB_LINEDOWN: pos+=scale_px(40); break;
+    case SB_PAGEUP: pos-=(int)info.nPage; break;
+    case SB_PAGEDOWN: pos+=(int)info.nPage; break;
+    case SB_THUMBTRACK: case SB_THUMBPOSITION: pos=info.nTrackPos; break;
+    case SB_TOP: pos=0; break;
+    case SB_BOTTOM: pos=info.nMax; break;
+    default: return;
+    }
+    if (bar==SB_VERT) offset_y=pos; else offset_x=pos;
+    gui_layout_layout_controls(hwnd);
+}
+
+void gui_layout_reveal(HWND hwnd, HWND child) {
+    RECT r, client;
+    if (!GetWindowRect(child,&r)) return;
+    MapWindowPoints(NULL,hwnd,(POINT*)&r,2);
+    GetClientRect(hwnd,&client);
+    int dx=r.left<0?r.left:max(0,r.right-client.right);
+    int dy=r.top<0?r.top:max(0,r.bottom-client.bottom);
+    if (dx || dy) {
+        offset_x+=dx;
+        offset_y+=dy;
+        gui_layout_layout_controls(hwnd);
+    }
 }
 
 void gui_layout_select_main_page(HWND hwnd, int page) {
     if (page < 0 || page > 5) return;
+    if (g_active_page!=page) offset_x=offset_y=0;
     g_active_page = page;
     if (g_main_tabs) TabCtrl_SetCurSel(g_main_tabs, page);
     EnumChildWindows(hwnd, apply_page_visibility, (LPARAM)page);
     gui_layout_layout_controls(hwnd);
-    InvalidateRect(hwnd, NULL, TRUE);
+
 }
 
 void gui_layout_layout_controls(HWND hwnd) {
-    RECT client; GetClientRect(hwnd,&client);
-    const int width=client.right, height=client.bottom;
+    if (arranging || !g_main_tabs || IsIconic(hwnd)) return;
+    RECT client;
+    GetClientRect(hwnd,&client);
+    if (client.right<=0 || client.bottom<=0) return;
+    arranging=TRUE;
+    // A smaller laptop work area can still reach every control at high scaling.
+    static const int page_heights[]={688,550,310,330,240,704};
+    const int min_width=scale_px(952), min_height=scale_px(page_heights[g_active_page]);
+    for (int pass=0;pass<3;++pass) {
+        offset_x=scroll_range(hwnd,SB_HORZ,min_width,client.right,offset_x);
+        offset_y=scroll_range(hwnd,SB_VERT,min_height,client.bottom,offset_y);
+        RECT next;
+        GetClientRect(hwnd,&next);
+        if (EqualRect(&client,&next)) break;
+        client=next;
+    }
+    const int width=max(client.right,min_width), height=max(client.bottom,min_height);
     const int pad=scale_px(12), gap=scale_px(12), inner=width-2*pad;
-    if(inner<=0)return;
-    const int corpus_h=scale_px(126), work_top=corpus_h+scale_px(44);
-    const int bottom_h=scale_px(82), action_h=scale_px(38);
-    const int output_top=((g_active_page==3 || g_active_page==4)?scale_px(46):work_top+scale_px(368));
-    const int output_bottom=height-bottom_h-scale_px(30);
-    const int output_h=output_bottom-output_top;
+    const int corpus_h=scale_px(126), work_top=scale_px(170);
+    const int action_h=scale_px(38), output_top=scale_px(46);
+    const int output_h=height-output_top-scale_px(34);
     const int left_w=(inner-gap)*56/100, right_x=pad+left_w+gap, right_w=inner-left_w-gap;
-    const int advanced_y=scale_px(48);
+
     if(g_main_tabs) {
-        MoveWindow(g_main_tabs,pad,scale_px(6),inner,scale_px(28),TRUE);
+        place(g_main_tabs,pad,scale_px(6),inner,scale_px(28));
         TabCtrl_SetItemSize(g_main_tabs, (inner-scale_px(8))/6, scale_px(23));
     }
-    if(g_group_corpus)MoveWindow(g_group_corpus,scale_px(8),scale_px(40),width-scale_px(16),corpus_h,TRUE);
-    if(g_corpus)MoveWindow(g_corpus,pad,scale_px(64),inner,scale_px(58),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_ADD),pad,scale_px(128),scale_px(104),scale_px(26),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_REMOVE),pad+scale_px(112),scale_px(128),scale_px(136),scale_px(26),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_MODEL_PRESET),pad+scale_px(256),scale_px(128),scale_px(210),scale_px(220),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_BASIC_DEFAULTS),pad+scale_px(474),scale_px(128),scale_px(116),scale_px(26),TRUE);
-    if(g_group_model)MoveWindow(g_group_model,pad,work_top,left_w,scale_px(48),TRUE);
-    if(g_group_training)MoveWindow(g_group_training,pad,work_top+scale_px(54),left_w,scale_px(48),TRUE);
-    if(g_group_advanced)MoveWindow(g_group_advanced,pad,advanced_y,scale_px(220),scale_px(24),TRUE);
-    if(g_group_monitor)MoveWindow(g_group_monitor,right_x,work_top,right_w,scale_px(430),TRUE);
-    if(g_group_generation)MoveWindow(g_group_generation,pad,scale_px(46),inner,scale_px(220),TRUE);
-    if(g_status_bar)MoveWindow(g_status_bar,pad,height-scale_px(26),inner,scale_px(20),TRUE);
-    const int gy = scale_px(82);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_TEMP_LABEL),pad+scale_px(8),gy+scale_px(3),scale_px(45),scale_px(18),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_TEMP),pad+scale_px(55),gy,scale_px(55),scale_px(23),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_TOPK_LABEL),pad+scale_px(130),gy+scale_px(3),scale_px(42),scale_px(18),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_TOPK),pad+scale_px(174),gy,scale_px(55),scale_px(23),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_TOPP_LABEL),pad+scale_px(245),gy+scale_px(3),scale_px(42),scale_px(18),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_TOPP),pad+scale_px(289),gy,scale_px(55),scale_px(23),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_MINP_LABEL),pad+scale_px(360),gy+scale_px(3),scale_px(42),scale_px(18),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_MINP),pad+scale_px(404),gy,scale_px(55),scale_px(23),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_REPEAT_LABEL),pad+scale_px(475),gy+scale_px(3),scale_px(50),scale_px(18),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_REPEAT),pad+scale_px(527),gy,scale_px(55),scale_px(23),TRUE);
-    const int gy2 = gy + scale_px(38);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_FREQ_LABEL),pad+scale_px(8),gy2+scale_px(3),scale_px(78),scale_px(18),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_FREQ),pad+scale_px(88),gy2,scale_px(55),scale_px(23),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_PRES_LABEL),pad+scale_px(155),gy2+scale_px(3),scale_px(72),scale_px(18),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_PRES),pad+scale_px(229),gy2,scale_px(55),scale_px(23),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_NGRAM_LABEL),pad+scale_px(295),gy2+scale_px(3),scale_px(105),scale_px(18),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_NGRAM),pad+scale_px(402),gy2,scale_px(55),scale_px(23),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_MINTOK_LABEL),pad+scale_px(468),gy2+scale_px(3),scale_px(95),scale_px(18),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_MINTOK),pad+scale_px(565),gy2,scale_px(55),scale_px(23),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_MAXTOK_LABEL),pad+scale_px(630),gy2+scale_px(3),scale_px(85),scale_px(18),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_MAXTOK),pad+scale_px(717),gy2,scale_px(55),scale_px(23),TRUE);
-    const int gy3 = gy2 + scale_px(38);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_SEED_LABEL),pad+scale_px(8),gy3+scale_px(3),scale_px(90),scale_px(18),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_SEED),pad+scale_px(100),gy3,scale_px(100),scale_px(23),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_STOP_LABEL),pad+scale_px(220),gy3+scale_px(3),scale_px(90),scale_px(18),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GEN_STOP),pad+scale_px(312),gy3,inner-scale_px(438),scale_px(23),TRUE);
-
-    if(g_graph)MoveWindow(g_graph,right_x+scale_px(8),work_top+scale_px(22),right_w-scale_px(16),scale_px(220),TRUE);
-    if(g_resource_status)MoveWindow(g_resource_status,right_x+scale_px(8),work_top+scale_px(244),right_w-scale_px(16),scale_px(20),TRUE);
-    if(g_cpu_limit)MoveWindow(g_cpu_limit,right_x+scale_px(86),work_top+scale_px(270),scale_px(48),scale_px(23),TRUE);
-    if(g_ram_limit)MoveWindow(g_ram_limit,right_x+scale_px(242),work_top+scale_px(270),scale_px(48),scale_px(23),TRUE);
-    if(g_arena_budget)MoveWindow(g_arena_budget,right_x+scale_px(112),work_top+scale_px(300),scale_px(48),scale_px(23),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_ARENA_BUDGET_LABEL),right_x+scale_px(8),work_top+scale_px(303),scale_px(100),scale_px(18),TRUE);
-    if(g_cpu_warning)MoveWindow(g_cpu_warning,right_x+scale_px(86),work_top+scale_px(330),scale_px(48),scale_px(23),TRUE);
-    if(g_ram_warning)MoveWindow(g_ram_warning,right_x+scale_px(242),work_top+scale_px(330),scale_px(48),scale_px(23),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_CPU_WARNING_LABEL),right_x+scale_px(8),work_top+scale_px(333),scale_px(76),scale_px(18),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_RAM_WARNING_LABEL),right_x+scale_px(150),work_top+scale_px(333),scale_px(88),scale_px(18),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_RESOURCE_PROFILE_LABEL),right_x+scale_px(8),work_top+scale_px(363),scale_px(76),scale_px(18),TRUE);
-    if(g_resource_profile)MoveWindow(g_resource_profile,right_x+scale_px(86),work_top+scale_px(360),scale_px(150),scale_px(100),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_SAVE_PROFILE),right_x+scale_px(8),work_top+scale_px(390),scale_px(112),scale_px(24),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_LOAD_PROFILE),right_x+scale_px(128),work_top+scale_px(390),scale_px(112),scale_px(24),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_CPU_LIMIT_LABEL),right_x+scale_px(8),work_top+scale_px(273),scale_px(76),scale_px(18),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_RAM_LIMIT_LABEL),right_x+scale_px(150),work_top+scale_px(273),scale_px(88),scale_px(18),TRUE);
-
-    const float xs=(float)(left_w-scale_px(20))/(float)scale_px(670);
-    for(int i=0;i<g_initial_rect_count;i++){
-        HWND child=g_initial_rects[i].hwnd; RECT r=g_initial_rects[i].rect;
-        if(!IsWindow(child)||child==g_group_corpus||child==g_group_model||child==g_group_training||
-           child==g_group_advanced||child==g_group_monitor||child==g_group_output||child==g_group_generation||child==g_status_bar||child==g_main_tabs||child==g_corpus||
-           child==g_graph||child==g_log||child==g_chat_display||child==g_chat_input||child==g_chat_test||child==g_clear_chat||child==g_clear_logs||child==g_eval_button||child==g_compare_runs_button||child==g_log_label||child==g_resource_status||child==g_cpu_limit||child==g_ram_limit||child==g_arena_budget||child==g_cpu_warning||child==g_ram_warning||child==g_resource_profile||is_generation_page_control(child)||GetDlgCtrlID(child)==IDC_SAVE_PROFILE||GetDlgCtrlID(child)==IDC_LOAD_PROFILE)continue;
-        int id=GetDlgCtrlID(child);
-        if (is_tools_page_control(child)) continue;
-        if ((id >= IDC_CPU_LIMIT_LABEL && id <= IDC_RESOURCE_PROFILE) || id==IDC_PAUSE) continue;
-        if (child == g_output_label || child == g_group_advanced) continue;
-        if(id==IDC_ADD||id==IDC_REMOVE||id==IDC_BASIC_DEFAULTS||id==IDC_MODEL_PRESET||id==IDC_START||id==IDC_STOP||id==IDC_CHAT_START||
-           id==IDC_SAVE_NOW||id==IDC_REBUILD_TOKENIZER||id==IDC_AUTO_SETTINGS||id==IDC_STATUS||
-           id==IDC_CHAT_SEND||id==IDC_CHAT_STOP||id==IDC_LOG||id==IDC_CLEAR_CHAT||id==IDC_CLEAR_LOGS||id==IDC_RUN_EVAL)continue;
-        int oy=r.top;
-        if (is_advanced_page_control(child)) {
-            const int x=pad+scale_px(8)+r.left;
-            const int y=advanced_y+scale_px(36)+oy-scale_px(258);
-            MoveWindow(child,x,y,r.right-r.left,r.bottom-r.top,TRUE);
-        } else if(oy>=scale_px(168)&&oy<scale_px(236)){
-            int x=pad+scale_px(8)+(int)((r.left-scale_px(12))*xs);
-            int y=work_top+scale_px(19)+(oy-scale_px(168));
-            int w=(int)((r.right-r.left)*xs);
-            MoveWindow(child,x,y,w>scale_px(20)?w:scale_px(20),r.bottom-r.top,TRUE);
+    place(g_status_bar,pad,height-scale_px(26),inner,scale_px(20));
+    if (g_active_page==0) {
+        if(g_group_corpus)place(g_group_corpus,scale_px(8),scale_px(40),width-scale_px(16),corpus_h);
+        if(g_corpus)place(g_corpus,pad,scale_px(64),inner,scale_px(58));
+        place(GetDlgItem(hwnd,IDC_ADD),pad,scale_px(128),scale_px(104),scale_px(26));
+        place(GetDlgItem(hwnd,IDC_REMOVE),pad+scale_px(112),scale_px(128),scale_px(136),scale_px(26));
+        place(GetDlgItem(hwnd,IDC_MODEL_PRESET),pad+scale_px(256),scale_px(128),scale_px(210),scale_px(220));
+        place(GetDlgItem(hwnd,IDC_BASIC_DEFAULTS),pad+scale_px(474),scale_px(128),scale_px(116),scale_px(26));
+        if(g_group_model)place(g_group_model,pad,work_top,left_w,scale_px(166));
+        if(g_group_training)place(g_group_training,pad,work_top+scale_px(174),left_w,scale_px(256));
+        if(g_group_monitor)place(g_group_monitor,right_x,work_top,right_w,scale_px(430));
+        for(int i=0;i<12;++i) {
+            const int column=i%3, row=(i%6)/3;
+            const int cell=(left_w-scale_px(24))/3;
+            const int x=pad+scale_px(14)+column*cell;
+            const int y=work_top+scale_px((i<6?24:198)+row*66);
+            place(g_training_fields[i].label,x,y,cell-gap,scale_px(20));
+            place(g_training_fields[i].input,x,y+scale_px(22),cell-gap,scale_px(26));
+        }
+        place(GetDlgItem(hwnd,IDC_RESUME),pad+scale_px(14),work_top+scale_px(338),left_w-scale_px(28),scale_px(26));
+    }
+    if (g_active_page==1) {
+        place(g_group_advanced,pad,scale_px(48),scale_px(240),scale_px(26));
+        // Registered label/input pairs. Give source weights a full row.
+        const int cell=(inner-gap)/2;
+        for (int i=0;i+1<g_advanced_control_count;i+=2) {
+            int field=i/2;
+            if (field==17) field=18;
+            else if (field==18) field=17;
+            const int x=pad+(field%2)*(cell+gap), y=scale_px(92+field/2*44);
+            const int label=scale_px(field==18?250:164);
+            HWND input=g_advanced_controls[i+1];
+            wchar_t cls[32]={0};
+            GetClassNameW(input,cls,32);
+            place(g_advanced_controls[i],x,y+scale_px(4),label-scale_px(6),scale_px(22));
+            place(input,x+label,y,(field==18?inner:cell)-label,
+                  scale_px(lstrcmpiW(cls,L"ComboBox")==0?152:26));
         }
     }
-    /* Keep the full-width action row below the monitor group. The previous +320
-       placement crossed the monitor's warning/profile controls, causing the
-       button-on-button overlap visible on the Training page. */
-    const int actions_y=work_top+scale_px(442);
-    MoveWindow(GetDlgItem(hwnd,IDC_START),pad,actions_y,scale_px(104),action_h,TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_STOP),pad+scale_px(110),actions_y,scale_px(84),action_h,TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_PAUSE),pad+scale_px(200),actions_y,scale_px(84),action_h,TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_CHAT_START),pad+scale_px(290),actions_y,scale_px(84),action_h,TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_SAVE_NOW),pad+scale_px(380),actions_y,scale_px(98),action_h,TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_REBUILD_TOKENIZER),pad+scale_px(484),actions_y,scale_px(120),action_h,TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_AUTO_SETTINGS),pad+scale_px(610),actions_y,scale_px(90),action_h,TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_STATUS),pad+scale_px(706),actions_y+scale_px(8),scale_px(150),scale_px(22),TRUE);
-    if(g_group_output)MoveWindow(g_group_output,pad,output_top,inner,output_h,TRUE);
-    if(g_output_label)MoveWindow(g_output_label,pad+(g_active_page==3?scale_px(112):scale_px(8)),output_top+scale_px(4),scale_px(300),scale_px(18),TRUE);
-    if(g_log_label)MoveWindow(g_log_label,pad+scale_px(8),output_top+scale_px(4),scale_px(520),scale_px(18),TRUE);
-    if(g_active_page==3)
-        MoveWindow(GetDlgItem(hwnd,IDC_STATUS),width-pad-scale_px(150),
-            output_top+scale_px(4),scale_px(140),scale_px(18),TRUE);
-    if(g_chat_display)MoveWindow(g_chat_display,pad,output_top+scale_px(30),inner,output_h-scale_px(76),TRUE);
-    if(g_log)MoveWindow(g_log,pad,output_top+scale_px(24),inner,output_h-scale_px(68),TRUE);
-    const int chat_y=height-bottom_h-scale_px(72);
-    if(g_chat_input)MoveWindow(g_chat_input,pad,chat_y+scale_px(34),inner-scale_px(230),scale_px(28),TRUE);
-    if(g_active_page==3) {
-        MoveWindow(GetDlgItem(hwnd,IDC_CHAT_START),pad,chat_y,scale_px(104),scale_px(28),TRUE);
-        MoveWindow(g_eval_button,pad+scale_px(112),chat_y,scale_px(150),scale_px(28),TRUE);
-        MoveWindow(g_clear_chat,pad+scale_px(8),output_top+scale_px(2),scale_px(100),scale_px(24),TRUE);
+    if (g_active_page==2) {
+        if(g_group_generation)place(g_group_generation,pad,scale_px(46),inner,scale_px(220));
+        const int gy = scale_px(82);
+        place(GetDlgItem(hwnd,IDC_GEN_TEMP_LABEL),pad+scale_px(8),gy+scale_px(3),scale_px(45),scale_px(18));
+        place(GetDlgItem(hwnd,IDC_GEN_TEMP),pad+scale_px(55),gy,scale_px(55),scale_px(23));
+        place(GetDlgItem(hwnd,IDC_GEN_TOPK_LABEL),pad+scale_px(130),gy+scale_px(3),scale_px(42),scale_px(18));
+        place(GetDlgItem(hwnd,IDC_GEN_TOPK),pad+scale_px(174),gy,scale_px(55),scale_px(23));
+        place(GetDlgItem(hwnd,IDC_GEN_TOPP_LABEL),pad+scale_px(245),gy+scale_px(3),scale_px(42),scale_px(18));
+        place(GetDlgItem(hwnd,IDC_GEN_TOPP),pad+scale_px(289),gy,scale_px(55),scale_px(23));
+        place(GetDlgItem(hwnd,IDC_GEN_MINP_LABEL),pad+scale_px(360),gy+scale_px(3),scale_px(42),scale_px(18));
+        place(GetDlgItem(hwnd,IDC_GEN_MINP),pad+scale_px(404),gy,scale_px(55),scale_px(23));
+        place(GetDlgItem(hwnd,IDC_GEN_REPEAT_LABEL),pad+scale_px(475),gy+scale_px(3),scale_px(50),scale_px(18));
+        place(GetDlgItem(hwnd,IDC_GEN_REPEAT),pad+scale_px(527),gy,scale_px(55),scale_px(23));
+        const int gy2 = gy + scale_px(38);
+        place(GetDlgItem(hwnd,IDC_GEN_FREQ_LABEL),pad+scale_px(8),gy2+scale_px(3),scale_px(78),scale_px(18));
+        place(GetDlgItem(hwnd,IDC_GEN_FREQ),pad+scale_px(88),gy2,scale_px(55),scale_px(23));
+        place(GetDlgItem(hwnd,IDC_GEN_PRES_LABEL),pad+scale_px(155),gy2+scale_px(3),scale_px(72),scale_px(18));
+        place(GetDlgItem(hwnd,IDC_GEN_PRES),pad+scale_px(229),gy2,scale_px(55),scale_px(23));
+        place(GetDlgItem(hwnd,IDC_GEN_NGRAM_LABEL),pad+scale_px(295),gy2+scale_px(3),scale_px(105),scale_px(18));
+        place(GetDlgItem(hwnd,IDC_GEN_NGRAM),pad+scale_px(402),gy2,scale_px(55),scale_px(23));
+        place(GetDlgItem(hwnd,IDC_GEN_MINTOK_LABEL),pad+scale_px(468),gy2+scale_px(3),scale_px(95),scale_px(18));
+        place(GetDlgItem(hwnd,IDC_GEN_MINTOK),pad+scale_px(565),gy2,scale_px(55),scale_px(23));
+        place(GetDlgItem(hwnd,IDC_GEN_MAXTOK_LABEL),pad+scale_px(630),gy2+scale_px(3),scale_px(85),scale_px(18));
+        place(GetDlgItem(hwnd,IDC_GEN_MAXTOK),pad+scale_px(717),gy2,scale_px(55),scale_px(23));
+        const int gy3 = gy2 + scale_px(38);
+        place(GetDlgItem(hwnd,IDC_GEN_SEED_LABEL),pad+scale_px(8),gy3+scale_px(3),scale_px(90),scale_px(18));
+        place(GetDlgItem(hwnd,IDC_GEN_SEED),pad+scale_px(100),gy3,scale_px(100),scale_px(23));
+        place(GetDlgItem(hwnd,IDC_GEN_STOP_LABEL),pad+scale_px(220),gy3+scale_px(3),scale_px(90),scale_px(18));
+        place(GetDlgItem(hwnd,IDC_GEN_STOP),pad+scale_px(312),gy3,inner-scale_px(438),scale_px(23));
+
+        place(g_chat_test,width-pad-scale_px(110),gy3,scale_px(110),scale_px(26));
+        place(GetDlgItem(hwnd,IDC_LAB_PROMPT_LABEL),pad+scale_px(8),gy3+scale_px(44),scale_px(100),scale_px(20));
+        place(GetDlgItem(hwnd,IDC_LAB_PROMPT),pad+scale_px(112),gy3+scale_px(40),inner-scale_px(126),scale_px(28));
     }
-    if(g_active_page==4) {
-        MoveWindow(g_compare_runs_button,width-pad-scale_px(240),output_top+scale_px(2),scale_px(120),scale_px(24),TRUE);
-        MoveWindow(g_clear_logs,width-pad-scale_px(112),output_top+scale_px(2),scale_px(100),scale_px(24),TRUE);
+    if (g_active_page==0) {
+        if(g_graph)place(g_graph,right_x+scale_px(8),work_top+scale_px(22),right_w-scale_px(16),scale_px(202));
+        if(g_resource_status)place(g_resource_status,right_x+scale_px(8),work_top+scale_px(228),right_w-scale_px(16),scale_px(38));
+        if(g_cpu_limit)place(g_cpu_limit,right_x+scale_px(86),work_top+scale_px(270),scale_px(48),scale_px(23));
+        if(g_ram_limit)place(g_ram_limit,right_x+scale_px(242),work_top+scale_px(270),scale_px(48),scale_px(23));
+        if(g_arena_budget)place(g_arena_budget,right_x+scale_px(112),work_top+scale_px(300),scale_px(48),scale_px(23));
+        place(GetDlgItem(hwnd,IDC_ARENA_BUDGET_LABEL),right_x+scale_px(8),work_top+scale_px(303),scale_px(100),scale_px(18));
+        if(g_cpu_warning)place(g_cpu_warning,right_x+scale_px(86),work_top+scale_px(330),scale_px(48),scale_px(23));
+        if(g_ram_warning)place(g_ram_warning,right_x+scale_px(242),work_top+scale_px(330),scale_px(48),scale_px(23));
+        place(GetDlgItem(hwnd,IDC_CPU_WARNING_LABEL),right_x+scale_px(8),work_top+scale_px(333),scale_px(76),scale_px(18));
+        place(GetDlgItem(hwnd,IDC_RAM_WARNING_LABEL),right_x+scale_px(150),work_top+scale_px(333),scale_px(88),scale_px(18));
+        place(GetDlgItem(hwnd,IDC_RESOURCE_PROFILE_LABEL),right_x+scale_px(8),work_top+scale_px(363),scale_px(76),scale_px(18));
+        if(g_resource_profile)place(g_resource_profile,right_x+scale_px(86),work_top+scale_px(360),scale_px(150),scale_px(100));
+        place(GetDlgItem(hwnd,IDC_SAVE_PROFILE),right_x+scale_px(8),work_top+scale_px(390),scale_px(112),scale_px(24));
+        place(GetDlgItem(hwnd,IDC_LOAD_PROFILE),right_x+scale_px(128),work_top+scale_px(390),scale_px(112),scale_px(24));
+        place(GetDlgItem(hwnd,IDC_CPU_LIMIT_LABEL),right_x+scale_px(8),work_top+scale_px(273),scale_px(76),scale_px(18));
+        place(GetDlgItem(hwnd,IDC_RAM_LIMIT_LABEL),right_x+scale_px(150),work_top+scale_px(273),scale_px(88),scale_px(18));
+
+        const int actions[]={IDC_START,IDC_PAUSE,IDC_STOP,IDC_SAVE_NOW,IDC_REBUILD_TOKENIZER,IDC_AUTO_SETTINGS};
+        const int button=(inner-5*gap)/6;
+        for (int i=0;i<6;++i)
+            place(GetDlgItem(hwnd,actions[i]),pad+i*(button+gap),work_top+scale_px(442),button,action_h);
     }
-    if(g_chat_test)MoveWindow(g_chat_test,width-pad-scale_px(110),gy3,scale_px(110),scale_px(23),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_CHAT_SEND),width-pad-scale_px(218),chat_y+scale_px(34),scale_px(108),scale_px(28),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_CHAT_STOP),width-pad-scale_px(104),chat_y+scale_px(34),scale_px(104),scale_px(28),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_LAB_PROMPT_LABEL),pad+scale_px(8),gy3+scale_px(44),scale_px(100),scale_px(20),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_LAB_PROMPT),pad+scale_px(112),gy3+scale_px(40),inner-scale_px(126),scale_px(28),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_TOOLS_GROUP),pad,scale_px(46),inner,scale_px(622),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_TOOLS_NOTE),pad+scale_px(16),scale_px(64),inner-scale_px(32),scale_px(20),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_SCREEN_COUNT_LABEL),pad+scale_px(16),scale_px(90),scale_px(98),scale_px(22),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_SCREEN_COUNT),pad+scale_px(116),scale_px(86),scale_px(68),scale_px(26),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_SCREEN_STEPS_LABEL),pad+scale_px(198),scale_px(90),scale_px(126),scale_px(22),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_SCREEN_STEPS),pad+scale_px(326),scale_px(86),scale_px(76),scale_px(26),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_DRAW_ID_LABEL),pad+scale_px(416),scale_px(90),scale_px(152),scale_px(22),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_DRAW_ID),pad+scale_px(570),scale_px(86),scale_px(130),scale_px(26),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_CPU_BACKEND_LABEL),pad+scale_px(16),scale_px(125),scale_px(110),scale_px(20),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_CPU_BACKEND_SELECT),pad+scale_px(128),scale_px(120),scale_px(156),scale_px(126),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_PROFILE_KERNELS),pad+scale_px(300),scale_px(120),scale_px(370),scale_px(26),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_SEARCH_SEEDS_LABEL),pad+scale_px(680),scale_px(125),scale_px(154),scale_px(22),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_SEARCH_SEEDS),pad+scale_px(838),scale_px(120),scale_px(72),scale_px(26),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_PREFLIGHT),pad+scale_px(16),scale_px(158),scale_px(160),scale_px(32),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_DIAGNOSTICS),pad+scale_px(184),scale_px(158),scale_px(160),scale_px(32),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_TOOLS_CANCEL),pad+scale_px(352),scale_px(158),scale_px(160),scale_px(32),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_EXPANDED_VALIDATION),pad+scale_px(520),scale_px(158),scale_px(184),scale_px(32),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_SOURCE_WINDOWS_LABEL),pad+scale_px(714),scale_px(164),scale_px(126),scale_px(20),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_SOURCE_WINDOWS),pad+scale_px(842),scale_px(160),scale_px(68),scale_px(26),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_ALLOW_CHANGE),pad+scale_px(16),scale_px(208),scale_px(538),scale_px(24),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_REUSE_TOKENIZER),pad+scale_px(16),scale_px(244),scale_px(538),scale_px(24),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_EXTEND_LABEL),pad+scale_px(562),scale_px(210),scale_px(230),scale_px(22),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_EXTEND_STEPS),pad+scale_px(798),scale_px(205),scale_px(112),scale_px(26),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_EXTEND_PERCENT_LABEL),pad+scale_px(562),scale_px(246),scale_px(230),scale_px(22),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_EXTEND_PERCENT),pad+scale_px(798),scale_px(241),scale_px(112),scale_px(26),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_CHECKPOINT_PATH_LABEL),pad+scale_px(16),scale_px(290),scale_px(160),scale_px(20),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_CHECKPOINT_PATH),pad+scale_px(180),scale_px(286),inner-scale_px(198),scale_px(26),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_METRICS_PATH_LABEL),pad+scale_px(16),scale_px(330),scale_px(160),scale_px(20),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_METRICS_PATH),pad+scale_px(180),scale_px(326),inner-scale_px(198),scale_px(26),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_LEARNING_BASELINE),pad+scale_px(16),scale_px(368),scale_px(320),scale_px(24),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_GRADIENT_DIAGNOSTICS),pad+scale_px(344),scale_px(368),scale_px(213),scale_px(24),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_SEARCH_BUDGET_LABEL),pad+scale_px(562),scale_px(370),scale_px(234),scale_px(22),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_SEARCH_BUDGET),pad+scale_px(798),scale_px(365),scale_px(112),scale_px(26),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_LEARNING_LAB),pad+scale_px(16),scale_px(408),scale_px(180),scale_px(32),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_LEARNING_REPORTS),pad+scale_px(204),scale_px(408),scale_px(190),scale_px(32),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_BEHAVIOR_REPORTS),pad+scale_px(402),scale_px(408),scale_px(190),scale_px(32),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_BENCHMARK_THREADS_LABEL),pad+scale_px(16),scale_px(461),scale_px(116),scale_px(20),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_BENCHMARK_THREADS),pad+scale_px(132),scale_px(457),scale_px(160),scale_px(26),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_BENCHMARK_STEPS_LABEL),pad+scale_px(310),scale_px(461),scale_px(92),scale_px(20),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_BENCHMARK_STEPS),pad+scale_px(402),scale_px(457),scale_px(74),scale_px(26),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_BENCHMARK_REPEATS_LABEL),pad+scale_px(494),scale_px(461),scale_px(72),scale_px(20),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_BENCHMARK_REPEATS),pad+scale_px(566),scale_px(457),scale_px(64),scale_px(26),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_BENCHMARK_RUN),pad+scale_px(16),scale_px(500),scale_px(180),scale_px(32),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_BENCHMARK_REPORTS),pad+scale_px(204),scale_px(500),scale_px(190),scale_px(32),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_EVIDENCE_REPORT),pad+scale_px(402),scale_px(500),scale_px(190),scale_px(32),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_LR_LAB),pad+scale_px(600),scale_px(408),scale_px(222),scale_px(32),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_LR_HORIZON_LABEL),pad+scale_px(648),scale_px(461),scale_px(144),scale_px(20),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_LR_HORIZON),pad+scale_px(798),scale_px(457),scale_px(112),scale_px(26),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_CLIP_LAB),pad+scale_px(600),scale_px(500),scale_px(150),scale_px(32),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_JOINT_LAB),pad+scale_px(758),scale_px(500),scale_px(152),scale_px(32),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_RESUME_SEARCH),pad+scale_px(700),scale_px(582),scale_px(210),scale_px(30),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_STAGED_SEARCH),pad+scale_px(700),scale_px(542),scale_px(210),scale_px(30),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_LABEL),pad+scale_px(16),scale_px(548),scale_px(110),scale_px(20),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_LABEL_EDIT),pad+scale_px(126),scale_px(544),scale_px(240),scale_px(26),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_ADD),pad+scale_px(378),scale_px(542),scale_px(180),scale_px(30),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_RUN),pad+scale_px(566),scale_px(542),scale_px(124),scale_px(30),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_STATUS),pad+scale_px(16),scale_px(582),scale_px(150),scale_px(30),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_FOLDER),pad+scale_px(174),scale_px(582),scale_px(192),scale_px(30),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_LIMIT_LABEL),pad+scale_px(378),scale_px(588),scale_px(228),scale_px(22),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_LIMIT_MINUTES),pad+scale_px(610),scale_px(584),scale_px(80),scale_px(26),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_ID_LABEL),pad+scale_px(16),scale_px(628),scale_px(110),scale_px(20),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_ID),pad+scale_px(126),scale_px(624),scale_px(240),scale_px(26),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_ACCEPT),pad+scale_px(378),scale_px(622),scale_px(150),scale_px(30),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_SEED_SCREEN),pad+scale_px(714),scale_px(84),scale_px(196),scale_px(30),TRUE);
-    MoveWindow(GetDlgItem(hwnd,IDC_QUEUE_REJECT),pad+scale_px(536),scale_px(622),scale_px(154),scale_px(30),TRUE);
-}
-
-
-
-typedef struct { HWND parent; UINT old_dpi; UINT new_dpi; } DpiScaleContext;
-
-static BOOL CALLBACK scale_child_for_dpi(HWND child, LPARAM parameter) {
-    DpiScaleContext* context = (DpiScaleContext*)parameter;
-    RECT rect;
-    if (!GetWindowRect(child, &rect)) return TRUE;
-    MapWindowPoints(NULL, context->parent, (POINT*)&rect, 2);
-    const int x = MulDiv(rect.left, (int)context->new_dpi, (int)context->old_dpi);
-    const int y = MulDiv(rect.top, (int)context->new_dpi, (int)context->old_dpi);
-    const int width = MulDiv(rect.right - rect.left, (int)context->new_dpi, (int)context->old_dpi);
-    const int height = MulDiv(rect.bottom - rect.top, (int)context->new_dpi, (int)context->old_dpi);
-    MoveWindow(child, x, y, width, height, FALSE);
-    return TRUE;
-}
-
-void gui_layout_scale_children(HWND hwnd, UINT old_dpi, UINT new_dpi) {
-    if (!old_dpi) old_dpi = 96;
-    if (!new_dpi) new_dpi = old_dpi;
-    DpiScaleContext context = { hwnd, old_dpi, new_dpi };
-    EnumChildWindows(hwnd, scale_child_for_dpi, (LPARAM)&context);
-    for (int i=0;i<g_initial_rect_count;++i) {
-        RECT* r=&g_initial_rects[i].rect;
-        r->left=MulDiv(r->left,(int)new_dpi,(int)old_dpi);
-        r->top=MulDiv(r->top,(int)new_dpi,(int)old_dpi);
-        r->right=MulDiv(r->right,(int)new_dpi,(int)old_dpi);
-        r->bottom=MulDiv(r->bottom,(int)new_dpi,(int)old_dpi);
+    if (g_active_page==3) {
+        const int chat_y=height-scale_px(104);
+        place(g_group_output,pad,output_top,inner,output_h);
+        place(g_output_label,pad+scale_px(10),output_top+scale_px(14),scale_px(300),scale_px(20));
+        place(GetDlgItem(hwnd,IDC_STATUS),width-pad-scale_px(320),output_top+scale_px(14),scale_px(180),scale_px(20));
+        place(g_clear_chat,width-pad-scale_px(120),output_top+scale_px(10),scale_px(110),scale_px(26));
+        place(g_chat_display,pad+scale_px(8),output_top+scale_px(42),inner-scale_px(16),chat_y-output_top-scale_px(50));
+        place(GetDlgItem(hwnd,IDC_CHAT_START),pad+scale_px(8),chat_y,scale_px(120),scale_px(28));
+        place(g_eval_button,pad+scale_px(136),chat_y,scale_px(160),scale_px(28));
+        place(g_chat_input,pad+scale_px(8),chat_y+scale_px(34),inner-scale_px(264),scale_px(180));
+        place(GetDlgItem(hwnd,IDC_CHAT_SEND),width-pad-scale_px(248),chat_y+scale_px(34),scale_px(100),scale_px(28));
+        place(GetDlgItem(hwnd,IDC_CHAT_STOP),width-pad-scale_px(140),chat_y+scale_px(34),scale_px(132),scale_px(28));
     }
+    if (g_active_page==4) {
+        place(g_log_label,pad,output_top+scale_px(4),scale_px(520),scale_px(20));
+        place(g_compare_runs_button,width-pad-scale_px(240),output_top,scale_px(120),scale_px(26));
+        place(g_clear_logs,width-pad-scale_px(112),output_top,scale_px(112),scale_px(26));
+        place(g_log,pad,output_top+scale_px(34),inner,output_h-scale_px(34));
+    }
+    if (g_active_page==5) {
+        place(GetDlgItem(hwnd,IDC_TOOLS_GROUP),pad,scale_px(46),inner,scale_px(622));
+        place(GetDlgItem(hwnd,IDC_TOOLS_NOTE),pad+scale_px(16),scale_px(64),inner-scale_px(32),scale_px(20));
+        place(GetDlgItem(hwnd,IDC_SCREEN_COUNT_LABEL),pad+scale_px(16),scale_px(90),scale_px(98),scale_px(22));
+        place(GetDlgItem(hwnd,IDC_SCREEN_COUNT),pad+scale_px(116),scale_px(86),scale_px(68),scale_px(26));
+        place(GetDlgItem(hwnd,IDC_SCREEN_STEPS_LABEL),pad+scale_px(198),scale_px(90),scale_px(126),scale_px(22));
+        place(GetDlgItem(hwnd,IDC_SCREEN_STEPS),pad+scale_px(326),scale_px(86),scale_px(76),scale_px(26));
+        place(GetDlgItem(hwnd,IDC_DRAW_ID_LABEL),pad+scale_px(416),scale_px(90),scale_px(152),scale_px(22));
+        place(GetDlgItem(hwnd,IDC_DRAW_ID),pad+scale_px(570),scale_px(86),scale_px(130),scale_px(26));
+        place(GetDlgItem(hwnd,IDC_CPU_BACKEND_LABEL),pad+scale_px(16),scale_px(125),scale_px(110),scale_px(20));
+        place(GetDlgItem(hwnd,IDC_CPU_BACKEND_SELECT),pad+scale_px(128),scale_px(120),scale_px(156),scale_px(126));
+        place(GetDlgItem(hwnd,IDC_PROFILE_KERNELS),pad+scale_px(300),scale_px(120),scale_px(370),scale_px(26));
+        place(GetDlgItem(hwnd,IDC_SEARCH_SEEDS_LABEL),pad+scale_px(680),scale_px(125),scale_px(154),scale_px(22));
+        place(GetDlgItem(hwnd,IDC_SEARCH_SEEDS),pad+scale_px(838),scale_px(120),scale_px(72),scale_px(26));
+        place(GetDlgItem(hwnd,IDC_PREFLIGHT),pad+scale_px(16),scale_px(158),scale_px(160),scale_px(32));
+        place(GetDlgItem(hwnd,IDC_DIAGNOSTICS),pad+scale_px(184),scale_px(158),scale_px(160),scale_px(32));
+        place(GetDlgItem(hwnd,IDC_TOOLS_CANCEL),pad+scale_px(352),scale_px(158),scale_px(160),scale_px(32));
+        place(GetDlgItem(hwnd,IDC_EXPANDED_VALIDATION),pad+scale_px(520),scale_px(158),scale_px(184),scale_px(32));
+        place(GetDlgItem(hwnd,IDC_SOURCE_WINDOWS_LABEL),pad+scale_px(714),scale_px(164),scale_px(126),scale_px(20));
+        place(GetDlgItem(hwnd,IDC_SOURCE_WINDOWS),pad+scale_px(842),scale_px(160),scale_px(68),scale_px(26));
+        place(GetDlgItem(hwnd,IDC_ALLOW_CHANGE),pad+scale_px(16),scale_px(208),scale_px(538),scale_px(24));
+        place(GetDlgItem(hwnd,IDC_REUSE_TOKENIZER),pad+scale_px(16),scale_px(244),scale_px(538),scale_px(24));
+        place(GetDlgItem(hwnd,IDC_EXTEND_LABEL),pad+scale_px(562),scale_px(210),scale_px(230),scale_px(22));
+        place(GetDlgItem(hwnd,IDC_EXTEND_STEPS),pad+scale_px(798),scale_px(205),scale_px(112),scale_px(26));
+        place(GetDlgItem(hwnd,IDC_EXTEND_PERCENT_LABEL),pad+scale_px(562),scale_px(246),scale_px(230),scale_px(22));
+        place(GetDlgItem(hwnd,IDC_EXTEND_PERCENT),pad+scale_px(798),scale_px(241),scale_px(112),scale_px(26));
+        place(GetDlgItem(hwnd,IDC_CHECKPOINT_PATH_LABEL),pad+scale_px(16),scale_px(290),scale_px(160),scale_px(20));
+        place(GetDlgItem(hwnd,IDC_CHECKPOINT_PATH),pad+scale_px(180),scale_px(286),inner-scale_px(198),scale_px(26));
+        place(GetDlgItem(hwnd,IDC_METRICS_PATH_LABEL),pad+scale_px(16),scale_px(330),scale_px(160),scale_px(20));
+        place(GetDlgItem(hwnd,IDC_METRICS_PATH),pad+scale_px(180),scale_px(326),inner-scale_px(198),scale_px(26));
+        place(GetDlgItem(hwnd,IDC_LEARNING_BASELINE),pad+scale_px(16),scale_px(368),scale_px(320),scale_px(24));
+        place(GetDlgItem(hwnd,IDC_GRADIENT_DIAGNOSTICS),pad+scale_px(344),scale_px(368),scale_px(213),scale_px(24));
+        place(GetDlgItem(hwnd,IDC_SEARCH_BUDGET_LABEL),pad+scale_px(562),scale_px(370),scale_px(234),scale_px(22));
+        place(GetDlgItem(hwnd,IDC_SEARCH_BUDGET),pad+scale_px(798),scale_px(365),scale_px(112),scale_px(26));
+        place(GetDlgItem(hwnd,IDC_LEARNING_LAB),pad+scale_px(16),scale_px(408),scale_px(180),scale_px(32));
+        place(GetDlgItem(hwnd,IDC_LEARNING_REPORTS),pad+scale_px(204),scale_px(408),scale_px(190),scale_px(32));
+        place(GetDlgItem(hwnd,IDC_BEHAVIOR_REPORTS),pad+scale_px(402),scale_px(408),scale_px(190),scale_px(32));
+        place(GetDlgItem(hwnd,IDC_BENCHMARK_THREADS_LABEL),pad+scale_px(16),scale_px(461),scale_px(116),scale_px(20));
+        place(GetDlgItem(hwnd,IDC_BENCHMARK_THREADS),pad+scale_px(132),scale_px(457),scale_px(160),scale_px(26));
+        place(GetDlgItem(hwnd,IDC_BENCHMARK_STEPS_LABEL),pad+scale_px(310),scale_px(461),scale_px(92),scale_px(20));
+        place(GetDlgItem(hwnd,IDC_BENCHMARK_STEPS),pad+scale_px(402),scale_px(457),scale_px(74),scale_px(26));
+        place(GetDlgItem(hwnd,IDC_BENCHMARK_REPEATS_LABEL),pad+scale_px(494),scale_px(461),scale_px(72),scale_px(20));
+        place(GetDlgItem(hwnd,IDC_BENCHMARK_REPEATS),pad+scale_px(566),scale_px(457),scale_px(64),scale_px(26));
+        place(GetDlgItem(hwnd,IDC_BENCHMARK_RUN),pad+scale_px(16),scale_px(500),scale_px(180),scale_px(32));
+        place(GetDlgItem(hwnd,IDC_BENCHMARK_REPORTS),pad+scale_px(204),scale_px(500),scale_px(190),scale_px(32));
+        place(GetDlgItem(hwnd,IDC_EVIDENCE_REPORT),pad+scale_px(402),scale_px(500),scale_px(190),scale_px(32));
+        place(GetDlgItem(hwnd,IDC_LR_LAB),pad+scale_px(600),scale_px(408),scale_px(222),scale_px(32));
+        place(GetDlgItem(hwnd,IDC_LR_HORIZON_LABEL),pad+scale_px(648),scale_px(461),scale_px(144),scale_px(20));
+        place(GetDlgItem(hwnd,IDC_LR_HORIZON),pad+scale_px(798),scale_px(457),scale_px(112),scale_px(26));
+        place(GetDlgItem(hwnd,IDC_CLIP_LAB),pad+scale_px(600),scale_px(500),scale_px(150),scale_px(32));
+        place(GetDlgItem(hwnd,IDC_JOINT_LAB),pad+scale_px(758),scale_px(500),scale_px(152),scale_px(32));
+        place(GetDlgItem(hwnd,IDC_RESUME_SEARCH),pad+scale_px(700),scale_px(582),scale_px(210),scale_px(30));
+        place(GetDlgItem(hwnd,IDC_STAGED_SEARCH),pad+scale_px(700),scale_px(542),scale_px(210),scale_px(30));
+        place(GetDlgItem(hwnd,IDC_QUEUE_LABEL),pad+scale_px(16),scale_px(548),scale_px(110),scale_px(20));
+        place(GetDlgItem(hwnd,IDC_QUEUE_LABEL_EDIT),pad+scale_px(126),scale_px(544),scale_px(240),scale_px(26));
+        place(GetDlgItem(hwnd,IDC_QUEUE_ADD),pad+scale_px(378),scale_px(542),scale_px(180),scale_px(30));
+        place(GetDlgItem(hwnd,IDC_QUEUE_RUN),pad+scale_px(566),scale_px(542),scale_px(124),scale_px(30));
+        place(GetDlgItem(hwnd,IDC_QUEUE_STATUS),pad+scale_px(16),scale_px(582),scale_px(150),scale_px(30));
+        place(GetDlgItem(hwnd,IDC_QUEUE_FOLDER),pad+scale_px(174),scale_px(582),scale_px(192),scale_px(30));
+        place(GetDlgItem(hwnd,IDC_LIMIT_LABEL),pad+scale_px(378),scale_px(588),scale_px(228),scale_px(22));
+        place(GetDlgItem(hwnd,IDC_LIMIT_MINUTES),pad+scale_px(610),scale_px(584),scale_px(80),scale_px(26));
+        place(GetDlgItem(hwnd,IDC_QUEUE_ID_LABEL),pad+scale_px(16),scale_px(628),scale_px(110),scale_px(20));
+        place(GetDlgItem(hwnd,IDC_QUEUE_ID),pad+scale_px(126),scale_px(624),scale_px(240),scale_px(26));
+        place(GetDlgItem(hwnd,IDC_QUEUE_ACCEPT),pad+scale_px(378),scale_px(622),scale_px(150),scale_px(30));
+        place(GetDlgItem(hwnd,IDC_SEED_SCREEN),pad+scale_px(714),scale_px(84),scale_px(196),scale_px(30));
+        place(GetDlgItem(hwnd,IDC_QUEUE_REJECT),pad+scale_px(536),scale_px(622),scale_px(154),scale_px(30));
+    }
+    arranging=FALSE;
+    RedrawWindow(hwnd,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
 }

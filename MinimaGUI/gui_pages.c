@@ -20,6 +20,16 @@ static HWND create_verified_edit(HWND parent, const wchar_t* text, DWORD style,
     return control;
 }
 
+GuiField g_training_fields[12];
+
+static HWND training_field(HWND parent, int index, const wchar_t* label, const wchar_t* value, int id) {
+    GuiField* field=&g_training_fields[index];
+    field->label=CreateWindowW(L"STATIC",label,WS_CHILD|WS_VISIBLE,0,0,1,1,parent,NULL,NULL,NULL);
+    field->input=create_verified_edit(parent,value,WS_CHILD|WS_VISIBLE|WS_BORDER|ES_AUTOHSCROLL|
+        (id==IDC_LR ? 0 : ES_NUMBER),0,0,1,1,id);
+    return field->input;
+}
+
 void gui_pages_create_shell(HWND parent, HWND* tabs, HWND* corpus_group,
     HWND* model_group, HWND* training_group, HWND* advanced_toggle,
     HWND* monitor_group, HWND* output_group) {
@@ -71,7 +81,7 @@ void gui_pages_create_shell(HWND parent, HWND* tabs, HWND* corpus_group,
             WS_CHILD | WS_VISIBLE | BS_GROUPBOX, 590, 150, 340, 205,
             parent, NULL, NULL, NULL);
     if (output_group)
-        *output_group = CreateWindowW(L"BUTTON", L"Output / chat",
+        *output_group = CreateWindowW(L"BUTTON", L"",
             WS_CHILD | WS_VISIBLE | BS_GROUPBOX, 8, 375, 920, 350,
             parent, NULL, NULL, NULL);
 }
@@ -184,7 +194,6 @@ void gui_pages_create_content(HWND parent, GuiPageControls* page_controls,
 #define g_epsilon (*page_controls->epsilon)
 #define g_checkpoint_retention (*page_controls->checkpoint_retention)
 #define g_compare_runs_button (*page_controls->compare_runs_button)
-    CreateWindowW(L"STATIC", L"Corpus files", WS_CHILD | WS_VISIBLE, 12, 12, 130, 20, parent, NULL, NULL, NULL);
     g_corpus = CreateWindowW(L"LISTBOX", L"", WS_CHILD | WS_VISIBLE | WS_BORDER | LBS_EXTENDEDSEL | WS_VSCROLL,
         12, 34, 520, 105, parent, (HMENU)(INT_PTR)IDC_CORPUS, NULL, NULL);
     CreateWindowW(L"BUTTON", L"Add files...", WS_CHILD | WS_VISIBLE, 12, 146, 100, 26, parent, (HMENU)(INT_PTR)IDC_ADD, NULL, NULL);
@@ -197,32 +206,20 @@ void gui_pages_create_content(HWND parent, GuiPageControls* page_controls,
     SendMessageW(preset,CB_SETCURSEL,0,0);
     CreateWindowW(L"BUTTON", L"Apply preset", WS_CHILD | WS_VISIBLE | WS_TABSTOP, 468, 146, 116, 26, parent, (HMENU)(INT_PTR)IDC_BASIC_DEFAULTS, NULL, NULL);
 
-    CreateWindowW(L"STATIC",L"Model: vocab",WS_CHILD|WS_VISIBLE,12,176,78,18,parent,NULL,NULL,NULL);
-    g_vocab=CreateWindowW(L"EDIT",L"30000",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,92,173,55,23,parent,NULL,NULL,NULL);
-    CreateWindowW(L"STATIC",L"dim",WS_CHILD|WS_VISIBLE,155,176,28,18,parent,NULL,NULL,NULL);
-    g_dim=CreateWindowW(L"EDIT",L"128",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,184,173,42,23,parent,NULL,NULL,NULL);
-    CreateWindowW(L"STATIC",L"layers",WS_CHILD|WS_VISIBLE,235,176,42,18,parent,NULL,NULL,NULL);
-    g_layers=CreateWindowW(L"EDIT",L"8",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,278,173,35,23,parent,NULL,NULL,NULL);
-    CreateWindowW(L"STATIC",L"heads",WS_CHILD|WS_VISIBLE,320,176,40,18,parent,NULL,NULL,NULL);
-    g_heads=CreateWindowW(L"EDIT",L"4",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,362,173,35,23,parent,NULL,NULL,NULL);
-    CreateWindowW(L"STATIC",L"FFN",WS_CHILD|WS_VISIBLE,404,176,30,18,parent,NULL,NULL,NULL);
-    g_ffn=CreateWindowW(L"EDIT",L"512",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,435,173,48,23,parent,NULL,NULL,NULL);
-    CreateWindowW(L"STATIC",L"context",WS_CHILD|WS_VISIBLE,490,176,48,18,parent,NULL,NULL,NULL);
-    g_max_seq=CreateWindowW(L"EDIT",L"128",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,540,173,42,23,parent,NULL,NULL,NULL);
-
-    CreateWindowW(L"STATIC",L"Steps",WS_CHILD|WS_VISIBLE,12,210,42,18,parent,NULL,NULL,NULL);
-    g_steps=CreateWindowW(L"EDIT",L"10000",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,51,207,58,23,parent,(HMENU)(INT_PTR)IDC_STEPS,NULL,NULL);
-    g_resume=CreateWindowW(L"BUTTON",L"Resume",WS_CHILD|WS_VISIBLE|BS_AUTOCHECKBOX,112,208,72,23,parent,(HMENU)(INT_PTR)IDC_RESUME,NULL,NULL);
-    CreateWindowW(L"STATIC",L"Batch",WS_CHILD|WS_VISIBLE,186,210,36,18,parent,NULL,NULL,NULL);
-    g_batch_size=CreateWindowW(L"EDIT",L"4",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,222,207,28,23,parent,NULL,NULL,NULL);
-    CreateWindowW(L"STATIC",L"Seq",WS_CHILD|WS_VISIBLE,254,210,25,18,parent,NULL,NULL,NULL);
-    g_sequence_length=CreateWindowW(L"EDIT",L"128",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,279,207,35,23,parent,NULL,NULL,NULL);
-    CreateWindowW(L"STATIC",L"LR",WS_CHILD|WS_VISIBLE,319,210,21,18,parent,NULL,NULL,NULL);
-    g_lr=create_verified_edit(parent,L"0.0002",WS_CHILD|WS_VISIBLE|WS_BORDER,340,207,65,23,IDC_LR);
-    CreateWindowW(L"STATIC",L"Warmup",WS_CHILD|WS_VISIBLE,409,210,52,18,parent,NULL,NULL,NULL);
-    CreateWindowW(L"STATIC",L"Accum",WS_CHILD|WS_VISIBLE,511,210,49,18,parent,NULL,NULL,NULL);
-    g_accumulation_steps=CreateWindowW(L"EDIT",L"1",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,561,207,32,23,parent,NULL,NULL,NULL);
-    g_warmup=create_verified_edit(parent,L"3000",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,461,207,45,23,IDC_WARMUP);
+    g_vocab=training_field(parent,0,L"Vocabulary",L"30000",0);
+    g_dim=training_field(parent,1,L"Dimension",L"128",0);
+    g_layers=training_field(parent,2,L"Layers",L"8",0);
+    g_heads=training_field(parent,3,L"Heads",L"4",0);
+    g_ffn=training_field(parent,4,L"FFN size",L"512",0);
+    g_max_seq=training_field(parent,5,L"Context",L"128",0);
+    g_steps=training_field(parent,6,L"Steps this run",L"10000",IDC_STEPS);
+    g_batch_size=training_field(parent,7,L"Batch size",L"4",0);
+    g_sequence_length=training_field(parent,8,L"Sequence length",L"128",0);
+    g_accumulation_steps=training_field(parent,9,L"Accumulation",L"1",0);
+    g_lr=training_field(parent,10,L"Learning rate",L"0.0002",IDC_LR);
+    g_warmup=training_field(parent,11,L"Warmup steps",L"3000",IDC_WARMUP);
+    g_resume=CreateWindowW(L"BUTTON",L"Resume from checkpoint",WS_CHILD|WS_VISIBLE|BS_AUTOCHECKBOX,
+        0,0,1,1,parent,(HMENU)(INT_PTR)IDC_RESUME,NULL,NULL);
 
     REGISTER_ADVANCED(CreateWindowW(L"STATIC",L"Log every",WS_CHILD|WS_VISIBLE,12,264,60,18,parent,NULL,NULL,NULL));
     g_log_interval=CreateWindowW(L"EDIT",L"1000",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,74,261,48,23,parent,(HMENU)(INT_PTR)IDC_LOG_INTERVAL,NULL,NULL); REGISTER_ADVANCED(g_log_interval);
