@@ -52,7 +52,7 @@ static double evaluate_loss(Model* model, Activations* act,
 }
 
 static bool check_tensor(Model* model, Activations* act,
-    const uint16_t* tokens, const uint16_t* targets, float* dlogits,
+    const uint16_t* tokens, const uint16_t* targets,
     int batch, int seq, const GradientCheckTensor* tensor) {
 
     size_t best_index = 0;
@@ -95,7 +95,7 @@ static bool check_tensor(Model* model, Activations* act,
         return false;
     }
 
-    const float numerical = (loss_plus - loss_minus) / (2.0f * epsilon);
+    const float numerical = (float)((loss_plus - loss_minus) / (2.0f * epsilon));
     const float analytical = tensor->gradients[best_index];
     const float denominator = fabsf(numerical) + fabsf(analytical) + 1.0e-6f;
     const float relative_error = fabsf(numerical - analytical) / denominator;
@@ -166,7 +166,7 @@ bool gradient_check(Model* model, Gradients* grads, Arena* temp_arena,
         (double)base_loss, batch, seq);
 
     for (size_t i = 0; i < tensor_count; i++) {
-        if (check_tensor(model, &act, tokens, targets, dlogits,
+        if (check_tensor(model, &act, tokens, targets,
             batch, seq, &tensors[i]))
             passed++;
     }

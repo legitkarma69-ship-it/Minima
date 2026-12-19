@@ -64,6 +64,11 @@ void minima_kernel_profile_report(int64_t initial_step, int64_t final_step);
 } while (0)
 
 // Fatal error – prints and exits
+#ifdef _MSC_VER
+__declspec(noreturn)
+#elif defined(__GNUC__)
+__attribute__((noreturn))
+#endif
 void die(const char* fmt, ...);
 
 #endif

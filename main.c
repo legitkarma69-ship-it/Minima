@@ -1273,7 +1273,7 @@ int main(int argc, char** argv) {
     // This keeps a 900+ MiB source set out of RAM while rebuilding minima.bpe.
     /* Enforce the engine's supported byte envelope before allocating the corpus. */
     const size_t max_corpus_bytes = (size_t)INT_MAX;
-    Corpus loaded_corpus;
+    Corpus loaded_corpus = {0};
     bool have_corpus = false;
     if (!options.tokenizer_only && !options.chat_mode) {
         const double corpus_load_started = now_seconds();

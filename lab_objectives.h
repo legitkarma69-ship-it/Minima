@@ -104,7 +104,7 @@ static void lab_assistant(Model* m,Tokenizer* tok,Arena* arena,Arena* temp,
     if(fgetc(f)!=EOF || ferror(f)) die("Unexpected SFT1 data");
     fclose(f);
     Gradients g;
-    Optim opt;
+    Optim opt = {0};
     if(!gradients_init(&g,arena,m) ||
        !optim_init_type(&opt,m,arena,OPTIMIZER_ADAMW,lr,.9f,.95f,1e-8f,.01f))
         die("Assistant optimizer allocation failed");

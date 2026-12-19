@@ -213,6 +213,8 @@ static bool source_plan_init(SourcePlan* plan, const TrainSourceSpan* sources,
 }
 
 static size_t source_plan_select(const SourcePlan* plan, double point) {
+    if (!plan || !plan->count || plan->count > TRAIN_MAX_SOURCES)
+        die("invalid source selection plan");
     if (point < 0.0) point = 0.0;
     if (point >= 1.0) point = 0.9999999999999999;
     const double target = point * plan->total_weight;
@@ -674,6 +676,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     int clipped_steps = 0;
     int64_t segment_clipped_steps=0;
     int64_t last_gradient_sample=-1;
+    GradientDiagnostics gradient_sample = {0};
     float last_validation_loss=NAN;
     int64_t last_validation_step = -1;
     float last_reported_train_loss = NAN;
@@ -803,7 +806,6 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
              (local_step+1)%options.log_interval==0 ||
              next_step%options.validation_interval==0 ||
              stop_file_exists(options.stop_file));
-        GradientDiagnostics gradient_sample;
         if(sample_gradients) minima_diag_collect(&gradient_sample,model,grads);
 
         // Use the next absolute optimizer step, independent of process restarts.

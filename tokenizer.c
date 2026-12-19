@@ -14,8 +14,8 @@
 // ------------------------------------------------------------------
 
 static void add_token(Tokenizer* tok, Arena* arena, const char* s, int len) {
-    if (tok->vocab_size >= TOK_MAX_VOCAB) die("vocab overflow");
-    char* copy = arena_alloc(arena, len + 1);
+    if (tok->vocab_size < 0 || tok->vocab_size >= TOK_MAX_VOCAB) die("vocab overflow");
+    char* copy = arena_alloc(arena, (size_t)len + 1);
     if (!copy) die("arena OOM in tokenizer");
     memcpy(copy, s, len);
     copy[len] = 0;
@@ -583,7 +583,6 @@ bool tokenizer_train_incremental_segments(Tokenizer* tok, Arena* arena,
         add_token(tok, arena, byte, 1);
     }
 
-    const uint32_t node_count = (uint32_t)sample_len;
     BpeNode* nodes = (BpeNode*)arena_alloc_zero(arena,
         sample_len * sizeof(BpeNode));
     if (!nodes) goto fail;
@@ -645,7 +644,6 @@ bool tokenizer_train_incremental_segments(Tokenizer* tok, Arena* arena,
         segment_start = segment_end;
     }
 
-    uint32_t reference_generation = 0;
     size_t active_count = sample_len;
 
     const int merges_needed = target_vocab - tok->vocab_size;
