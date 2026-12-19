@@ -1522,6 +1522,40 @@ static double fit_tokenizer(Tokenizer* tok, Arena* arena, const TrainOptions* op
     return elapsed;
 }
 
+static void validate_resume_inputs(TrainOptions* options, Optim* opt,
+    bool resume_from_previous, bool diagnostics_only, uint64_t requested_identity,
+    size_t train_source_count, int user_path_count) {
+    if (options->extension_steps) {
+        if (resume_from_previous || !opt->training_identity || opt->training_identity != requested_identity ||
+            train_source_count != (size_t)user_path_count)
+            die("schedule extension requires the matching primary checkpoint and original training inputs");
+        if (opt->schedule_type != 0 || opt->step != opt->schedule_total_steps)
+            die("schedule extension requires a completed cosine schedule");
+        if (opt->step > INT_MAX - options->extension_steps)
+            die("extended schedule exceeds the supported global step limit");
+    }
+    if (options->expanded_windows && (resume_from_previous || opt->training_identity != requested_identity ||
+            train_source_count != (size_t)user_path_count))
+        die("expanded validation input mismatch: check original files, order, mixture, weights, batch, accumulation, sequence and clip");
+    if (options->trial_clip >= 0 && (resume_from_previous || opt->training_identity != requested_identity))
+        die("clip trial input mismatch: restore original files, order, mix, weights, batch, accumulation, sequence and clip setting");
+    if (!options->chat_mode && !diagnostics_only) {
+        if (opt->training_identity && opt->training_identity != requested_identity) {
+            if (!options->allow_training_change)
+                die("training identity mismatch: encoded data, source mix, batch, accumulation, sequence or clipping changed; use --allow-training-change for an intentional continuation");
+            printf("WARNING: intentional training identity change accepted; this is not an equivalent resume.\n");
+        } else if (!opt->training_identity) {
+            printf("WARNING: legacy checkpoint has unknown training identity; adopting current inputs, prior equivalence cannot be established.\n");
+        } else printf("Training identity: verified matching checkpoint inputs.\n");
+        if(opt->training_identity!=requested_identity)
+            memset(opt->accounting.source_targets,0,sizeof(opt->accounting.source_targets));
+        if (opt->training_identity!=requested_identity)
+            memset(&opt->gradients,0,sizeof(opt->gradients));
+        opt->adaptive_clip=options->adaptive_clip;
+        opt->training_identity = requested_identity;
+    }
+}
+
 int main(int argc, char** argv) {
     /* Keep redirected GUI output responsive instead of fully buffered. */
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -1948,35 +1982,8 @@ int main(int argc, char** argv) {
             die("Checkpoint lab requires a valid primary checkpoint");
         options.recovered=resume_from_previous;
         options.parent_fingerprint=checkpoint_fingerprint(resume_from_previous?previous_model_path:model_path);
-        if (options.extension_steps) {
-            if (resume_from_previous || !opt.training_identity || opt.training_identity != requested_identity ||
-                train_source_count != (size_t)user_path_count)
-                die("schedule extension requires the matching primary checkpoint and original training inputs");
-            if (opt.schedule_type != 0 || opt.step != opt.schedule_total_steps)
-                die("schedule extension requires a completed cosine schedule");
-            if (opt.step > INT_MAX - options.extension_steps)
-                die("extended schedule exceeds the supported global step limit");
-        }
-        if (options.expanded_windows && (resume_from_previous || opt.training_identity != requested_identity ||
-                train_source_count != (size_t)user_path_count))
-            die("expanded validation input mismatch: check original files, order, mixture, weights, batch, accumulation, sequence and clip");
-        if (options.trial_clip >= 0 && (resume_from_previous || opt.training_identity != requested_identity))
-            die("clip trial input mismatch: restore original files, order, mix, weights, batch, accumulation, sequence and clip setting");
-        if (!options.chat_mode && !diagnostics_only) {
-            if (opt.training_identity && opt.training_identity != requested_identity) {
-                if (!options.allow_training_change)
-                    die("training identity mismatch: encoded data, source mix, batch, accumulation, sequence or clipping changed; use --allow-training-change for an intentional continuation");
-                printf("WARNING: intentional training identity change accepted; this is not an equivalent resume.\n");
-            } else if (!opt.training_identity) {
-                printf("WARNING: legacy checkpoint has unknown training identity; adopting current inputs, prior equivalence cannot be established.\n");
-            } else printf("Training identity: verified matching checkpoint inputs.\n");
-            if(opt.training_identity!=requested_identity)
-                memset(opt.accounting.source_targets,0,sizeof(opt.accounting.source_targets));
-            if (opt.training_identity!=requested_identity)
-                memset(&opt.gradients,0,sizeof(opt.gradients));
-            opt.adaptive_clip=options.adaptive_clip;
-            opt.training_identity = requested_identity;
-        }
+        validate_resume_inputs(&options, &opt, resume_from_previous, diagnostics_only,
+            requested_identity, train_source_count, user_path_count);
         if ((resume_from_previous || (!options.chat_mode && !diagnostics_only)) &&
             !tokenizer_preserve_snapshot(&tok, &temp, tokenizer_path))
             die("cannot preserve checkpoint tokenizer before further model saves");

@@ -8,12 +8,19 @@ import tempfile
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
 from messages import examples, prepare
+from six_hour import freeze
 
 def run(exe, work):
     train=work/"train.txt"
     held=work/"valid.txt"
     train.write_text("".join(f"The quick brown fox jumps over the lazy dog. Record {i}. The small bird sings at dawn.\n" for i in range(512)))
     held.write_text("A small bird sings at dawn. The quick fox jumps over a lazy dog.")
+    for inputs, target in [([train], train), ([train, train], held)]:
+        try:
+            freeze(inputs, target)
+        except ValueError:
+            continue
+        raise AssertionError("Leaked holdout or duplicate training data accepted")
     command=[sys.executable,ROOT/"tools/six_hour.py","--mode","pilot","--exe",exe,
              "--train",train,"--heldout",held,"--threads","1","--output",work/"trial"]
     subprocess.run(command+["--steps","8"],check=True)
@@ -39,9 +46,25 @@ def run(exe, work):
         except ValueError:
             continue
         raise AssertionError("invalid conversation accepted")
-    subprocess.run([sys.executable,ROOT/"tools/research_lab.py","--mode","assistant",
-                    "--exe",exe,"--corpus",messages,"--output",work/"sft","--checkpoint-dir",parent,
-                    "--steps","4","--threads","1"],check=True)
+    bad=work/"bad.txt"
+    conflict=conversation("Sing?")
+    conflict["messages"][2]["content"]="No"
+    bad.write_text(json.dumps(conflict))
+    try:
+        prepare([messages,bad],work/"conflict.sft")
+    except ValueError as e:
+        assert "Conflicting" in str(e)
+    else:
+        raise AssertionError("Conflicting reply accepted")
+    sft_command=[sys.executable,ROOT/"tools/research_lab.py","--mode","assistant",
+                    "--exe",exe,"--checkpoint-dir",parent,
+                    "--steps","4","--threads","1"]
+    bad.write_text(json.dumps(conversation("X"*2000))+"\n"+json.dumps(records[0]))
+    oversized=subprocess.run(sft_command+["--corpus",bad,"--output",work/"oversized"],
+                             capture_output=True,timeout=90)
+    assert oversized.returncode and b"exceeds context" in oversized.stdout+oversized.stderr
+    assert model.read_bytes()==before and not (work/"oversized/checkpoints/minima.model").exists()
+    subprocess.run(sft_command+["--corpus",messages,"--output",work/"sft"],check=True)
     summary=json.loads((work/"sft/summary.json").read_bytes())
     assert summary["train_pairs"]==4 and summary["validation_pairs"]==2
     assert summary["results"][0]["targets"]>0 and summary["results"][0]["masked"]>0

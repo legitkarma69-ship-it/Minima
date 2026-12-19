@@ -627,6 +627,36 @@ static double accumulate_group(Model* model, Optim* opt, Gradients* grads,
     return update_loss;
 }
 
+static void write_gradient_sample(FILE* gradient_metrics, const Optim* opt,
+    const GradientDiagnostics* gradient_sample, const OptimUpdateStats* update_stats,
+    int64_t initial_step, int64_t segment_clipped_steps, double gradient_norm,
+    bool gradient_was_clipped, double limit) {
+    const long long committed=(long long)(opt->step-initial_step);
+    printf("Gradient diagnostics @ %lld (pre-update weights, post-clip gradients): global pre-clip %.6g, segment clipped %lld/%lld\n",
+        (long long)opt->step,gradient_norm,(long long)segment_clipped_steps,committed);
+    for(int i=0;i<gradient_sample->count;++i) {
+        const GradientDiagnosticGroup* group=&gradient_sample->groups[i];
+        const char* name=i==0?"tied_embedding":i==gradient_sample->count-1?"final_norm":"layer";
+        const int layer=i>0 && i<gradient_sample->count-1?i-1:-1;
+        const double wn=sqrt(group->weight_sq),gn=sqrt(group->gradient_sq);
+        const double un=sqrt(update_stats->update_sq[i]);
+        printf("  %s %d: weights L2 %.6g | grads L2 %.6g | update L2 %.6g | %zu parameters",
+            name,layer,wn,gn,un,group->parameters);
+        if(wn>0 && (gn/wn<1e-10 || gn/wn>1e2))
+            printf(" | gradient/weight outlier %.6g",gn/wn);
+        if(wn>0.0) printf(" | update/weight %.6g\n",un/wn);
+        else printf(" | update/weight undefined (zero weight norm)\n");
+        if(fprintf(gradient_metrics,"%lld,%s,%d,%zu,%.17g,%.17g,%.17g,%d,%.9g,%lld,%lld,%.17g,",
+            (long long)opt->step,name,layer,group->parameters,wn,gn,gradient_norm,
+            gradient_was_clipped?1:0,limit,
+            (long long)segment_clipped_steps,committed,un)<0 ||
+            (wn>0.0 && fprintf(gradient_metrics,"%.17g",un/wn)<0) ||
+            fputc('\n',gradient_metrics)==EOF)
+            die("gradient diagnostics CSV row write failed");
+    }
+    if(fflush(gradient_metrics)!=0) die("gradient diagnostics CSV flush failed");
+}
+
 void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     const uint16_t* all_ids, int train_tokens, int validation_tokens,
     Rng* rng, uint64_t tokenizer_hash, TrainRunOptions options) {
@@ -874,30 +904,8 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         if(gradient_was_clipped) ++segment_clipped_steps;
         if(sample_gradients) {
             last_gradient_sample=opt->step;
-            const long long committed=(long long)(opt->step-initial_step);
-            printf("Gradient diagnostics @ %lld (pre-update weights, post-clip gradients): global pre-clip %.6g, segment clipped %lld/%lld\n",
-                (long long)opt->step,gradient_norm,(long long)segment_clipped_steps,committed);
-            for(int i=0;i<gradient_sample.count;++i) {
-                const GradientDiagnosticGroup* group=&gradient_sample.groups[i];
-                const char* name=i==0?"tied_embedding":i==gradient_sample.count-1?"final_norm":"layer";
-                const int layer=i>0 && i<gradient_sample.count-1?i-1:-1;
-                const double wn=sqrt(group->weight_sq),gn=sqrt(group->gradient_sq);
-                const double un=sqrt(update_stats.update_sq[i]);
-                printf("  %s %d: weights L2 %.6g | grads L2 %.6g | update L2 %.6g | %zu parameters",
-                    name,layer,wn,gn,un,group->parameters);
-                if(wn>0 && (gn/wn<1e-10 || gn/wn>1e2))
-                    printf(" | gradient/weight outlier %.6g",gn/wn);
-                if(wn>0.0) printf(" | update/weight %.6g\n",un/wn);
-                else printf(" | update/weight undefined (zero weight norm)\n");
-                if(fprintf(gradient_metrics,"%lld,%s,%d,%zu,%.17g,%.17g,%.17g,%d,%.9g,%lld,%lld,%.17g,",
-                    (long long)opt->step,name,layer,group->parameters,wn,gn,gradient_norm,
-                    gradient_was_clipped?1:0,limit,
-                    (long long)segment_clipped_steps,committed,un)<0 ||
-                    (wn>0.0 && fprintf(gradient_metrics,"%.17g",un/wn)<0) ||
-                    fputc('\n',gradient_metrics)==EOF)
-                    die("gradient diagnostics CSV row write failed");
-            }
-            if(fflush(gradient_metrics)!=0) die("gradient diagnostics CSV flush failed");
+            write_gradient_sample(gradient_metrics, opt, &gradient_sample, &update_stats,
+                initial_step, segment_clipped_steps, gradient_norm, gradient_was_clipped, limit);
             write_forward_diagnostics(activation_metrics,attention_metrics,model,&act,
                 options.batch_size,options.sequence_length,(long long)opt->step);
         }
