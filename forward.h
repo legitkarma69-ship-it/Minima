@@ -26,8 +26,8 @@ typedef struct {
 
     // Backward-pass scratch buffers. These never alias forward caches.
     float* dx;              // [batch * seq, dim]
-    float* dx_tmp;          // [batch * seq, dim]
     float* dx_norm;         // [batch * seq, dim]
+    // Attention scratch (dattn, dqkv) aliases FFN scratch (dffn, dup, dgate).
     float* dattn;          // [batch * seq, dim]
     float* dqkv;            // [batch * seq, qkv_dim]
     float* dffn;            // [batch * seq, ffn_dim]

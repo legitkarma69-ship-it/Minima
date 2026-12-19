@@ -691,6 +691,7 @@ static void set_running(BOOL running) {
     EnableWindow(GetDlgItem(g_window,IDC_BASIC_DEFAULTS),!running);
     EnableWindow(GetDlgItem(g_window,IDC_MODEL_PRESET),!running);
     EnableWindow(GetDlgItem(g_window,IDC_CPU_BACKEND_SELECT),!running);
+    EnableWindow(GetDlgItem(g_window,IDC_CPU_TUNE),!running);
     EnableWindow(GetDlgItem(g_window,IDC_PROFILE_KERNELS),!running);
     EnableWindow(GetDlgItem(g_window,IDC_EXPANDED_VALIDATION),!running);
     EnableWindow(GetDlgItem(g_window,IDC_SOURCE_WINDOWS),!running);
@@ -1610,6 +1611,13 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
         }
         if(training && SendDlgItemMessageW(g_window,IDC_GRADIENT_DIAGNOSTICS,BM_GETCHECK,0,0)==BST_CHECKED)
             wcscat_s(command,_countof(command),L" --gradient-diagnostics");
+        if(training && SendDlgItemMessageW(g_window,IDC_CPU_TUNE,BM_GETCHECK,0,0)==BST_CHECKED) {
+            if(SendDlgItemMessageW(g_window,IDC_CPU_BACKEND_SELECT,CB_GETCURSEL,0,0)!=0) {
+                MessageBoxW(g_window,L"Choose auto as the CPU backend or turn off CPU tuning on Tools.",L"CPU tuning",MB_ICONWARNING);
+                return;
+            }
+            wcscat_s(command,_countof(command),L" --cpu-tune");
+        }
         if(training && SendDlgItemMessageW(g_window,IDC_PROFILE_KERNELS,BM_GETCHECK,0,0)==BST_CHECKED)
             wcscat_s(command,_countof(command),L" --profile-kernels");
         if(!preflight && SendDlgItemMessageW(g_window,IDC_LEARNING_BASELINE,BM_GETCHECK,0,0)==BST_CHECKED)
@@ -2673,7 +2681,7 @@ static const ToolDefault preset_tools[] = {
 };
 static const int preset_checks[] = {
     IDC_ALLOW_CHANGE, IDC_REUSE_TOKENIZER, IDC_LEARNING_BASELINE,
-    IDC_GRADIENT_DIAGNOSTICS, IDC_PROFILE_KERNELS
+    IDC_GRADIENT_DIAGNOSTICS, IDC_PROFILE_KERNELS, IDC_CPU_TUNE
 };
 
 static void apply_preset_settings(HWND hwnd, const ModelPreset* p) {
@@ -2805,6 +2813,7 @@ static void create_controls(HWND hwnd) {
     CreateWindowW(L"STATIC",L"Training minutes (0 = unlimited)",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LIMIT_LABEL,NULL,NULL);
     CreateWindowW(L"EDIT",L"0",WS_CHILD|WS_TABSTOP|WS_BORDER|ES_NUMBER,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LIMIT_MINUTES,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Gradient diagnostics",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_GRADIENT_DIAGNOSTICS,NULL,NULL);
+    CreateWindowW(L"BUTTON",L"Tune CPU for training",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_CPU_TUNE,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Profile training kernels (training / benchmark)",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_PROFILE_KERNELS,NULL,NULL);
     CreateWindowW(L"STATIC",L"Thread sweep",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_BENCHMARK_THREADS_LABEL,NULL,NULL);
     CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"1,2,4,8,16",WS_CHILD|WS_TABSTOP|ES_AUTOHSCROLL,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_BENCHMARK_THREADS,NULL,NULL);
@@ -2983,6 +2992,7 @@ static void create_controls(HWND hwnd) {
         add_tooltip(GetDlgItem(hwnd,IDC_CLIP_LAB),L"Runs Trial steps per threshold on copies of the selected checkpoint. Uses the original batch, accumulation, sequence, clip and corpus settings. Fixed LR = 10% of saved base LR.");
         add_tooltip(GetDlgItem(hwnd,IDC_LIMIT_MINUTES),L"Direct training and resume only. Includes pauses. Stops between updates, then saves and evaluates. Set 360 for six hours.");
         add_tooltip(GetDlgItem(hwnd,IDC_GRADIENT_DIAGNOSTICS),L"Sample weight, gradient, update, activation and attention statistics. See Logs and the .gradients.csv, .activations.csv and .attention.csv companions. Training only, off by default.");
+        add_tooltip(GetDlgItem(hwnd,IDC_CPU_TUNE),L"Direct training with auto backend on x64 Release. Tests threads up to your setting and kernels including AVX2/FMA. May change rounding on each launch, including resume.");
         add_tooltip(GetDlgItem(hwnd,IDC_PROFILE_KERNELS),L"Opt-in kernel timings for ordinary training and G6. Adds timing overhead; turn off for uninstrumented throughput. Does not affect chat, preflight, diagnostics or queue jobs.");
         add_tooltip(GetDlgItem(hwnd, IDC_SAVE_NOW), L"Request a checkpoint at the next optimizer update.");
         add_tooltip(g_chat_input, L"Type a message and press Enter to start chat and send it. While chatting, Enter sends each message. Use the dropdown for sample prompts.");
@@ -3007,7 +3017,7 @@ static void create_controls(HWND hwnd) {
         g_main_tabs,g_clear_chat,g_clear_logs,g_compare_runs_button,g_lab_prompt,
         GetDlgItem(hwnd,IDC_PREFLIGHT),GetDlgItem(hwnd,IDC_DIAGNOSTICS),GetDlgItem(hwnd,IDC_EXPANDED_VALIDATION),GetDlgItem(hwnd,IDC_SOURCE_WINDOWS),GetDlgItem(hwnd,IDC_EXTEND_STEPS),GetDlgItem(hwnd,IDC_EXTEND_PERCENT),GetDlgItem(hwnd,IDC_TOOLS_CANCEL),GetDlgItem(hwnd,IDC_ALLOW_CHANGE),GetDlgItem(hwnd,IDC_REUSE_TOKENIZER),g_checkpoint_directory,g_metrics_file,
         GetDlgItem(hwnd,IDC_LEARNING_BASELINE),GetDlgItem(hwnd,IDC_LEARNING_LAB),GetDlgItem(hwnd,IDC_LEARNING_REPORTS),GetDlgItem(hwnd,IDC_BEHAVIOR_REPORTS),
-        GetDlgItem(hwnd,IDC_CPU_BACKEND_SELECT),GetDlgItem(hwnd,IDC_PROFILE_KERNELS),GetDlgItem(hwnd,IDC_GRADIENT_DIAGNOSTICS),GetDlgItem(hwnd,IDC_LIMIT_MINUTES),
+        GetDlgItem(hwnd,IDC_CPU_TUNE),GetDlgItem(hwnd,IDC_CPU_BACKEND_SELECT),GetDlgItem(hwnd,IDC_PROFILE_KERNELS),GetDlgItem(hwnd,IDC_GRADIENT_DIAGNOSTICS),GetDlgItem(hwnd,IDC_LIMIT_MINUTES),
         GetDlgItem(hwnd,IDC_BENCHMARK_THREADS),GetDlgItem(hwnd,IDC_BENCHMARK_STEPS),GetDlgItem(hwnd,IDC_BENCHMARK_REPEATS),GetDlgItem(hwnd,IDC_BENCHMARK_RUN),GetDlgItem(hwnd,IDC_CLIP_LAB),GetDlgItem(hwnd,IDC_SEARCH_BUDGET),GetDlgItem(hwnd,IDC_SEARCH_SEEDS),GetDlgItem(hwnd,IDC_RESUME_SEARCH),GetDlgItem(hwnd,IDC_SCREEN_COUNT),GetDlgItem(hwnd,IDC_SCREEN_STEPS),GetDlgItem(hwnd,IDC_DRAW_ID),GetDlgItem(hwnd,IDC_SEED_SCREEN),GetDlgItem(hwnd,IDC_STAGED_SEARCH),GetDlgItem(hwnd,IDC_JOINT_LAB),GetDlgItem(hwnd,IDC_LR_LAB),GetDlgItem(hwnd,IDC_LR_HORIZON),GetDlgItem(hwnd,IDC_BENCHMARK_REPORTS),GetDlgItem(hwnd,IDC_EVIDENCE_REPORT),
         GetDlgItem(hwnd,IDC_QUEUE_LABEL_EDIT),GetDlgItem(hwnd,IDC_QUEUE_ADD),GetDlgItem(hwnd,IDC_QUEUE_RUN),GetDlgItem(hwnd,IDC_QUEUE_STATUS),GetDlgItem(hwnd,IDC_QUEUE_FOLDER),GetDlgItem(hwnd,IDC_QUEUE_ID),GetDlgItem(hwnd,IDC_QUEUE_ACCEPT),GetDlgItem(hwnd,IDC_QUEUE_REJECT)
     };
@@ -3591,6 +3601,12 @@ static int gui_self_test(HWND hwnd) {
     REQUIRE_GUI(test_field_equals(g_checkpoint_directory,L"runs\\gui test\\checkpoints"));
     SetWindowTextW(g_checkpoint_directory,L"");
     SetWindowTextW(g_metrics_file,L"");
+    SendDlgItemMessageW(hwnd,IDC_CPU_TUNE,BM_SETCHECK,BST_CHECKED,0);
+    g_test_command[0]=0; test_click(hwnd,IDC_START);
+    REQUIRE_GUI(test_option(L"--cpu-tune",NULL));
+    g_test_command[0]=0; test_click(hwnd,IDC_PREFLIGHT);
+    REQUIRE_GUI(!test_option(L"--cpu-tune",NULL));
+    SendDlgItemMessageW(hwnd,IDC_CPU_TUNE,BM_SETCHECK,BST_UNCHECKED,0);
     SendDlgItemMessageW(hwnd,IDC_LEARNING_BASELINE,BM_SETCHECK,BST_CHECKED,0);
     SendDlgItemMessageW(hwnd,IDC_PROFILE_KERNELS,BM_SETCHECK,BST_CHECKED,0);
     SetDlgItemTextW(hwnd,IDC_LIMIT_MINUTES,L"360");

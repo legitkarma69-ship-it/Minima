@@ -18,9 +18,9 @@ static inline void minima_rmsnorm_row(float* out, const float* x, const float* s
         out[i] = x[i] * inv_rms * scale[i];
 }
 
-static inline void minima_rmsnorm_backward_serial(float* dx, float* dscale,
+static inline void minima_rmsnorm_backward_serial_impl(float* dx, float* dscale,
     const float* x, const float* scale, const float* dout,
-    size_t rows, int dim, float eps) {
+    size_t rows, int dim, float eps, int accumulate) {
 
     for (size_t row = 0; row < rows; row++) {
         const float* xr = x + row * dim;
@@ -45,9 +45,15 @@ static inline void minima_rmsnorm_backward_serial(float* dx, float* dscale,
         for (int i = 0; i < dim; i++) {
             const float direct = dr[i] * scale[i] * inv_rms;
             const float norm_term = xr[i] * inv_rms3 * correction;
-            dxr[i] = direct - norm_term;
+            dxr[i] = accumulate ? (direct - norm_term) + dxr[i] : direct - norm_term;
         }
     }
+}
+
+static inline void minima_rmsnorm_backward_serial(float* dx, float* dscale,
+    const float* x, const float* scale, const float* dout,
+    size_t rows, int dim, float eps) {
+    minima_rmsnorm_backward_serial_impl(dx,dscale,x,scale,dout,rows,dim,eps,0);
 }
 
 #ifdef _OPENMP
@@ -75,9 +81,9 @@ static inline void minima_rmsnorm_batch(float* out,const float* x,
         minima_rmsnorm_row(out+row*dim,x+row*dim,scale,dim,eps);
 }
 
-static inline void minima_rmsnorm_backward_batch(float* dx,float* dscale,
+static inline void minima_rmsnorm_backward_batch_impl(float* dx,float* dscale,
     const float* x,const float* scale,const float* dout,
-    size_t rows,int dim,float eps) {
+    size_t rows,int dim,float eps, int accumulate) {
 #ifdef _OPENMP
     enum { ROW_BLOCK=512, DIM_TILE=16 };
     const int workers=minima_norm_workers(rows,dim);
@@ -88,50 +94,58 @@ static inline void minima_rmsnorm_backward_batch(float* dx,float* dscale,
            No thread-local partial sums, atomics, or change to FP32 order. */
         float invs[ROW_BLOCK];
         const int tiles=(dim-1)/DIM_TILE+1;
-        const int scale_workers=workers<tiles?workers:tiles;
-        for (size_t base=0;base<rows;) {
-            const size_t remaining=rows-base;
-            const int count=remaining<ROW_BLOCK?(int)remaining:ROW_BLOCK;
-            const int row_workers=workers<count?workers:count;
-            int row;
-            #pragma omp parallel for schedule(static) num_threads(row_workers)
-            for (row=0;row<count;++row) {
-                const size_t offset=(base+(size_t)row)*dim;
-                const float* xr=x+offset;
-                const float* dr=dout+offset;
-                float* dxr=dx+offset;
-                float ss=0.0f;
-                for(int i=0;i<dim;++i) ss+=xr[i]*xr[i];
-                const float inv_rms=1.0f/sqrtf(ss/(float)dim+eps);
-                invs[row]=inv_rms;
-                float dot=0.0f;
-                for(int i=0;i<dim;++i) dot+=dr[i]*scale[i]*xr[i];
-                const float correction=dot/(float)dim;
-                const float inv_rms3=inv_rms*inv_rms*inv_rms;
-                for(int i=0;i<dim;++i) {
-                    const float direct=dr[i]*scale[i]*inv_rms;
-                    const float norm_term=xr[i]*inv_rms3*correction;
-                    dxr[i]=direct-norm_term;
-                }
-            }
-            int tile;
-            #pragma omp parallel for schedule(static) num_threads(scale_workers) if(scale_workers>1)
-            for (tile=0;tile<tiles;++tile) {
-                const int first=tile*DIM_TILE;
-                const int end=dim-first<DIM_TILE?dim:first+DIM_TILE;
-                for(int j=0;j<count;++j) {
-                    const size_t offset=(base+(size_t)j)*dim;
+        /* Keep the team alive across blocks. Both barriers protect invs. */
+        #pragma omp parallel num_threads(workers)
+        {
+            for (size_t base=0;base<rows;) {
+                const size_t remaining=rows-base;
+                const int count=remaining<ROW_BLOCK?(int)remaining:ROW_BLOCK;
+                int row;
+                #pragma omp for schedule(static)
+                for (row=0;row<count;++row) {
+                    const size_t offset=(base+(size_t)row)*dim;
                     const float* xr=x+offset;
                     const float* dr=dout+offset;
-                    for(int i=first;i<end;++i)
-                        dscale[i]+=dr[i]*xr[i]*invs[j];
+                    float* dxr=dx+offset;
+                    float ss=0.0f;
+                    for(int i=0;i<dim;++i) ss+=xr[i]*xr[i];
+                    const float inv_rms=1.0f/sqrtf(ss/(float)dim+eps);
+                    invs[row]=inv_rms;
+                    float dot=0.0f;
+                    for(int i=0;i<dim;++i) dot+=dr[i]*scale[i]*xr[i];
+                    const float correction=dot/(float)dim;
+                    const float inv_rms3=inv_rms*inv_rms*inv_rms;
+                    for(int i=0;i<dim;++i) {
+                        const float direct=dr[i]*scale[i]*inv_rms;
+                        const float norm_term=xr[i]*inv_rms3*correction;
+                        dxr[i]=accumulate ? (direct-norm_term)+dxr[i] : direct-norm_term;
+                    }
                 }
+                int tile;
+                #pragma omp for schedule(static)
+                for (tile=0;tile<tiles;++tile) {
+                    const int first=tile*DIM_TILE;
+                    const int end=dim-first<DIM_TILE?dim:first+DIM_TILE;
+                    for(int j=0;j<count;++j) {
+                        const size_t offset=(base+(size_t)j)*dim;
+                        const float* xr=x+offset;
+                        const float* dr=dout+offset;
+                        for(int i=first;i<end;++i)
+                            dscale[i]+=dr[i]*xr[i]*invs[j];
+                    }
+                }
+                base+=(size_t)count;
             }
-            base+=(size_t)count;
         }
         return;
     }
 #endif
-    minima_rmsnorm_backward_serial(dx,dscale,x,scale,dout,rows,dim,eps);
+    minima_rmsnorm_backward_serial_impl(dx,dscale,x,scale,dout,rows,dim,eps,accumulate);
+}
+
+static inline void minima_rmsnorm_backward_batch(float* dx,float* dscale,
+    const float* x,const float* scale,const float* dout,
+    size_t rows,int dim,float eps) {
+    minima_rmsnorm_backward_batch_impl(dx,dscale,x,scale,dout,rows,dim,eps,0);
 }
 #endif

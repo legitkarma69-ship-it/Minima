@@ -80,9 +80,18 @@ double gradients_clip_global_norm(Gradients* g, const Model* model,
     if (clipped_out) *clipped_out = false;
     if (max_norm > 0.0f && norm > (double)max_norm) {
         const double scale = (double)max_norm / norm;
-        for (size_t tensor = 0; tensor < sizeof(tensors) / sizeof(tensors[0]); ++tensor)
-            for (size_t i = 0; i < counts[tensor]; ++i)
-                tensors[tensor][i] = (float)((double)tensors[tensor][i] * scale);
+        // Keep the norm reduction deterministic. Distribute only the
+        // independent scaling writes, sharing a team across all tensors.
+        #pragma omp parallel if(model->weight_bytes >= 1048576)
+        {
+            for (int t=0;t<9;++t) {
+                const long long count=(long long)counts[t];
+                long long i;
+                #pragma omp for schedule(static) nowait
+                for (i=0;i<count;++i)
+                    tensors[t][i]=(float)((double)tensors[t][i]*scale);
+            }
+        }
         if (clipped_out) *clipped_out = true;
     }
     return norm;
@@ -348,7 +357,7 @@ void model_backward(Model* model, Gradients* grads, Activations* act,
         !act->x || !act->x_norm || !act->qkv || !act->attn_out ||
         !act->up_buf || !act->gate_buf || !act->ffn_buf ||
         !act->resid_attn || !act->resid_ffn || !act->dx ||
-        !act->dx_tmp || !act->dx_norm || !act->dattn ||
+        !act->dx_norm || !act->dattn ||
         !act->dqkv || !act->dffn || !act->dup || !act->dgate ||
         !act->attention_scores)
         return;
@@ -367,7 +376,6 @@ void model_backward(Model* model, Gradients* grads, Activations* act,
     const size_t ffn_count = n * (size_t)ffn_dim;
 
     float* dx = act->dx;
-    float* dx_tmp = act->dx_tmp;
     float* dx_norm = act->dx_norm;
 
     // Tied output head: input-side embedding gradients are added later.
@@ -420,19 +428,10 @@ void model_backward(Model* model, Gradients* grads, Activations* act,
             act->x_norm, w_gate, act->dgate, (int)n, dim, ffn_dim));
 
         // RMSNorm-2 backward, then add the FFN residual identity gradient.
-        MINIMA_PROFILE_KERNEL(KP_BACKWARD_NORM, minima_rmsnorm_backward_batch(dx_tmp,
+        MINIMA_PROFILE_KERNEL(KP_BACKWARD_NORM, minima_rmsnorm_backward_batch_impl(dx,
             grads->rms2_scale + (size_t)layer * dim,
             x_ffn, model->rms2_scale + (size_t)layer * dim,
-            dx_norm, n, dim, 1e-5f));
-        for (size_t i = 0; i < n * (size_t)dim; i++)
-            dx_tmp[i] += dx[i];
-
-        // Swap the two working gradient buffers.
-        {
-            float* swap = dx;
-            dx = dx_tmp;
-            dx_tmp = swap;
-        }
+            dx_norm, n, dim, 1e-5f, 1));
 
         // Attention block.
         const float* x_attn = act->resid_attn + layer_offset * dim;
@@ -469,18 +468,10 @@ void model_backward(Model* model, Gradients* grads, Activations* act,
             act->x_norm, w_qkv, act->dqkv, (int)n, dim, qkv_dim));
 
         // RMSNorm-1 backward, then add the attention residual gradient.
-        MINIMA_PROFILE_KERNEL(KP_BACKWARD_NORM, minima_rmsnorm_backward_batch(dx_tmp,
+        MINIMA_PROFILE_KERNEL(KP_BACKWARD_NORM, minima_rmsnorm_backward_batch_impl(dx,
             grads->rms1_scale + (size_t)layer * dim,
             x_attn, model->rms1_scale + (size_t)layer * dim,
-            dx_norm, n, dim, 1e-5f));
-        for (size_t i = 0; i < n * (size_t)dim; i++)
-            dx_tmp[i] += dx[i];
-
-        {
-            float* swap = dx;
-            dx = dx_tmp;
-            dx_tmp = swap;
-        }
+            dx_norm, n, dim, 1e-5f, 1));
     }
 
     // Token-embedding gradients.

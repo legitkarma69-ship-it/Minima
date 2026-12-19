@@ -4,6 +4,7 @@
    identical. Only vector multiply-add rounding differs. */
 #include <immintrin.h>
 #include <stddef.h>
+#include "matmul_panel.h"
 
 #define reduce_row reduce_row_avx2_impl
 #define sum_lanes sum_lanes_avx2_impl
@@ -31,6 +32,7 @@
 #define head_dx_row head_dx_row_fma_impl
 #define head_axpy head_axpy_fma_impl
 #define minima_matmul_backward_avx2 minima_matmul_backward_fma
+#define minima_panel_avx2 minima_panel_fma
 #define minima_matmul_forward_avx2 minima_matmul_forward_fma
 #define minima_lm_head_backward_avx2 minima_lm_head_backward_fma
 #define MINIMA_VECTOR_MADD(a,b,c) _mm256_fmadd_ps((a),(b),(c))

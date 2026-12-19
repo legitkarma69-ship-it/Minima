@@ -37,7 +37,7 @@ static BOOL is_tools_page_control(HWND child) {
     const int id = GetDlgCtrlID(child);
     return (id >= IDC_PREFLIGHT && id <= IDC_TOOLS_CANCEL) ||
         (id >= IDC_CHECKPOINT_PATH_LABEL && id <= IDC_QUEUE_REJECT) ||
-        (id >= IDC_CPU_BACKEND_SELECT && id <= IDC_DRAW_ID);
+        (id >= IDC_CPU_BACKEND_SELECT && id <= IDC_CPU_TUNE);
 }
 
 static BOOL CALLBACK apply_page_visibility(HWND child, LPARAM page_parameter) {
@@ -330,6 +330,7 @@ void gui_layout_layout_controls(HWND hwnd) {
         place(GetDlgItem(hwnd,IDC_QUEUE_ID),pad+scale_px(126),scale_px(624),scale_px(240),scale_px(26));
         place(GetDlgItem(hwnd,IDC_QUEUE_ACCEPT),pad+scale_px(378),scale_px(622),scale_px(150),scale_px(30));
         place(GetDlgItem(hwnd,IDC_SEED_SCREEN),pad+scale_px(714),scale_px(84),scale_px(196),scale_px(30));
+        place(GetDlgItem(hwnd,IDC_CPU_TUNE),pad+scale_px(700),scale_px(622),scale_px(210),scale_px(30));
         place(GetDlgItem(hwnd,IDC_QUEUE_REJECT),pad+scale_px(536),scale_px(622),scale_px(154),scale_px(30));
     }
     arranging=FALSE;

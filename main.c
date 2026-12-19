@@ -6,6 +6,7 @@
 #include "forward.h"
 #include "backward.h"
 #include "cpu_backend.h"
+#include "cpu_tune.h"
 #include "gradcheck.h"
 #include "generate.h"
 #include "corpus.h"
@@ -92,6 +93,7 @@ typedef struct {
     bool tokenizer_spread;
     bool tokenizer_only;
     bool preflight_only;
+    bool cpu_tune;
     const char* cpu_backend;
     bool gradient_diagnostics;
     int time_limit_seconds;
@@ -160,6 +162,7 @@ static void print_usage(const char* exe) {
     printf("  --preflight-only (read-only resource estimate; no training or artifact writes)\n");
     printf("  --cpu-backend auto|portable|avx2-forward|avx2-fma (override inherited backend for this process)\n");
     printf("  --gradient-diagnostics (sampled gradient, update, activation and attention diagnostic CSVs)\n");
+    printf("  --cpu-tune (training only, auto backend, --threads is a ceiling, may change rounding)\n");
     printf("  --profile-kernels (opt-in training-only kernel wall-time report)\n");
     printf("  --learning-baseline (measure fixed-window loss and top-1 accuracy before/after training)\n");
     printf("  --diagnostics-only --help\n");
@@ -390,6 +393,17 @@ static bool write_run_metadata(const char* metrics_path,
     META_PRINT("  \"kernel_profile\": %s,\n  \"cpu_forward_backend\": \"%s\",\n  \"cpu_backward_backend\": \"%s\",\n",
         options->profile_kernels ? "true" : "false", minima_cpu_forward_backend_name(),
         minima_cpu_backend_name());
+#ifdef MINIMA_CAN_TUNE
+    if (options->cpu_tune) {
+        META_PRINT("  \"cpu_plan\": [");
+        for (int i=0;i<minima_plan.count;++i) {
+            const MinimaChoice* c=&minima_plan.choices[i];
+            META_PRINT("%s{\"in\":%d,\"out\":%d,\"head\":%d,\"add\":%d,\"forward\":\"%s\",\"backward\":\"%s\"}",
+                i?",":"",c->in_width,c->out_width,c->head,c->add,c->forward_name,c->backward_name);
+        }
+        META_PRINT("],\n");
+    }
+#endif
     META_PRINT("  \"model\": {\"vocab_size\": %d, \"dim\": %d, \"layers\": %d, \"heads\": %d, \"ffn_dim\": %d, \"max_seq\": %d},\n",
         options->model.vocab_size, options->model.dim, options->model.n_layers,
         options->model.n_heads, options->model.ffn_dim, options->model.max_seq);
@@ -453,7 +467,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     o->optimizer=OPTIMIZER_ADAMW; o->optimizer_explicit=false;
     o->learning_rate_explicit=false;
     o->total_steps=DEFAULT_TOTAL_STEPS; o->total_steps_explicit=false;
-    o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false; o->allow_training_change=false; o->learning_baseline=false; o->profile_kernels=false; o->time_limit_seconds=0; o->gradient_diagnostics=false; o->cpu_backend=NULL;
+    o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false; o->allow_training_change=false; o->learning_baseline=false; o->profile_kernels=false; o->time_limit_seconds=0; o->gradient_diagnostics=false; o->cpu_backend=NULL; o->cpu_tune=false;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
@@ -475,6 +489,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
         else if (strcmp(argv[i], "--allow-training-change") == 0) o->allow_training_change=true;
         else if (strcmp(argv[i], "--preflight-only") == 0) o->preflight_only=true;
         else if (strcmp(argv[i], "--learning-baseline") == 0) o->learning_baseline=true;
+        else if (strcmp(argv[i], "--cpu-tune") == 0) o->cpu_tune=true;
         else if (strcmp(argv[i], "--profile-kernels") == 0) o->profile_kernels=true;
         else if (strcmp(argv[i], "--gradient-diagnostics") == 0) o->gradient_diagnostics=true;
         else if (strcmp(argv[i], "--cpu-backend") == 0) {
@@ -708,6 +723,16 @@ static int parse_arguments(int argc, char** argv, bool* resume,
         die("--time-limit-seconds requires training mode");
     if (o->gradient_diagnostics && (o->chat_mode || o->tokenizer_only || o->preflight_only || *diagnostics_only))
         die("--gradient-diagnostics requires training mode");
+    if (o->cpu_tune) {
+        if (o->chat_mode || o->tokenizer_only || o->preflight_only || *diagnostics_only || o->trial_clip>=0)
+            die("--cpu-tune requires ordinary training");
+        if (o->cpu_backend && strcmp(o->cpu_backend,"auto"))
+            die("--cpu-tune requires --cpu-backend auto");
+        o->cpu_backend="auto";
+#ifndef MINIMA_CAN_TUNE
+        die("--cpu-tune requires the x64 Release OpenMP build");
+#endif
+    }
     if (o->profile_kernels && (o->chat_mode || o->tokenizer_only || o->preflight_only || *diagnostics_only))
         die("--profile-kernels requires training mode");
     if (o->learning_baseline && (o->chat_mode || o->tokenizer_only || o->preflight_only))
@@ -996,6 +1021,8 @@ int main(int argc, char** argv) {
     }
 #ifdef _OPENMP
     omp_set_dynamic(0);
+    if (options.cpu_tune && (!options.threads || options.threads>omp_get_max_threads()))
+        options.threads=omp_get_max_threads();
     if (options.threads > 0) omp_set_num_threads(options.threads);
     printf("CPU parallelism: OpenMP enabled, %d worker threads\n", omp_get_max_threads());
 #else
@@ -1007,9 +1034,12 @@ int main(int argc, char** argv) {
     if(options.sequence_length>options.model.max_seq)
         die("sequence length cannot exceed model context length");
     const size_t training_tokens=(size_t)options.batch_size*(size_t)options.sequence_length;
-    const size_t activation_floats=training_tokens*(
-        (size_t)(9+6*options.model.n_layers)*(size_t)options.model.dim +
-        (size_t)(3*options.model.n_layers+3)*(size_t)options.model.ffn_dim +
+    const size_t attention_scratch=4u*(size_t)options.model.dim;
+    const size_t ffn_scratch=3u*(size_t)options.model.ffn_dim;
+    const size_t activation_floats=48u+training_tokens*(
+        (attention_scratch>ffn_scratch?attention_scratch:ffn_scratch) +
+        (size_t)(4+6*options.model.n_layers)*(size_t)options.model.dim +
+        (size_t)(3*options.model.n_layers)*(size_t)options.model.ffn_dim +
         (size_t)options.model.vocab_size) +
         (size_t)options.sequence_length;
     const size_t activation_bytes=activation_floats*sizeof(float);
@@ -1472,6 +1502,11 @@ int main(int argc, char** argv) {
     if (!model_init_config(&model, &arena, options.seed, &options.model))
         die("model_init failed");
     model_summary(&model);
+#ifdef MINIMA_CAN_TUNE
+    if (options.cpu_tune)
+        options.threads=minima_tune_cpu(&memory_budget,(int)training_tokens,
+            model.dim,model.qkv_dim,model.ffn_dim,model.vocab_size);
+#endif
 
     Optim opt;
     const float optimizer_beta1 = options.beta1;

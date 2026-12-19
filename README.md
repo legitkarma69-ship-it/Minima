@@ -1346,3 +1346,13 @@ temporary storage before training. Strict improvement replaces them.
 A candidate that cannot be verified stays untouched and the report shows
 a null comparable best. Primary resume selection is unchanged. Use one
 writer per checkpoint directory. Windows CI 50183234341 passed.
+
+### CPU tuning for direct training
+
+In the x64 Release build, select **auto** on Tools and enable **Tune CPU for training**. For the CLI, add `--cpu-tune --cpu-backend auto --threads 8` to an ordinary training command. The thread setting caps the search at the smaller of that value and the OpenMP runtime maximum. Zero uses the runtime maximum. Presets turn tuning off. Seed screens, benchmarks and search jobs keep their own fixed controls.
+
+At startup the engine times an FFN projection at powers of two and the ceiling, preferring fewer threads within 3%. At the selected thread count it compares portable, supported AVX2 and FMA kernels for each projection, including 64 KiB forward weight panels. A warmup checks results against portable arithmetic before three timed samples. A candidate must improve median time by more than 2%. Probes use private deterministic data, actual widths and up to 128 rows. Shapes over four million weights or beyond available probe memory keep the normal dispatch. Other batch shapes also retain normal dispatch.
+
+Logs include `CPU_TUNE_JSON` and per-projection `CPU_KERNEL_JSON` (zero probe rows means reused timings). The metrics sidecar records the kernel plan and effective thread count. Each launch retunes, **including resume**. Vector reductions and FMA can change rounding. Leave tuning off and pin the backend and thread count for reproducibility. Measure end-to-end speed separately because short startup timings can fluctuate.
+
+All paths share scratch storage across the FFN and attention backward phases and fuse the residual gradient into RMSNorm. OpenMP teams persist across paired gradient loops and across RMSNorm blocks, then exit the region. Gradient clipping keeps the ordered double-precision norm and configured threshold. Large clipped updates share one team for independent rescaling writes across tensors.

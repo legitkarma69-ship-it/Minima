@@ -171,6 +171,8 @@
     <ClInclude Include="..\matmul_forward.h" />
     <ClInclude Include="..\matmul_backward.h" />
     <ClInclude Include="..\cpu_backend.h" />
+    <ClInclude Include="..\cpu_tune.h" />
+    <ClInclude Include="..\matmul_panel.h" />
     <ClInclude Include="..\attention_kernels.h" />
     <ClInclude Include="..\rmsnorm_kernels.h" />
     <ClInclude Include="..\swiglu_kernels.h" />

@@ -71,20 +71,25 @@ bool activations_init(Activations* act, Arena* temp_arena,
     act->logits = arena_alloc(temp_arena, n * vocab * sizeof(float));
 
     act->dx = arena_alloc(temp_arena, n * dim * sizeof(float));
-    act->dx_tmp = arena_alloc(temp_arena, n * dim * sizeof(float));
     act->dx_norm = arena_alloc(temp_arena, n * dim * sizeof(float));
-    act->dattn = arena_alloc(temp_arena, n * dim * sizeof(float));
-    act->dqkv = arena_alloc(temp_arena,
-        n * (size_t)model->qkv_dim * sizeof(float));
-    act->dffn = arena_alloc(temp_arena, n * ffn * sizeof(float));
-    act->dup = arena_alloc(temp_arena, n * ffn * sizeof(float));
-    act->dgate = arena_alloc(temp_arena, n * ffn * sizeof(float));
+    // Backprop finishes all FFN reads before starting attention. Round
+    // offsets to cache lines so both scratch layouts preserve alignment.
+    const size_t stride = (n * ffn + 15u) & ~(size_t)15;
+    const size_t offset = (n * dim + 15u) & ~(size_t)15;
+    const size_t attention = offset + n * (size_t)model->qkv_dim;
+    const size_t count = attention > 3 * stride ? attention : 3 * stride;
+    float* scratch = arena_alloc(temp_arena, count * sizeof(float));
+    if (!scratch) return false;
+    act->dattn = act->dffn = scratch;
+    act->dqkv = scratch + offset;
+    act->dup = scratch + stride;
+    act->dgate = scratch + 2 * stride;
     act->attention_scores = arena_alloc(temp_arena, (size_t)seq * sizeof(float));
 
     return act->x && act->x_norm && act->qkv && act->attn_out &&
         act->ffn_buf && act->up_buf && act->gate_buf &&
         act->resid_attn && act->resid_ffn && act->logits &&
-        act->dx && act->dx_tmp && act->dx_norm && act->dattn &&
+        act->dx && act->dx_norm && act->dattn &&
         act->dqkv && act->dffn && act->dup && act->dgate &&
         act->attention_scores;
 }

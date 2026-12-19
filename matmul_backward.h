@@ -43,39 +43,44 @@ static inline void minima_matmul_backward_tiled(float* dx, float* dw,
     const float* x, const float* w, const float* dout,
     int n, int d_in, int d_out) {
     enum { TILE = 32 };
-    int i;
-    #pragma omp parallel for schedule(static) if(n >= 32)
-    for (i = 0; i < n; ++i) {
-        const float* dy = dout + (size_t)i * d_out;
-        float* dst = dx + (size_t)i * d_in;
-        for (int base = 0; base < d_in; base += TILE) {
-            const int count = d_in - base < TILE ? d_in - base : TILE;
-            float sum[TILE] = {0};
-            for (int j = 0; j < d_out; ++j) {
-                const float g = dy[j];
-                const float* wr = w + (size_t)j * d_in + base;
+    /* One team owns both independent gradients. Only the region exit
+       needs a barrier, since dx and dw never overlap. */
+    #pragma omp parallel if(n >= 32 || d_out >= 32)
+    {
+        int i;
+        #pragma omp for schedule(static) nowait
+        for (i = 0; i < n; ++i) {
+            const float* dy = dout + (size_t)i * d_out;
+            float* dst = dx + (size_t)i * d_in;
+            for (int base = 0; base < d_in; base += TILE) {
+                const int count = d_in - base < TILE ? d_in - base : TILE;
+                float sum[TILE] = {0};
+                for (int j = 0; j < d_out; ++j) {
+                    const float g = dy[j];
+                    const float* wr = w + (size_t)j * d_in + base;
+                    for (int k = 0; k < count; ++k)
+                        sum[k] += g * wr[k];
+                }
                 for (int k = 0; k < count; ++k)
-                    sum[k] += g * wr[k];
+                    dst[base + k] += sum[k];
             }
-            for (int k = 0; k < count; ++k)
-                dst[base + k] += sum[k];
         }
-    }
-    int j;
-    #pragma omp parallel for schedule(static) if(d_out >= 32)
-    for (j = 0; j < d_out; ++j) {
-        float* dst = dw + (size_t)j * d_in;
-        for (int base = 0; base < d_in; base += TILE) {
-            const int count = d_in - base < TILE ? d_in - base : TILE;
-            float sum[TILE] = {0};
-            for (int row = 0; row < n; ++row) {
-                const float g = dout[(size_t)row * d_out + j];
-                const float* xr = x + (size_t)row * d_in + base;
+        int j;
+        #pragma omp for schedule(static) nowait
+        for (j = 0; j < d_out; ++j) {
+            float* dst = dw + (size_t)j * d_in;
+            for (int base = 0; base < d_in; base += TILE) {
+                const int count = d_in - base < TILE ? d_in - base : TILE;
+                float sum[TILE] = {0};
+                for (int row = 0; row < n; ++row) {
+                    const float g = dout[(size_t)row * d_out + j];
+                    const float* xr = x + (size_t)row * d_in + base;
+                    for (int k = 0; k < count; ++k)
+                        sum[k] += g * xr[k];
+                }
                 for (int k = 0; k < count; ++k)
-                    sum[k] += g * xr[k];
+                    dst[base + k] += sum[k];
             }
-            for (int k = 0; k < count; ++k)
-                dst[base + k] += sum[k];
         }
     }
 }

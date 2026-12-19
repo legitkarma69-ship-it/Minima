@@ -79,6 +79,18 @@ def main():
         def inventory():
             return {f.name:sha256(f) for f in source.iterdir() if f.is_file()}
         initial = inventory()
+        tuned = base.copy()
+        tuned[2] = "2"
+        tuned[tuned.index("--sequence-length")+1] = "32"
+        (root/"tuned").mkdir()
+        log = run(tuned+["--cpu-tune", "--steps", "3", "--total-steps", "3",
+                         "--checkpoint-dir", "tuned", "--metrics", "tuned.csv", str(corpus)])
+        plan = [json.loads(line.split(" ",1)[1]) for line in log.splitlines()
+                if line.startswith("CPU_TUNE_JSON ")]
+        assert len(plan)==1 and 1<=plan[0]["threads"]<=2 and plan[0]["projections"]==5, log[-2000:]
+        run(base+["--cpu-tune","--cpu-backend","portable",str(corpus)],
+            "--cpu-tune requires --cpu-backend auto")
+        assert inventory()==initial
         screen_cmd = [sys.executable, str(Path(__file__).with_name("benchmark_training.py").resolve()),
                       "--exe", str(exe), "--corpus", str(corpus), "--seed-screen", str(source/"minima.bpe"),
                       "--seed-count", "7", "--screen-threads", "1", "--steps", "3",

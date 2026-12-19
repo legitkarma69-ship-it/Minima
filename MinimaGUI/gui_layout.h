@@ -162,5 +162,6 @@ extern HWND g_status_bar;
 #define IDC_SCREEN_STEPS 1139
 #define IDC_DRAW_ID_LABEL 1140
 #define IDC_DRAW_ID 1141
+#define IDC_CPU_TUNE 1142
 #endif
 

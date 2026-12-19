@@ -5,6 +5,8 @@
 #include <intrin.h>
 #include <string.h>
 
+MinimaPlan minima_plan;
+
 static INIT_ONCE cpu_once = INIT_ONCE_STATIC_INIT;
 static int cpu_has_avx2;
 static int cpu_has_fma;

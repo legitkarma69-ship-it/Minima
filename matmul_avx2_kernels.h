@@ -37,16 +37,21 @@ static void reduce_row(float* dst, const float* factors, size_t factor_stride,
 void minima_matmul_backward_avx2(float* dx, float* dw,
     const float* x, const float* w, const float* dout,
     int n, int d_in, int d_out) {
-    int i;
-    #pragma omp parallel for schedule(static) if(n >= 32)
-    for (i = 0; i < n; ++i)
-        reduce_row(dx+(size_t)i*d_in, dout+(size_t)i*d_out, 1,
-            w, d_in, d_out);
-    int j;
-    #pragma omp parallel for schedule(static) if(d_out >= 32)
-    for (j = 0; j < d_out; ++j)
-        reduce_row(dw+(size_t)j*d_in, dout+j, (size_t)d_out,
-            x, d_in, n);
+    /* One team owns both independent gradients. Only the region exit
+       needs a barrier, since dx and dw never overlap. */
+    #pragma omp parallel if(n >= 32 || d_out >= 32)
+    {
+        int i;
+        #pragma omp for schedule(static) nowait
+        for (i = 0; i < n; ++i)
+            reduce_row(dx+(size_t)i*d_in, dout+(size_t)i*d_out, 1,
+                w, d_in, d_out);
+        int j;
+        #pragma omp for schedule(static) nowait
+        for (j = 0; j < d_out; ++j)
+            reduce_row(dw+(size_t)j*d_in, dout+j, (size_t)d_out,
+                x, d_in, n);
+    }
 }
 
 /* Horizontal addition is deliberately isolated from the default forward
@@ -59,8 +64,8 @@ static float sum_lanes(__m256 v) {
 }
 
 static void forward_rows(float* out, const float* x, const float* w,
-    int count, int d_in, int d_out, int add) {
-    for (int j = 0; j < d_out; ++j) {
+    int count, int d_in, int d_out, int add, int columns) {
+    for (int j = 0; j < columns; ++j) {
         const float* row = w + (size_t)j*d_in;
         __m256 a = _mm256_setzero_ps(), b = a, c = a, d = a;
         int k = 0;
@@ -98,15 +103,20 @@ void minima_matmul_forward_avx2(float* out, const float* x,
     #pragma omp parallel for schedule(static) if(n >= 32)
     for (block=0;block<blocks;++block) {
         const size_t r=(size_t)block*4;
-        forward_rows(out+r*d_out,x+r*d_in,w,4,d_in,d_out,add);
+        forward_rows(out+r*d_out,x+r*d_in,w,4,d_in,d_out,add,d_out);
     }
     for (int r=blocks*4;r<n;++r)
-        forward_rows(out+(size_t)r*d_out,x+(size_t)r*d_in,w,1,d_in,d_out,add);
+        forward_rows(out+(size_t)r*d_out,x+(size_t)r*d_in,w,1,d_in,d_out,add,d_out);
 }
 
 /* Tied vocabulary head differs from generic matmul backward: dx is reset,
    dw starts at its incoming value, and zero factors must be skipped (even
    when their corresponding source contains NaN). Preserve those contracts. */
+void minima_panel_avx2(float* out, const float* x, const float* w,
+    int n, int d_in, int d_out, int add) {
+    minima_panel_loop(out,x,w,n,d_in,d_out,add,forward_rows);
+}
+
 static void head_dx_row(float* dst, const float* dl,
     const float* embedding, int dim, int vocab) {
     int k = 0;
@@ -155,22 +165,27 @@ static void head_axpy(float* dst,const float* src,float g,int dim) {
 void minima_lm_head_backward_avx2(float* dx, float* dw,
     const float* normalized, const float* embedding, const float* dlogits,
     int n, int dim, int vocab) {
-    int i;
-    #pragma omp parallel for schedule(static)
-    for (i=0;i<n;++i)
-        head_dx_row(dx+(size_t)i*dim,dlogits+(size_t)i*vocab,
-            embedding,dim,vocab);
-    enum { TILE=16 };
-    int base;
-    #pragma omp parallel for schedule(static)
-    for (base=0;base<vocab;base+=TILE) {
-        const int end=base+TILE<vocab?base+TILE:vocab;
-        for (int r=0;r<n;++r) {
-            const float* dl=dlogits+(size_t)r*vocab+base;
-            const float* row=normalized+(size_t)r*dim;
-            for (int v=base;v<end;++v) {
-                const float g=dl[v-base];
-                if (g!=0.0f) head_axpy(dw+(size_t)v*dim,row,g,dim);
+    /* One team owns both independent gradients. Only the region exit
+       needs a barrier, since dx and dw never overlap. */
+    #pragma omp parallel
+    {
+        int i;
+        #pragma omp for schedule(static) nowait
+        for (i=0;i<n;++i)
+            head_dx_row(dx+(size_t)i*dim,dlogits+(size_t)i*vocab,
+                embedding,dim,vocab);
+        enum { TILE=16 };
+        int base;
+        #pragma omp for schedule(static) nowait
+        for (base=0;base<vocab;base+=TILE) {
+            const int end=base+TILE<vocab?base+TILE:vocab;
+            for (int r=0;r<n;++r) {
+                const float* dl=dlogits+(size_t)r*vocab+base;
+                const float* row=normalized+(size_t)r*dim;
+                for (int v=base;v<end;++v) {
+                    const float g=dl[v-base];
+                    if (g!=0.0f) head_axpy(dw+(size_t)v*dim,row,g,dim);
+                }
             }
         }
     }
