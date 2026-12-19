@@ -79,6 +79,27 @@ def main():
         def inventory():
             return {f.name:sha256(f) for f in source.iterdir() if f.is_file()}
         initial = inventory()
+        screen_cmd = [sys.executable, str(Path(__file__).with_name("benchmark_training.py").resolve()),
+                      "--exe", str(exe), "--corpus", str(corpus), "--seed-screen", str(source/"minima.bpe"),
+                      "--seed", "2147483645", "--screen-threads", "1", "--steps", "3",
+                      "--total-steps", "12", "--warmup", "2", "--validation-batches", "2",
+                      "--vocab", "300", "--dim", "32", "--layers", "1", "--heads", "4",
+                      "--ffn", "64", "--context", "32", "--sequence", "8", "--batch", "1",
+                      "--accumulation-steps", "2", "--output", "seeds"]
+        run(screen_cmd)
+        seeds = root/"seeds"
+        report = json.loads((seeds/"summary.json").read_text(encoding="utf-8"))
+        assert report["status"]=="completed" and (seeds/"ranking.csv").is_file()
+        scores = []
+        for index in range(8):
+            seed = (2147483645+index) % (2**31)
+            folder = seeds/f"seed-{seed}"
+            log = (folder/"engine.log").read_text(encoding="utf-8",errors="replace")
+            scores.append((record(log,"LEARNING_FINAL_JSON ")["validation_loss"],seed))
+            assert (folder/"checkpoints/minima.model").exists()==(seed in report["selected_seeds"])
+        assert report["selected_seeds"]==[seed for _,seed in sorted(scores)[:4]]
+        assert inventory()==initial
+        run(screen_cmd,"FileExistsError")
         run(base+["--resume","--trial-clip","2","--steps","1",str(corpus)], "private clip-input")
         lab = [sys.executable, str(Path(__file__).with_name("staged_search.py").resolve()),
                "--exe", str(exe), "--checkpoint-dir", str(source), "--batch", "1",

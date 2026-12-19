@@ -166,6 +166,108 @@ def invoke(command: list[str], directory: Path, timeout: int = 3600, env=None) -
     return output, elapsed
 
 
+def screen_seeds(a, base, env, output, corpora, sources, binary_hash):
+    """Run fresh, paired-budget experiments with a frozen, prebuilt tokenizer."""
+    tokenizer = a.seed_screen.resolve()
+    fingerprint = sha256(tokenizer)
+    cache = output.parent / "token-cache-v1" / binary_hash[:16]
+    raw = sum(source["bytes"] for source in sources)
+    # Allow three copies of the new model plus staging and the disk-backed token map.
+    params = a.vocab*a.dim + a.layers*(4*a.dim*a.dim + 3*a.dim*a.ffn + 2*a.dim) + a.dim
+    reserve = 4*(12*params + tokenizer.stat().st_size) + 3*raw + 16*2**20
+    common = base + ["--use-existing-tokenizer", "--learning-baseline",
+                     "--threads", str(a.screen_threads), "--steps", str(a.steps),
+                     "--total-steps", str(a.total_steps), "--warmup", str(a.warmup),
+                     "--lr-schedule", a.lr_schedule, "--validation-batches", str(a.validation_batches),
+                     "--log-interval", str(a.steps), "--validation-interval", str(a.steps),
+                     "--checkpoint-interval", str(a.steps), "--checkpoint-retention", "0",
+                     "--metrics", "metrics.csv"]
+    if shutil.disk_usage(output).free > reserve + 3*raw:
+        try:
+            cache.mkdir(parents=True, exist_ok=True)
+            if cache.resolve() == cache:
+                common.extend(["--token-cache-dir", str(cache)])
+        except OSError:
+            pass
+    rows = []
+    report = dict(schema_version=1, status="running", steps=a.steps, tokenizer=str(tokenizer),
+                  tokenizer_sha256=fingerprint, executable_sha256=binary_hash, sources=sources,
+                  results=rows, selected_seeds=[])
+
+    def save():
+        tmp = output/"summary.tmp"
+        tmp.write_text(json.dumps(report, indent=2, allow_nan=False), encoding="utf-8")
+        tmp.replace(output/"summary.json")
+
+    save()
+    reference = None
+    try:
+        for index in range(8):
+            seed = (a.seed + index) % (2**31)
+            folder = output/f"seed-{seed}"
+            print(f"Seed {index+1}/8: {seed}, {a.steps} updates", flush=True)
+            if shutil.disk_usage(output).free < reserve:
+                raise ValueError("Insufficient estimated space for the next seed trial")
+            folder.mkdir()
+            dest = folder/"checkpoints"
+            dest.mkdir()
+            copy = dest/"minima.bpe"
+            shutil.copyfile(tokenizer, copy)
+            if sha256(copy) != fingerprint:
+                raise ValueError("Selected tokenizer changed during seed screening")
+            cmd = common.copy()
+            cmd[cmd.index("--seed")+1] = str(seed)
+            log, seconds = invoke(cmd + list(map(str, corpora)), folder, a.timeout, env)
+            meta = json.loads((folder/"metrics.csv.meta.json").read_text(encoding="utf-8"))
+            final = record(log, "LEARNING_FINAL_JSON ")
+            perf = record(log, "PERF_TRAIN_JSON ")
+            train = meta["training"]
+            loss = final["validation_loss"]
+            if (meta["resumed"] or train["seed"] != seed or train["initial_step"] != 0
+                    or final["step"] != a.steps or perf["final_step"] != a.steps
+                    or perf["target_tokens"] != a.steps*a.batch*a.sequence*a.accumulation_steps
+                    or final["targets_per_split"] != a.validation_batches*a.batch*a.sequence
+                    or not math.isfinite(loss) or loss < 0 or "Checkpoint round-trip: PASS" not in log
+                    or sha256(copy) != fingerprint or not (dest/"minima.model").is_file()):
+                raise ValueError(f"Incomplete or inconsistent seed trial {seed}")
+            # Only the initialization and training sampling seed may differ.
+            matched = (train["threads"], identity(dict(meta, training=dict(train, seed=None))))
+            if reference is None:
+                reference = matched
+                report["validation_token_hash"] = meta["validation_token_hash"]
+            elif matched != reference:
+                raise ValueError("Seed trials used different training or validation settings")
+            retained = {row["seed"] for row in rows[:4]} | {seed}
+            rows.append(dict(seed=seed, validation_loss=loss, seconds=seconds))
+            rows.sort(key=lambda row: (row["validation_loss"], row["seed"]))
+            # Only discard private copies that just fell outside the running top four.
+            for loser in retained - {row["seed"] for row in rows[:4]}:
+                shutil.rmtree(output/f"seed-{loser}"/"checkpoints")
+            save()
+            print(f"  validation loss {loss:.7f}", flush=True)
+
+        if (sha256(tokenizer) != fingerprint or sha256(a.exe) != binary_hash or
+                any(sha256(Path(s["path"])) != s["sha256"] for s in sources)):
+            raise ValueError("Inputs changed during seed screening")
+        with (output/"ranking.csv").open("x", newline="", encoding="utf-8") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["rank", "seed", "validation_loss", "seconds", "checkpoint"])
+            for rank, row in enumerate(rows, 1):
+                path = f"seed-{row['seed']}/checkpoints" if rank <= 4 else ""
+                writer.writerow([rank, row["seed"], row["validation_loss"], row["seconds"], path])
+        report.update(status="completed", selected_seeds=[r["seed"] for r in rows[:4]])
+        save()
+        print("Top four seeds by early validation loss:", flush=True)
+        for rank, row in enumerate(rows[:4], 1):
+            print(f"{rank}. Seed {row['seed']}   loss {row['validation_loss']:.7f}", flush=True)
+        print(f"Continue a winner from {output}/seed-N/checkpoints. See ranking.csv.", flush=True)
+    except Exception as exc:
+        report.update(status="failed", error=str(exc))
+        save()
+        raise
+    return 0
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--exe", type=Path, required=True)
@@ -206,7 +308,20 @@ def main() -> int:
                    help="user-supplied source revision (binary SHA-256 is measured)")
     p.add_argument("--machine-notes", default="",
                    help="power mode, cooling, temperatures, background load")
+    p.add_argument("--seed-screen", type=Path, help="Screen eight fresh seeds using this existing minima.bpe")
+    p.add_argument("--screen-threads", type=int, default=8)
+    p.add_argument("--total-steps", type=int, default=10000)
+    p.add_argument("--warmup", type=int, default=1)
+    p.add_argument("--lr-schedule", choices=("constant","cosine"), default="cosine")
+    p.add_argument("--validation-batches", type=int, default=8)
     a = p.parse_args()
+    if a.seed_screen:
+        if not a.seed_screen.is_file():
+            p.error("Build minima.bpe first or select the checkpoint folder containing it")
+        if not (0 <= a.seed < 2**31 and 2 <= a.steps <= min(2000, a.total_steps)
+                and 1 <= a.warmup < a.total_steps and 0 <= a.screen_threads <= 256
+                and 1 <= a.validation_batches <= 4096):
+            p.error("Check seed, trial steps (2-2000), training horizon, warmup, threads and validation batches")
     if a.thread_sweep is not None:
         try:
             a.threads = [int(t) for t in a.thread_sweep.split(",")]
@@ -245,6 +360,8 @@ def main() -> int:
     child_env = os.environ.copy()
     if a.backend is not None:
         child_env["MINIMA_CPU_BACKEND"] = a.backend
+    if a.seed_screen:
+        return screen_seeds(a, base, child_env, output, corpora, sources, binary_hash)
     cpu_name = platform.processor()
     if os.name == "nt":
         try:

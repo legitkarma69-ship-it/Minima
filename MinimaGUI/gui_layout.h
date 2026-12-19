@@ -155,5 +155,6 @@ extern HWND g_status_bar;
 #define IDC_SEARCH_SEEDS 1132
 #define IDC_SEARCH_BUDGET_LABEL 1133
 #define IDC_SEARCH_BUDGET 1134
+#define IDC_SEED_SCREEN 1135
 #endif
 

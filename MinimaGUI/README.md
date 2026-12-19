@@ -135,6 +135,12 @@ Choose **Open experiment reports** and open `staged_search/gui-…/report.html`.
 
 For CLI runs use `tools/staged_search.py` with the combined grid arguments below. Optional `--keep 4 --final-steps 500 --windows 64` sets the shortlist size, cumulative steps per finalist (up to 10,000 within the horizon) and expanded window cap. Use a new output directory.
 
+#### Screen eight fresh seeds
+
+Choose a checkpoint folder containing the current `minima.bpe` and select the matching vocabulary and corpus. Set **Trial steps** (default 100, range 2–2,000) and click **Tools → Screen 8 seeds**. This runs eight fresh models in sequence, starting at the Training seed and counting up, wrapping to zero after 2147483647. Each seed affects initialization and training sampling. All runs use the same tokenizer, fixed validation windows, model settings and fresh training schedule. At the default length this costs 800 optimizer updates. A long warmup may cover the entire screen.
+
+The log lists the four lowest final validation losses, breaking ties by smaller seed. **Open experiment reports → seed_screen → gui-…** contains `ranking.csv`, `summary.json` and all trial logs. Only the top four keep checkpoints. To continue one, select its `seed-N/checkpoints` folder and Resume with the same inputs and remaining horizon. The original checkpoint and Training seed stay unchanged. Confirm promising seeds over longer runs before committing to one. These trials are separate from multi-stage search, which repeats training from shared weights.
+
 #### Search budget, storage and stability
 
 **Search seeds** defaults to 1 (the checkpoint sampling stream). Select 2–4 to repeat shortlisted pairs from the original checkpoint with matched alternate sampling seeds 1, 2 and 3 as needed. The same fixed expanded sample scores every stream. Ranking uses the arithmetic mean of expanded losses. Check the worst loss, how many streams beat the original and the sample standard deviation of expanded loss (unavailable for one stream). This measures training sample sensitivity with the same initial weights and validation data. Only the original stream screens all pairs.
