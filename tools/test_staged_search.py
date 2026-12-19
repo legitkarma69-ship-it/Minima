@@ -88,6 +88,17 @@ def main():
         plan = [json.loads(line.split(" ",1)[1]) for line in log.splitlines()
                 if line.startswith("CPU_TUNE_JSON ")]
         assert len(plan)==1 and 1<=plan[0]["threads"]<=2 and plan[0]["projections"]==5, log[-2000:]
+        assert plan[0]["full_update"] and not plan[0]["cache_hit"] and "CPU_UPDATE_JSON " in log
+        profile, = (root/"tuned").glob("cpu-profile-*.bin")
+        for step in ("warm","invalid"):
+            if step=="invalid":
+                profile.write_bytes(b"truncated")
+            log=run(tuned+["--cpu-tune","--steps","3","--total-steps","3",
+                           "--checkpoint-dir","tuned","--metrics",step+".csv",str(corpus)])
+            decision=record(log,"CPU_TUNE_JSON ")
+            assert decision["cache_hit"]==(step=="warm") and decision["full_update"]
+            if step=="warm":
+                assert decision["threads"]==plan[0]["threads"]
         run(base+["--cpu-tune","--cpu-backend","portable",str(corpus)],
             "--cpu-tune requires --cpu-backend auto")
         assert inventory()==initial

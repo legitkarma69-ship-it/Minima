@@ -172,6 +172,9 @@
     <ClInclude Include="..\matmul_backward.h" />
     <ClInclude Include="..\cpu_backend.h" />
     <ClInclude Include="..\cpu_tune.h" />
+    <ClInclude Include="..\cpu_calibration.h" />
+    <ClInclude Include="..\team_pass.h" />
+    <ClInclude Include="..\gradient_policy.h" />
     <ClInclude Include="..\matmul_panel.h" />
     <ClInclude Include="..\attention_kernels.h" />
     <ClInclude Include="..\rmsnorm_kernels.h" />

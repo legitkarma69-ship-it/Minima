@@ -94,7 +94,7 @@ typedef struct {
     bool tokenizer_only;
     bool preflight_only;
     bool adaptive_clip;
-    bool cpu_tune;
+    bool cpu_tune, retune;
     const char* cpu_backend;
     bool gradient_diagnostics;
     int time_limit_seconds;
@@ -127,6 +127,8 @@ static uint64_t hash_bytes(uint64_t hash, const void* data, size_t length) {
     }
     return hash;
 }
+
+#include "cpu_calibration.h"
 
 static void print_usage(const char* exe) {
     printf("Usage: %s [options] [corpus.txt ...]\n", exe);
@@ -164,7 +166,7 @@ static void print_usage(const char* exe) {
     printf("  --cpu-backend auto|portable|avx2-forward|avx2-fma (override inherited backend for this process)\n");
     printf("  --gradient-diagnostics (sampled gradient, update, activation and attention diagnostic CSVs)\n");
     printf("  --adaptive-clip (prior 64 gradient norms, p90 after eight updates)\n");
-    printf("  --cpu-tune (training only, auto backend, --threads is a ceiling, may change rounding)\n");
+    printf("  --cpu-tune / --cpu-retune (training only, auto backend, --threads is a ceiling, may change rounding)\n");
     printf("  --profile-kernels (opt-in training-only kernel wall-time report)\n");
     printf("  --learning-baseline (measure fixed-window loss and top-1 accuracy before/after training)\n");
     printf("  --diagnostics-only --help\n");
@@ -399,6 +401,7 @@ static bool write_run_metadata(const char* metrics_path,
         minima_cpu_backend_name());
 #ifdef MINIMA_CAN_TUNE
     if (options->cpu_tune) {
+        META_PRINT("  \"persistent_team\": %d, \"panel_bytes\": %d,\n",minima_plan.team,minima_plan.panel_floats*4);
         META_PRINT("  \"cpu_plan\": [");
         for (int i=0;i<minima_plan.count;++i) {
             const MinimaChoice* c=&minima_plan.choices[i];
@@ -471,7 +474,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     o->optimizer=OPTIMIZER_ADAMW; o->optimizer_explicit=false;
     o->learning_rate_explicit=false;
     o->total_steps=DEFAULT_TOTAL_STEPS; o->total_steps_explicit=false;
-    o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false; o->allow_training_change=false; o->learning_baseline=false; o->profile_kernels=false; o->time_limit_seconds=0; o->gradient_diagnostics=false; o->cpu_backend=NULL; o->cpu_tune=false; o->adaptive_clip=false;
+    o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false; o->allow_training_change=false; o->learning_baseline=false; o->profile_kernels=false; o->time_limit_seconds=0; o->gradient_diagnostics=false; o->cpu_backend=NULL; o->cpu_tune=false; o->retune=false; o->adaptive_clip=false;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
@@ -494,6 +497,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
         else if (strcmp(argv[i], "--preflight-only") == 0) o->preflight_only=true;
         else if (strcmp(argv[i], "--learning-baseline") == 0) o->learning_baseline=true;
         else if (strcmp(argv[i], "--adaptive-clip") == 0) o->adaptive_clip=true;
+        else if (strcmp(argv[i], "--cpu-retune") == 0) o->retune=o->cpu_tune=true;
         else if (strcmp(argv[i], "--cpu-tune") == 0) o->cpu_tune=true;
         else if (strcmp(argv[i], "--profile-kernels") == 0) o->profile_kernels=true;
         else if (strcmp(argv[i], "--gradient-diagnostics") == 0) o->gradient_diagnostics=true;
@@ -1047,7 +1051,7 @@ int main(int argc, char** argv) {
     const size_t training_tokens=(size_t)options.batch_size*(size_t)options.sequence_length;
     const size_t attention_scratch=4u*(size_t)options.model.dim;
     const size_t ffn_scratch=3u*(size_t)options.model.ffn_dim;
-    const size_t activation_floats=48u+training_tokens*(
+    const size_t activation_floats=48u+training_tokens*(1u+
         (attention_scratch>ffn_scratch?attention_scratch:ffn_scratch) +
         (size_t)(4+6*options.model.n_layers)*(size_t)options.model.dim +
         (size_t)(3*options.model.n_layers)*(size_t)options.model.ffn_dim +
@@ -1515,8 +1519,7 @@ int main(int argc, char** argv) {
     model_summary(&model);
 #ifdef MINIMA_CAN_TUNE
     if (options.cpu_tune)
-        options.threads=minima_tune_cpu(&memory_budget,(int)training_tokens,
-            model.dim,model.qkv_dim,model.ffn_dim,model.vocab_size);
+        options.threads=calibrate_training(&options,&model,optimizer_type,&memory_budget,activation_bytes);
 #endif
 
     Optim opt;

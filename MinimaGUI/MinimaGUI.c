@@ -1620,7 +1620,7 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
                 MessageBoxW(g_window,L"Choose auto as the CPU backend or turn off CPU tuning on Tools.",L"CPU tuning",MB_ICONWARNING);
                 return;
             }
-            wcscat_s(command,_countof(command),L" --cpu-tune");
+            wcscat_s(command,_countof(command),!g_gui_self_test && (GetKeyState(VK_SHIFT)&0x8000)?L" --cpu-retune":L" --cpu-tune");
         }
         if(training && SendDlgItemMessageW(g_window,IDC_PROFILE_KERNELS,BM_GETCHECK,0,0)==BST_CHECKED)
             wcscat_s(command,_countof(command),L" --profile-kernels");
@@ -3008,7 +3008,7 @@ static void create_controls(HWND hwnd) {
         add_tooltip(GetDlgItem(hwnd,IDC_GRADIENT_DIAGNOSTICS),L"Sample weight, gradient, update, activation and attention statistics. See Logs and the .gradients.csv, .activations.csv and .attention.csv companions. Training only, off by default.");
         add_tooltip(GetDlgItem(hwnd,IDC_TOURNAMENT),L"Screen seeds in rounds. Keep half and continue to four finalists. Seed steps sets the first round. Total steps caps the last.");
         add_tooltip(GetDlgItem(hwnd,IDC_ADAPTIVE),L"Train with rolling p90 clipping and V9 checkpoints. Compare clipping runs a fixed vs adaptive pair from V8 (9+ trial steps).");
-        add_tooltip(GetDlgItem(hwnd,IDC_CPU_TUNE),L"Direct training with auto backend on x64 Release. Tests threads up to your setting and kernels including AVX2/FMA. May change rounding on each launch, including resume.");
+        add_tooltip(GetDlgItem(hwnd,IDC_CPU_TUNE),L"Direct x64 Release training with auto backend. May change rounding. Reuse a matching CPU profile or hold Shift when starting to recalibrate.");
         add_tooltip(GetDlgItem(hwnd,IDC_PROFILE_KERNELS),L"Opt-in kernel timings for ordinary training and G6. Adds timing overhead; turn off for uninstrumented throughput. Does not affect chat, preflight, diagnostics or queue jobs.");
         add_tooltip(GetDlgItem(hwnd, IDC_SAVE_NOW), L"Request a checkpoint at the next optimizer update.");
         add_tooltip(g_chat_input, L"Type a message and press Enter to start chat and send it. While chatting, Enter sends each message. Use the dropdown for sample prompts.");
@@ -3700,7 +3700,7 @@ static int gui_self_test(HWND hwnd) {
     SendDlgItemMessageW(hwnd,IDC_PROFILE_KERNELS,BM_SETCHECK,BST_UNCHECKED,0);
     SendDlgItemMessageW(hwnd,IDC_CPU_BACKEND_SELECT,CB_SETCURSEL,0,0);
     g_test_command[0]=0;test_click(hwnd,IDC_EVIDENCE_REPORT);
-    REQUIRE_GUI(test_option(L"--runs-root",NULL) && test_option(L"--output",NULL));
+    REQUIRE_GUI(test_option(L"--runs-root",NULL) && test_option(L"--output",NULL) && test_option(L"--open-history",NULL));
     SendDlgItemMessageW(hwnd,IDC_RESUME,BM_SETCHECK,BST_UNCHECKED,0);test_click(hwnd,IDC_RESUME);
     SetWindowTextW(GetDlgItem(hwnd,IDC_QUEUE_LABEL_EDIT),L"Fixture label");
     g_test_command[0]=0;test_click(hwnd,IDC_QUEUE_ADD);

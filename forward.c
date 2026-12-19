@@ -1,5 +1,6 @@
 #include "forward.h"
 #include "cpu_backend.h"
+#include "team_pass.h"
 #include "attention_kernels.h"
 #include "rmsnorm_kernels.h"
 #include "swiglu_kernels.h"
@@ -41,7 +42,7 @@ float silu(float x) {
 // Activation allocation
 // ------------------------------------------------------------------
 
-bool activations_init(Activations* act, Arena* temp_arena,
+static bool init_workspace(bool evaluation,Activations* act, Arena* temp_arena,
     int batch, int seq, const Model* model) {
 
     if (!act || !temp_arena || batch <= 0 || seq <= 0 || batch > INT_MAX / seq ||
@@ -54,7 +55,8 @@ bool activations_init(Activations* act, Arena* temp_arena,
     const size_t dim = (size_t)model->dim;
     const size_t ffn = (size_t)model->ffn_dim;
     const size_t vocab = (size_t)model->vocab_size;
-    const size_t layers = (size_t)model->n_layers;
+    act->evaluation=evaluation;
+    const size_t layers = evaluation?1:(size_t)model->n_layers;
 
     act->x = arena_alloc(temp_arena, n * dim * sizeof(float));
     act->x_norm = arena_alloc(temp_arena, n * dim * sizeof(float));
@@ -65,11 +67,22 @@ bool activations_init(Activations* act, Arena* temp_arena,
     act->ffn_buf = arena_alloc(temp_arena, layers * n * ffn * sizeof(float));
     act->up_buf = arena_alloc(temp_arena, layers * n * ffn * sizeof(float));
     act->gate_buf = arena_alloc(temp_arena, layers * n * ffn * sizeof(float));
-    act->resid_attn = arena_alloc(temp_arena, layers * n * dim * sizeof(float));
-    act->resid_ffn = arena_alloc(temp_arena, layers * n * dim * sizeof(float));
+    act->resid_attn = evaluation?act->x:arena_alloc(temp_arena, layers * n * dim * sizeof(float));
+    act->resid_ffn = evaluation?act->x:arena_alloc(temp_arena, layers * n * dim * sizeof(float));
 
     act->logits = arena_alloc(temp_arena, n * vocab * sizeof(float));
 
+    size_t scores=(size_t)seq;
+#ifdef MINIMA_TEAM
+    if (!evaluation && minima_plan.team) scores=n;
+#endif
+    act->attention_scores=arena_alloc(temp_arena,scores*sizeof(float));
+    if (evaluation) {
+        act->dx=arena_alloc(temp_arena,n*sizeof(float)); // per-token validation losses
+        return act->x && act->x_norm && act->qkv && act->attn_out &&
+            act->ffn_buf && act->up_buf && act->gate_buf && act->logits &&
+            act->dx && act->attention_scores;
+    }
     act->dx = arena_alloc(temp_arena, n * dim * sizeof(float));
     act->dx_norm = arena_alloc(temp_arena, n * dim * sizeof(float));
     // Backprop finishes all FFN reads before starting attention. Round
@@ -84,7 +97,7 @@ bool activations_init(Activations* act, Arena* temp_arena,
     act->dqkv = scratch + offset;
     act->dup = scratch + stride;
     act->dgate = scratch + 2 * stride;
-    act->attention_scores = arena_alloc(temp_arena, (size_t)seq * sizeof(float));
+
 
     return act->x && act->x_norm && act->qkv && act->attn_out &&
         act->ffn_buf && act->up_buf && act->gate_buf &&
@@ -97,6 +110,14 @@ bool activations_init(Activations* act, Arena* temp_arena,
 // ------------------------------------------------------------------
 // Full forward pass
 // ------------------------------------------------------------------
+
+bool activations_init(Activations* a,Arena* temp,int batch,int seq,const Model* m) {
+    return init_workspace(false,a,temp,batch,seq,m);
+}
+
+bool activations_init_eval(Activations* a,Arena* temp,int batch,int seq,const Model* m) {
+    return init_workspace(true,a,temp,batch,seq,m);
+}
 
 float* model_forward(Model* model, Activations* act,
     const uint16_t* tokens, int batch, int seq) {
@@ -120,7 +141,14 @@ float* model_forward(Model* model, Activations* act,
     const int ffn_dim = model->ffn_dim;
     const int vocab = model->vocab_size;
     const size_t n = (size_t)batch * seq;
-    const size_t layer_stride = n;
+    const size_t layer_stride = act->evaluation?0:n;
+#ifdef MINIMA_TEAM
+    if (team_ready(model,(int)n)) {
+        for (size_t i=0;i<n;i++) if (tokens[i]>=vocab) return NULL;
+        team_forward(model,act,tokens,batch,seq);
+        return act->logits;
+    }
+#endif
 
     // Token embeddings; position is represented by rotary Q/K features.
     MINIMA_PROFILE_KERNEL(KP_FORWARD_EMBEDDING, for (int b = 0; b < batch; b++) {
@@ -146,7 +174,7 @@ float* model_forward(Model* model, Activations* act,
         float* resid_ffn = act->resid_ffn + layer_offset * dim;
 
         // Save the exact input to this layer's attention block.
-        memcpy(resid_attn, act->x, n * dim * sizeof(float));
+        if (!act->evaluation) memcpy(resid_attn, act->x, n * dim * sizeof(float));
 
         // Attention pre-norm and QKV projection.
         MINIMA_PROFILE_KERNEL(KP_FORWARD_NORM, minima_rmsnorm_batch(act->x_norm, resid_attn,
@@ -166,7 +194,7 @@ float* model_forward(Model* model, Activations* act,
         MINIMA_PROFILE_KERNEL(KP_FORWARD_ATTENTION_OUTPUT, matmul_add(act->x, attn_out, w_proj, (int)n, dim, dim));
 
         // Save the input to this layer's FFN block (after attention residual).
-        memcpy(resid_ffn, act->x, n * dim * sizeof(float));
+        if (!act->evaluation) memcpy(resid_ffn, act->x, n * dim * sizeof(float));
 
         // FFN pre-norm and SwiGLU.
         MINIMA_PROFILE_KERNEL(KP_FORWARD_NORM, minima_rmsnorm_batch(act->x_norm, resid_ffn,

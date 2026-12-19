@@ -14,11 +14,12 @@ typedef struct {
     MinimaForward forward;
     MinimaBackward backward;
     const char *forward_name, *backward_name;
+    unsigned fi,bi;
 } MinimaChoice;
 
 /* Installed once on the main thread before training, immutable thereafter. */
 typedef struct {
-    int rows, count;
+    int rows, count, team, panel_floats;
     MinimaChoice choices[5];
 } MinimaPlan;
 extern MinimaPlan minima_plan;

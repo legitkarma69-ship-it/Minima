@@ -286,7 +286,7 @@ static float evaluate_loss(Model* model, Arena* temp,
     arena_reset(temp);
 
     Activations act;
-    if (!activations_init(&act, temp, batch_size, seq_len, model))
+    if (!activations_init_eval(&act, temp, batch_size, seq_len, model))
         return NAN;
 
     uint16_t* batch_tokens = arena_alloc(temp,

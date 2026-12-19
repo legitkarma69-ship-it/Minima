@@ -1,5 +1,6 @@
 #include "backward.h"
 #include "cpu_backend.h"
+#include "team_pass.h"
 #include "attention_kernels.h"
 #include "rmsnorm_kernels.h"
 #include "swiglu_kernels.h"
@@ -351,7 +352,7 @@ static void matmul_backward(float* dx, float* dw,
 void model_backward(Model* model, Gradients* grads, Activations* act,
     const float* dlogits, const uint16_t* tokens, int batch, int seq) {
 
-    if (!model_validate(model) || !grads || !act || !dlogits || !tokens ||
+    if (!model_validate(model) || !grads || !act || act->evaluation || !dlogits || !tokens ||
         batch <= 0 || seq <= 0 || batch > INT_MAX / seq ||
         seq > model->max_seq ||
         !act->x || !act->x_norm || !act->qkv || !act->attn_out ||
@@ -372,6 +373,12 @@ void model_backward(Model* model, Gradients* grads, Activations* act,
     const int ffn_dim = model->ffn_dim;
     const int vocab = model->vocab_size;
     const size_t n = (size_t)batch * seq;
+#ifdef MINIMA_TEAM
+    if (team_ready(model,(int)n)) {
+        team_backward(model,grads,act,dlogits,tokens,batch,seq);
+        return;
+    }
+#endif
     const size_t dim_bytes = n * dim * sizeof(float);
     const size_t ffn_count = n * (size_t)ffn_dim;
 

@@ -35,13 +35,17 @@ typedef struct {
     float* dgate;           // [batch * seq, ffn_dim]
 
     // Reusable sequence-sized attention softmax scratch (forward and backward).
-    float* attention_scores; // [seq]
+    float* attention_scores; // [seq], or [batch*seq] for team RMSNorm
+    bool evaluation;
 } Activations;
 
 // Allocate all activation and gradient-workspace buffers.
 // The caller must reset/reallocate the temp arena between training steps.
 bool activations_init(Activations* act, Arena* temp_arena,
     int batch, int seq, const Model* model);
+
+// Evaluation reuses one layer and has no backward cache.
+bool activations_init_eval(Activations*, Arena*, int, int, const Model*);
 
 // Shared scalar kernels used by both forward and backward passes.
 void rmsnorm(float* out, const float* x, const float* scale,

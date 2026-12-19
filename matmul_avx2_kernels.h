@@ -1,6 +1,6 @@
 /* Internal kernel template, intentionally included twice. All entry/helper names
    and vector multiply-add semantics are supplied by matmul_avx2.c. */
-static void reduce_row(float* dst, const float* factors, size_t factor_stride,
+void reduce_row(float* dst, const float* factors, size_t factor_stride,
     const float* matrix, int width, int rows) {
     int k = 0;
     for (; k <= width - 32; k += 32) {
@@ -63,7 +63,7 @@ static float sum_lanes(__m256 v) {
            ((lanes[4]+lanes[5])+(lanes[6]+lanes[7]));
 }
 
-static void forward_rows(float* out, const float* x, const float* w,
+void forward_rows(float* out, const float* x, const float* w,
     int count, int d_in, int d_out, int add, int columns) {
     for (int j = 0; j < columns; ++j) {
         const float* row = w + (size_t)j*d_in;
@@ -117,7 +117,7 @@ void minima_panel_avx2(float* out, const float* x, const float* w,
     minima_panel_loop(out,x,w,n,d_in,d_out,add,forward_rows);
 }
 
-static void head_dx_row(float* dst, const float* dl,
+void head_dx_row(float* dst, const float* dl,
     const float* embedding, int dim, int vocab) {
     int k = 0;
     for (; k <= dim - 32; k += 32) {
@@ -154,7 +154,7 @@ static void head_dx_row(float* dst, const float* dl,
     }
 }
 
-static void head_axpy(float* dst,const float* src,float g,int dim) {
+void head_axpy(float* dst,const float* src,float g,int dim) {
     const __m256 scale=_mm256_set1_ps(g);
     int k=0;
     for (;k<=dim-8;k+=8)

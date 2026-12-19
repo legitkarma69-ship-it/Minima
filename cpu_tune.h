@@ -84,26 +84,35 @@ static int tune_threads(ArenaBudget* budget,int rows,const MinimaChoice* shape,i
     return best;
 }
 
-static void tune_shape(MinimaChoice* c,TuneProbe* p) {
+static void kernel_choice(MinimaChoice* c,unsigned fi,unsigned bi) {
     const MinimaForward f[]={minima_matmul_forward_blocked,minima_panel_portable,
         minima_matmul_forward_avx2,minima_panel_avx2,minima_matmul_forward_fma,minima_panel_fma};
     const char* names[]={"portable","portable-panel","avx2","avx2-panel","fma","fma-panel"};
     const MinimaBackward b[]={c->head?minima_lm_head_backward_portable:minima_matmul_backward_tiled,
         c->head?minima_lm_head_backward_avx2:minima_matmul_backward_avx2,
         c->head?minima_lm_head_backward_fma:minima_matmul_backward_fma};
+    c->fi=fi; c->bi=bi;
+    c->forward=f[fi]; c->forward_name=names[fi];
+    c->backward=b[bi]; c->backward_name=names[2*bi];
+}
+
+static void tune_shape(MinimaChoice* c,TuneProbe* p) {
+    MinimaChoice candidate=*c;
     const int families=minima_cpu_fma_available()?3:minima_cpu_avx2_available()?2:1;
     double best=HUGE_VAL;
     for (int i=0;i<2*families;++i) {
-        double time=probe_time(p,f[i],NULL,i==0);
+        kernel_choice(&candidate,i,0);
+        double time=probe_time(p,candidate.forward,NULL,i==0);
         if (time>0 && time<best*0.98) {
-            best=time; c->forward=f[i]; c->forward_name=names[i];
+            best=time; c->forward=candidate.forward; c->forward_name=candidate.forward_name; c->fi=i;
         }
     }
     best=HUGE_VAL;
     for (int i=0;i<families;++i) {
-        double time=probe_time(p,NULL,b[i],i==0);
+        kernel_choice(&candidate,0,i);
+        double time=probe_time(p,NULL,candidate.backward,i==0);
         if (time>0 && time<best*0.98) {
-            best=time; c->backward=b[i]; c->backward_name=names[2*i];
+            best=time; c->backward=candidate.backward; c->backward_name=candidate.backward_name; c->bi=i;
         }
     }
 }
@@ -129,15 +138,13 @@ static int minima_tune_cpu(ArenaBudget* budget,int rows,int dim,int qkv,int ffn,
             tune_shape(c,&p);
             arena_budget_free(p.x);
         }
-        if (f) { c->forward=f->forward; c->forward_name=f->forward_name; }
-        if (b) { c->backward=b->backward; c->backward_name=b->backward_name; }
+        if (f) { c->fi=f->fi; c->forward=f->forward; c->forward_name=f->forward_name; }
+        if (b) { c->bi=b->bi; c->backward=b->backward; c->backward_name=b->backward_name; }
         if (!c->forward || !c->backward) continue;
         minima_plan.choices[minima_plan.count++]=*c;
         printf("CPU_KERNEL_JSON {\"rows\":%d,\"probe_rows\":%d,\"in\":%d,\"out\":%d,\"head\":%d,\"add\":%d,\"forward\":\"%s\",\"backward\":\"%s\"}\n",
             rows,p.n,c->in_width,c->out_width,c->head,c->add,c->forward_name,c->backward_name);
     }
-    printf("CPU_TUNE_JSON {\"threads\":%d,\"ceiling\":%d,\"projections\":%d}\n",
-        workers,ceiling,minima_plan.count);
     return workers;
 }
 #endif
