@@ -109,7 +109,7 @@ Tools exposes read-only preflight and [G6 benchmarking](#g6-benchmarking-and-evi
 
 ### GUI maintenance pass
 
-Profile loading replaces the corpus list and preserves imported custom intervals and resource values. The six training presets use one reset routine and preserve corpus selection. Optimizer selection updates its fresh-training defaults; resume-only settings are locked. Chat and resume no longer reject a rebuilt active tokenizer if the engine can find the checkpoint's matching snapshot. The Advanced and Generation pages use dedicated top-aligned layouts, and captured layout rectangles scale with DPI. Auto settings includes Britannica in the default source estimate and maintains a valid warmup/horizon for small jobs.
+Profile loading replaces the corpus list and preserves imported custom intervals and resource values. The ten training presets use one reset routine and preserve corpus selection. Optimizer selection updates its fresh-training defaults; resume-only settings are locked. Chat and resume no longer reject a rebuilt active tokenizer if the engine can find the checkpoint's matching snapshot. The Advanced and Generation pages use dedicated top-aligned layouts, and captured layout rectangles scale with DPI. Auto settings includes Britannica in the default source estimate and maintains a valid warmup/horizon for small jobs.
 
 The Tools tab exposes read-only resource preflight, diagnostics-only, explicit active-tokenizer reuse and one-shot intentional training-change permission. Diagnostics writes separate metrics; it does not update the optimizer (archive recovery may repair a primary checkpoint). Generation Lab has its own editable prompt. Utility cancellation terminates the child.
 
@@ -221,7 +221,26 @@ Validation runs on global optimizer-step multiples independently of the local lo
 
 ### Model presets and CPU profiling
 
-Training > choose a model preset > Apply preset. The six options are Minimum (1024/64/2/4/128, batch 2, seq 64), Fast / Reliable (2048/128/2/4/256), Basic defaults (4096/128/2/4/256), Balanced (4096/128/4/4/384), Advanced (4096/128/6/4/384), and Advanced+ (4096/192/4/6/384). The last five use context/sequence 128 and batch 4. Numbers are vocab/dim/layers/heads/FFN. The former Basic, Reliable and 4096 buttons are consolidated. Selecting alone is inert; applying confirms a fresh configuration, resets the same settings as Basic defaults, preserves corpus and artifact paths, clears Resume and tokenizer reuse. Applying never writes model weights. Use a separate checkpoint folder for a different model. All remain candidate settings, not measured runtime guarantees; separate resource profiles and Auto settings still exist.
+Training → choose a model preset → **Apply preset**. Selection alone has no effect. Confirming prepares a fresh schedule and saves the settings. The corpus list, typed prompts, checkpoint folder and metrics path stay in place. Choose a separate folder and CSV before starting a new model.
+
+| Preset | Parameters | Vocab | Width × layers | Heads | FFN | Batch × sequence | First steps | Log / validate / save | Trial steps |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Minimum | 139,584 | 1024 | 64 × 2 | 4 | 128 | 2 × 64 | 500 | 50 / 100 / 100 | 100 |
+| Fast / Reliable | 557,696 | 2048 | 128 × 2 | 4 | 256 | 4 × 128 | 1,000 | 100 / 500 / 500 | 100 |
+| Basic defaults (4096) | 819,840 | 4096 | 128 × 2 | 4 | 256 | 4 × 128 | 2,000 | 500 / 1000 / 1000 | 100 |
+| Balanced | 1,311,872 | 4096 | 128 × 4 | 4 | 384 | 4 × 128 | 5,000 | 250 / 1000 / 1000 | 100 |
+| Advanced | 1,705,600 | 4096 | 128 × 6 | 4 | 384 | 4 × 128 | 10,000 | 500 / 1000 / 1000 | 100 |
+| Advanced+ | 2,115,264 | 4096 | 192 × 4 | 6 | 384 | 4 × 128 | 10,000 | 500 / 1000 / 1000 | 100 |
+| Pro | 3,443,904 | 4096 | 192 × 8 | 6 | 384 | 4 × 128 | 6,000 | 250 / 1000 / 1000 | 75 |
+| Pro+ | 5,771,520 | 4096 | 256 × 8 | 8 | 512 | 2 × 256 | 3,500 | 250 / 500 / 500 | 50 |
+| Expert | 10,533,440 | 4096 | 320 × 10 | 10 | 640 | 2 × 256 | 2,000 | 100 / 500 / 500 | 30 |
+| Expert+ | 17,507,712 | 4096 | 384 × 12 | 12 | 768 | 1 × 512 | 1,000 | 50 / 250 / 250 | 20 |
+
+**Advanced+** matches the completed 100,000-update experiment. On the Ryzen 7 5700U, the final 50,000 updates averaged 4,568 targets/s with eight workers, about 112 ms per update. The final sampled validation loss was 4.6138. All 50,000 updates in that segment were clipped. The presets retain clip 1.0 for comparability. Use Clip Lab to test alternatives.
+
+All tiers use the Training resource profile (eight threads, 85% CPU cap, 10 GiB commit cap, 8 GiB managed budget), AdamW, cosine decay from a 0.0003 peak, 500 warmup steps, a 100,000-step horizon, accumulation 1, seed 1234, square-root source weighting and a 4 MiB spread tokenizer sample. Validation uses eight batches except Minimum (four). Generation defaults to half the context. Minimum is a short smoke test. Basic retains the 2,000-step opening segment.
+
+Pro through Expert+ are unbenchmarked candidates. They keep 512 targets per update by decreasing batch size as context grows. The shorter opening segments and trial lengths are planning choices to limit initial work. Trial steps and Steps per seed start at the listed length and can then be edited independently. Applying a preset resets backend to auto, profiling and diagnostics to off, time and search budgets to zero, and clears draw and queue IDs. It leaves the checkpoint files untouched.
 
 Tools > CPU backend selects auto, portable, avx2-forward or avx2-fma for direct engine runs and G6 benchmarks. Profile training kernels adds optional timing to regular training and G6 only. Both controls are session-only and default to auto/off. Benchmark uses current model settings and explicit corpus paths, independently configured thread sweep/steps/repeats, and isolated artifacts. Open experiment reports opens the output parent. G6 uses the same runtime as G5, but no command-line interaction is required. Queue and independent lab processes retain their existing backend behavior. GUI self-test covers preset application and command routing; Windows CI 50183234341 passed. Interactive visual review remains open.
 

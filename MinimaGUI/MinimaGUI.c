@@ -2635,6 +2635,71 @@ static void initialize_settings_context(HWND hwnd) {
     g_settings_context.metrics_path_control=g_metrics_file;
 }
 
+/* One source for dropdown order, confirmation, control values and tests.
+   Advanced+ anchors the 5700U Release comparison. All larger tiers keep
+   512 targets per update. Their opening segments are planning choices. */
+typedef struct {
+    const wchar_t *name,*vocab,*dim,*layers,*heads,*ffn,*context,*batch,*params;
+    const wchar_t *steps,*log_interval,*interval,*validation_batches,*max_tokens,*trial_steps;
+    BOOL measured;
+} ModelPreset;
+static const ModelPreset model_presets[] = {
+    {L"Minimum", L"1024", L"64", L"2", L"4", L"128", L"64", L"2", L"139,584", L"500", L"50", L"100", L"4", L"32", L"100", FALSE},
+    {L"Fast / Reliable", L"2048", L"128", L"2", L"4", L"256", L"128", L"4", L"557,696", L"1000", L"100", L"500", L"8", L"64", L"100", FALSE},
+    {L"Basic defaults (4096)", L"4096", L"128", L"2", L"4", L"256", L"128", L"4", L"819,840", L"2000", L"500", L"1000", L"8", L"64", L"100", FALSE},
+    {L"Balanced", L"4096", L"128", L"4", L"4", L"384", L"128", L"4", L"1,311,872", L"5000", L"250", L"1000", L"8", L"64", L"100", FALSE},
+    {L"Advanced", L"4096", L"128", L"6", L"4", L"384", L"128", L"4", L"1,705,600", L"10000", L"500", L"1000", L"8", L"64", L"100", FALSE},
+    {L"Advanced+", L"4096", L"192", L"4", L"6", L"384", L"128", L"4", L"2,115,264", L"10000", L"500", L"1000", L"8", L"64", L"100", TRUE},
+    {L"Pro", L"4096", L"192", L"8", L"6", L"384", L"128", L"4", L"3,443,904", L"6000", L"250", L"1000", L"8", L"64", L"75", FALSE},
+    {L"Pro+", L"4096", L"256", L"8", L"8", L"512", L"256", L"2", L"5,771,520", L"3500", L"250", L"500", L"8", L"128", L"50", FALSE},
+    {L"Expert", L"4096", L"320", L"10", L"10", L"640", L"256", L"2", L"10,533,440", L"2000", L"100", L"500", L"8", L"128", L"30", FALSE},
+    {L"Expert+", L"4096", L"384", L"12", L"12", L"768", L"512", L"1", L"17,507,712", L"1000", L"50", L"250", L"8", L"256", L"20", FALSE},
+};
+static void populate_model_presets(HWND hwnd) {
+    HWND combo=GetDlgItem(hwnd,IDC_MODEL_PRESET);
+    SendMessageW(combo,CB_ADDSTRING,0,(LPARAM)L"Choose model preset");
+    for (int i=0;i<(int)_countof(model_presets);++i)
+        SendMessageW(combo,CB_ADDSTRING,0,(LPARAM)model_presets[i].name);
+    SendMessageW(combo,CB_SETCURSEL,0,0);
+}
+
+typedef struct { int id; const wchar_t* value; } ToolDefault;
+static const ToolDefault preset_tools[] = {
+    {IDC_EXTEND_STEPS,L"0"}, {IDC_EXTEND_PERCENT,L"10"}, {IDC_LIMIT_MINUTES,L"0"},
+    {IDC_BENCHMARK_THREADS,L"1,2,4,8,16"}, {IDC_BENCHMARK_REPEATS,L"3"},
+    {IDC_SOURCE_WINDOWS,L"64"}, {IDC_SEARCH_SEEDS,L"1"}, {IDC_SEARCH_BUDGET,L"0"},
+    {IDC_SCREEN_COUNT,L"8"}, {IDC_DRAW_ID,L""}, {IDC_LR_HORIZON,L"10000"},
+    {IDC_QUEUE_ID,L""}, {IDC_QUEUE_LABEL_EDIT,L"Experiment"}
+};
+static const int preset_checks[] = {
+    IDC_ALLOW_CHANGE, IDC_REUSE_TOKENIZER, IDC_LEARNING_BASELINE,
+    IDC_GRADIENT_DIAGNOSTICS, IDC_PROFILE_KERNELS
+};
+
+static void apply_preset_settings(HWND hwnd, const ModelPreset* p) {
+    g_applying_resource_profile=TRUE;
+    minima_settings_reset_defaults(&g_settings_context);
+    SetWindowTextW(g_vocab,p->vocab); SetWindowTextW(g_dim,p->dim);
+    SetWindowTextW(g_layers,p->layers); SetWindowTextW(g_heads,p->heads);
+    SetWindowTextW(g_ffn,p->ffn); SetWindowTextW(g_max_seq,p->context);
+    SetWindowTextW(g_batch_size,p->batch); SetWindowTextW(g_sequence_length,p->context);
+    SetWindowTextW(g_steps,p->steps); SetWindowTextW(g_log_interval,p->log_interval);
+    SetWindowTextW(g_validation_interval,p->interval); SetWindowTextW(g_checkpoint_interval,p->interval);
+    SetWindowTextW(g_validation_batches,p->validation_batches);
+    SetWindowTextW(g_max_tokens,p->max_tokens);
+    for (size_t i=0;i<_countof(preset_tools);++i)
+        SetDlgItemTextW(hwnd,preset_tools[i].id,preset_tools[i].value);
+    for (size_t i=0;i<_countof(preset_checks);++i)
+        SendDlgItemMessageW(hwnd,preset_checks[i],BM_SETCHECK,BST_UNCHECKED,0);
+    SendDlgItemMessageW(hwnd,IDC_CPU_BACKEND_SELECT,CB_SETCURSEL,0,0);
+    SetDlgItemTextW(hwnd,IDC_BENCHMARK_STEPS,p->trial_steps);
+    SetDlgItemTextW(hwnd,IDC_SCREEN_STEPS,p->trial_steps);
+    g_fresh_used_saved_tokenizer=FALSE;
+    g_applying_resource_profile=FALSE;
+    update_fresh_only_controls();
+    minima_settings_save(&g_settings_context);
+}
+
 static void create_controls(HWND hwnd) {
     g_dpi = GetDpiForWindow(hwnd);
     if (!g_dpi) g_dpi = 96;
@@ -2704,6 +2769,7 @@ static void create_controls(HWND hwnd) {
     page_controls.checkpoint_retention = &g_checkpoint_retention;
     page_controls.compare_runs_button = &g_compare_runs_button;
     gui_pages_create_content(hwnd, &page_controls, register_advanced_control);
+    populate_model_presets(hwnd);
     CreateWindowW(L"BUTTON",L"Experiment tools",WS_CHILD|BS_GROUPBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_TOOLS_GROUP,NULL,NULL);
     CreateWindowW(L"STATIC",L"Use Training and Advanced settings. Diagnostics may repair the primary checkpoint. Results appear in Logs.",WS_CHILD|SS_LEFT,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_TOOLS_NOTE,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Resource preflight",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_PREFLIGHT,NULL,NULL);
@@ -3001,19 +3067,6 @@ static void action_stop_training(HWND hwnd) { (void)hwnd; stop_engine(); }
 static void action_start_chat(HWND hwnd) { (void)hwnd; start_engine(TRUE,FALSE); }
 static void action_rebuild_tokenizer(HWND hwnd) { (void)hwnd; rebuild_tokenizer(); }
 static void action_auto_settings(HWND hwnd) { (void)hwnd; apply_auto_settings(); }
-/* Architecture presets are explicit fresh-run candidates, not hardware
-   performance promises. Keep the historical Basic/2048 configurations. */
-typedef struct {
-    const wchar_t *name,*vocab,*dim,*layers,*heads,*ffn,*context,*batch,*sequence,*params;
-} ModelPreset;
-static const ModelPreset model_presets[] = {
-    {L"Minimum",L"1024",L"64",L"2",L"4",L"128",L"64",L"2",L"64",L"139,584"},
-    {L"Fast / Reliable",L"2048",L"128",L"2",L"4",L"256",L"128",L"4",L"128",L"557,696"},
-    {L"Basic defaults (4096)",L"4096",L"128",L"2",L"4",L"256",L"128",L"4",L"128",L"819,840"},
-    {L"Balanced",L"4096",L"128",L"4",L"4",L"384",L"128",L"4",L"128",L"1,311,872"},
-    {L"Advanced",L"4096",L"128",L"6",L"4",L"384",L"128",L"4",L"128",L"1,705,600"},
-    {L"Advanced+",L"4096",L"192",L"4",L"6",L"384",L"128",L"4",L"128",L"2,115,264"}
-};
 static void action_basic_defaults(HWND hwnd) {
     if (InterlockedCompareExchange(&g_running,0,0)) return;
     HWND combo=GetDlgItem(hwnd,IDC_MODEL_PRESET);
@@ -3023,24 +3076,21 @@ static void action_basic_defaults(HWND hwnd) {
         return;
     }
     const ModelPreset* p=&model_presets[selection-1];
-    wchar_t prompt[768];
+    wchar_t prompt[1024];
     _snwprintf_s(prompt,_countof(prompt),_TRUNCATE,
-        L"Apply %s (~%s parameters)? Vocab %s, dim %s, layers %s, heads %s, FFN %s, context %s, batch %s, sequence %s. This resets model/training/tokenizer/generation settings, disables Resume and keeps corpus and artifact paths. No checkpoint is changed by applying. Choose a separate checkpoint folder before starting a different model. Runtime is not yet benchmarked.",
-        p->name,p->params,p->vocab,p->dim,p->layers,p->heads,p->ffn,p->context,p->batch,p->sequence);
-    if (!g_gui_self_test && MessageBoxW(hwnd,prompt,L"Apply model preset",MB_YESNO|MB_ICONQUESTION)!=IDYES) return;
-    g_applying_resource_profile=TRUE;
-    minima_settings_reset_defaults(&g_settings_context);
-    SetWindowTextW(g_vocab,p->vocab); SetWindowTextW(g_dim,p->dim);
-    SetWindowTextW(g_layers,p->layers); SetWindowTextW(g_heads,p->heads);
-    SetWindowTextW(g_ffn,p->ffn); SetWindowTextW(g_max_seq,p->context);
-    SetWindowTextW(g_accumulation_steps,L"1");
-    SetWindowTextW(g_batch_size,p->batch); SetWindowTextW(g_sequence_length,p->sequence);
-    g_applying_resource_profile=FALSE;
-    SendDlgItemMessageW(hwnd,IDC_REUSE_TOKENIZER,BM_SETCHECK,BST_UNCHECKED,0);
-    g_fresh_used_saved_tokenizer=FALSE;
-    update_fresh_only_controls();
-    minima_settings_save(&g_settings_context);
-    SendMessageW(combo,CB_SETCURSEL,0,0);
+        L"Apply %s (%s parameters)?\r\n\r\n"
+        L"Vocabulary %s, width %s, layers %s, heads %s, FFN %s.\r\n"
+        L"Batch %s x sequence %s. Start with %s of 100,000 updates.\r\n"
+        L"Log every %s, validate and save every %s.\r\n%s\r\n\r\n"
+        L"Reset training, tokenizer, generation, resource and Tools settings, including the time limit. "
+        L"Resume and tokenizer reuse will be off. Corpus, prompts and paths stay unchanged. "
+        L"Choose separate output paths before training a new model.",
+        p->name,p->params,p->vocab,p->dim,p->layers,p->heads,p->ffn,p->batch,p->context,
+        p->steps,p->log_interval,p->interval,p->measured ?
+        L"5700U Release reference: 4,568 targets/s over the last 50,000 updates." :
+        L"Estimated starting configuration. Measure throughput before a long run.");
+    if (!g_gui_self_test && MessageBoxW(hwnd,prompt,L"Apply model preset",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES) return;
+    apply_preset_settings(hwnd,p);
     append_log(L"Applied model preset: "); append_log(p->name);
     append_log(L". Corpus and artifact paths preserved; Resume disabled. Benchmark before long training.\r\n");
 }
@@ -3426,10 +3476,25 @@ static int gui_self_test(HWND hwnd) {
     for(int i=0;i<g_tab_control_count;++i) REQUIRE_GUI(IsWindow(g_tab_controls[i]));
     SendMessageW(g_corpus,LB_RESETCONTENT,0,0);
     SendMessageW(g_corpus,LB_ADDSTRING,0,(LPARAM)L"C:\\test data\\sample.txt");
-    REQUIRE_GUI(SendDlgItemMessageW(hwnd,IDC_MODEL_PRESET,CB_GETCOUNT,0,0)==7);
-    for(int i=0;i<(int)_countof(model_presets);++i) {
+    REQUIRE_GUI(SendDlgItemMessageW(hwnd,IDC_MODEL_PRESET,CB_GETCOUNT,0,0)==(LRESULT)_countof(model_presets)+1);
+    SetWindowTextW(g_lab_prompt,L"Keep this prompt");
+    // Apply each tier in both directions after contaminating all settings.
+    const int tiers=(int)_countof(model_presets);
+    for(int n=0;n<2*tiers;++n) {
+        const int i=n<tiers?n:2*tiers-1-n;
         const ModelPreset* p=&model_presets[i];
-        SetWindowTextW(g_lr,L"0.01");
+        for (size_t j=0;j<_countof(g_settings_context.edit_controls);++j)
+            SetWindowTextW(g_settings_context.edit_controls[j],L"77");
+        for (size_t j=0;j<_countof(g_settings_context.combo_controls);++j)
+            SendMessageW(g_settings_context.combo_controls[j],CB_SETCURSEL,(WPARAM)-1,0);
+        for (size_t j=0;j<_countof(preset_tools);++j) SetDlgItemTextW(hwnd,preset_tools[j].id,L"77");
+        for (size_t j=0;j<_countof(preset_checks);++j)
+            SendDlgItemMessageW(hwnd,preset_checks[j],BM_SETCHECK,BST_CHECKED,0);
+        SetDlgItemTextW(hwnd,IDC_BENCHMARK_STEPS,L"77");
+        SetDlgItemTextW(hwnd,IDC_SCREEN_STEPS,L"77");
+        SendDlgItemMessageW(hwnd,IDC_CPU_BACKEND_SELECT,CB_SETCURSEL,3,0);
+        g_use_saved_tokenizer=TRUE;
+        g_fresh_used_saved_tokenizer=TRUE;
         SetWindowTextW(g_dim,L"512");
         SendMessageW(g_resume,BM_SETCHECK,BST_CHECKED,0);
         SendDlgItemMessageW(hwnd,IDC_MODEL_PRESET,CB_SETCURSEL,i+1,0);
@@ -3439,8 +3504,27 @@ static int gui_self_test(HWND hwnd) {
         REQUIRE_GUI(test_field_equals(g_layers,p->layers) && test_field_equals(g_heads,p->heads));
         REQUIRE_GUI(test_field_equals(g_ffn,p->ffn) && test_field_equals(g_max_seq,p->context));
         REQUIRE_GUI(test_field_equals(g_accumulation_steps,L"1"));
-        REQUIRE_GUI(test_field_equals(g_batch_size,p->batch) && test_field_equals(g_sequence_length,p->sequence));
-        REQUIRE_GUI(test_field_equals(g_lr,L"0.0003") && test_field_equals(g_steps,L"2000"));
+        REQUIRE_GUI(test_field_equals(g_batch_size,p->batch) && test_field_equals(g_sequence_length,p->context));
+        const wchar_t* expected[]={
+            p->steps,p->vocab,p->dim,p->layers,p->heads,p->ffn,p->context,p->batch,p->context,
+            L"0.0003",L"500",L"100000",p->log_interval,p->interval,p->validation_batches,p->interval,
+            L"1234",L"4194304",L"0.8",L"40",L"0.9",L"1.1",p->max_tokens,L"1.0",L"0.01",
+            L"8",L"85",L"10",L"8",L"95",L"8",L"",L"0.9",L"0.95",L"0.00000001",
+            L"0",L"0",L"0",L"0",L"0",L"0",L"",L"3",L"1"};
+        C_ASSERT(_countof(expected)==_countof(g_settings_context.edit_controls));
+        for(size_t j=0;j<_countof(expected);++j)
+            REQUIRE_GUI(test_field_equals(g_settings_context.edit_controls[j],expected[j]));
+        const wchar_t* combos[]={L"cosine",L"spread",L"sqrt",L"adamw",L"Training"};
+        for(size_t j=0;j<_countof(combos);++j)
+            REQUIRE_GUI(test_field_equals(g_settings_context.combo_controls[j],combos[j]));
+        REQUIRE_GUI(!g_use_saved_tokenizer && !g_fresh_used_saved_tokenizer);
+        REQUIRE_GUI(test_field_equals(g_lab_prompt,L"Keep this prompt"));
+        for(size_t j=0;j<_countof(preset_checks);++j)
+            REQUIRE_GUI(SendDlgItemMessageW(hwnd,preset_checks[j],BM_GETCHECK,0,0)==BST_UNCHECKED);
+        for(size_t j=0;j<_countof(preset_tools);++j)
+            REQUIRE_GUI(test_field_equals(GetDlgItem(hwnd,preset_tools[j].id),preset_tools[j].value));
+        REQUIRE_GUI(test_field_equals(GetDlgItem(hwnd,IDC_SCREEN_STEPS),p->trial_steps) &&
+                    test_field_equals(GetDlgItem(hwnd,IDC_BENCHMARK_STEPS),p->trial_steps));
         REQUIRE_GUI(test_field_equals(g_total_steps,L"100000") && test_field_equals(g_threads,L"8"));
         REQUIRE_GUI(test_field_equals(g_resource_profile,L"Training"));
         REQUIRE_GUI(SendMessageW(g_resume,BM_GETCHECK,0,0)==BST_UNCHECKED);
@@ -3449,7 +3533,15 @@ static int gui_self_test(HWND hwnd) {
         REQUIRE_GUI(test_option(L"--accumulation-steps",L"1"));
         REQUIRE_GUI(test_option(L"--vocab-size",p->vocab) && test_option(L"--dim",p->dim));
         REQUIRE_GUI(test_option(L"--metrics",g_default_metrics_path));
+        REQUIRE_GUI(test_option(L"--steps",p->steps) && test_option(L"--cpu-backend",L"auto") &&
+            test_option(L"--batch-size",p->batch) && test_option(L"--sequence-length",p->context) &&
+            test_option(L"--max-seq",p->context) && test_option(L"--validation-interval",p->interval) &&
+            test_option(L"--checkpoint-interval",p->interval) && test_option(L"--log-interval",p->log_interval) &&
+            !test_option(L"--resume",NULL) && !test_option(L"--use-existing-tokenizer",NULL) &&
+            !test_option(L"--time-limit-seconds",NULL) && !test_option(L"--gradient-diagnostics",NULL) &&
+            !test_option(L"--profile-kernels",NULL) && !test_option(L"--source-weights",NULL));
     }
+    test_preset(hwnd,3);
     const wchar_t* profiles[]={L"Eco",L"Balanced",L"Performance",L"Training",L"Chat"};
     const wchar_t* cpu[]={L"35",L"65",L"100",L"85",L"50"};
     const wchar_t* threads[]={L"2",L"4",L"16",L"8",L"4"};
@@ -3485,6 +3577,9 @@ static int gui_self_test(HWND hwnd) {
     }
     SetWindowTextW(g_checkpoint_directory,L"runs\\gui test\\checkpoints");
     SetWindowTextW(g_metrics_file,L"runs\\gui test\\metrics.csv");
+    test_preset(hwnd,3);
+    REQUIRE_GUI(test_field_equals(g_checkpoint_directory,L"runs\\gui test\\checkpoints"));
+    REQUIRE_GUI(test_field_equals(g_metrics_file,L"runs\\gui test\\metrics.csv"));
     wchar_t selected_dir[MAX_PATH], selected_csv[MAX_PATH];
     REQUIRE_GUI(selected_checkpoint_directory(selected_dir,_countof(selected_dir)));
     REQUIRE_GUI(selected_metrics_path(selected_csv,_countof(selected_csv)));

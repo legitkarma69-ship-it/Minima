@@ -355,7 +355,7 @@ Harness Lab's propose–probe–compare–retain approach is the seed for the br
 |---|---|---|
 | E5.5 | Regression-test responsive layout, DPI, settings persistence and control validation. | [~] Preserve previously developed behavior; verify current Windows GUI with representative layouts and invalid inputs. |
 | E5.6 | Consolidate training monitor, cached plots, resource warnings, evaluation and diagnostics workflows. | [ ] Provide clear progress and failure states without UI stalls. |
-| E5.7 | Provide distinct, named smoke-test, reference and custom configurations. | [~] Six selectable training presets and profile import/export exist. Add explicit reproducible fixture/reference identities and effective configuration snapshots. |
+| E5.7 | Provide distinct, named smoke-test, reference and custom configurations. | [~] Ten selectable training presets and profile import/export exist. Add explicit reproducible fixture/reference identities and effective configuration snapshots. |
 
 ## Software readiness gate
 
@@ -1060,7 +1060,7 @@ math. CI 50148534103 passed; no sustained Ryzen benchmark has been performed.
 
 ### GUI consolidation and profiling access
 
-The Training preset dropdown consolidates Basic defaults and Reliable/4096 into six explicit fresh-model candidates: Minimum, Fast / Reliable, Basic defaults (4096), Balanced, Advanced and Advanced+. Apply requires confirmation and preserves selected corpus/artifact paths; no model is overwritten by selecting or applying. The current experimental model retains its existing configuration unless explicitly changed. See [GUI documentation](MinimaGUI/README.md#model-presets-and-cpu-profiling) for dimensions. Tools exposes CPU backend and kernel profiling for direct training/G6 benchmarks; session defaults auto/off. G6 remains isolated and requires the existing Python launcher. A Windows SDK macro collision in the profiling build (CI 50146885637) is addressed by namespacing the timing macro. Build/GUI regression verification passed CI 50148534103; target-laptop visual and performance evidence remains open.
+The Training dropdown offers ten fresh-run presets. Advanced+ preserves the 2,115,264-parameter Release reference. Pro, Pro+, Expert and Expert+ increase capacity while keeping 512 targets per update. Their runtime and quality need measurements. Applying a preset resets training, generation, resources and experiment controls, including the time limit, while retaining corpus selection, typed prompts and artifact paths. See [GUI documentation](MinimaGUI/README.md#model-presets-and-cpu-profiling) for dimensions. Tools exposes CPU backend and kernel profiling for direct training/G6 benchmarks; session defaults auto/off. G6 remains isolated and requires the existing Python launcher. A Windows SDK macro collision in the profiling build (CI 50146885637) is addressed by namespacing the timing macro. Build/GUI regression verification passed CI 50148534103; target-laptop visual and performance evidence remains open.
 
 ### Phase 4: experimental fused multiply-add (FMA)
 

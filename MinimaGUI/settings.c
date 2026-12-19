@@ -186,13 +186,15 @@ void minima_settings_reset_defaults(const MinimaSettingsContext* context) {
     SendMessageW(context->resume_control, BM_SETCHECK, BST_UNCHECKED, 0);
     if (context->use_saved_tokenizer)
         *context->use_saved_tokenizer = FALSE;
-    if (context->path && context->path[0])
-        WritePrivateProfileStringW(L"Training", L"prebuilt_tokenizer", L"0", context->path);
-    if (context->update_fresh_only_controls)
-        context->update_fresh_only_controls();
-
-    /* Save the reset configuration while preserving the existing corpus list. */
-    minima_settings_save(context);
+    // The caller applies tier overrides before persisting the finished configuration.
+    if (context->prebuilt_vocab) context->prebuilt_vocab[0]=0;
+    if (context->prebuilt_tokenizer_bytes) context->prebuilt_tokenizer_bytes[0]=0;
+    if (context->prebuilt_sampling) context->prebuilt_sampling[0]=0;
+    if (context->path && context->path[0]) {
+        WritePrivateProfileStringW(L"Training",L"prebuilt_vocab",NULL,context->path);
+        WritePrivateProfileStringW(L"Training",L"prebuilt_tokenizer_bytes",NULL,context->path);
+        WritePrivateProfileStringW(L"Training",L"prebuilt_sampling",NULL,context->path);
+    }
 }
 
 void minima_settings_save(const MinimaSettingsContext* context) {
