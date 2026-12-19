@@ -739,7 +739,7 @@ bool tokenizer_train_incremental_segments(Tokenizer* tok, Arena* arena,
     return true;
 
 fail:
-    arena->used = arena_used_before;
+    arena_rewind(arena, arena_used_before);
     memset(tok, 0, sizeof(*tok));
     return false;
 }
@@ -1337,7 +1337,7 @@ bool tokenizer_load(Tokenizer* tok, Arena* arena, const char* path) {
     if (fgetc(f) != EOF || ferror(f))
         goto fail;
     if (fclose(f) != 0) {
-        arena->used = arena_used_before;
+        arena_rewind(arena, arena_used_before);
         arena_budget_free(loaded);
         return false;
     }
@@ -1348,7 +1348,7 @@ bool tokenizer_load(Tokenizer* tok, Arena* arena, const char* path) {
 
 fail:
     fclose(f);
-    arena->used = arena_used_before;
+    arena_rewind(arena, arena_used_before);
     arena_budget_free(loaded);
     return false;
 }
@@ -1372,7 +1372,7 @@ static bool tokenizer_try_matching(Tokenizer* tok, Arena* arena,
     const bool ok = tokenizer_load(candidate, arena, path) &&
         tokenizer_fingerprint(candidate) == hash;
     if (ok) *tok = *candidate;
-    else arena->used = mark;
+    else arena_rewind(arena, mark);
     arena_budget_free(candidate);
     return ok;
 }
@@ -1416,7 +1416,7 @@ bool tokenizer_preserve_snapshot(const Tokenizer* tok, Arena* scratch,
     if (!check) return false;
     const bool ok = tokenizer_load(check, scratch, path) &&
         tokenizer_fingerprint(check) == hash;
-    scratch->used = mark;
+    arena_rewind(scratch, mark);
     arena_budget_free(check);
     return ok;
 }
@@ -1434,7 +1434,7 @@ bool tokenizer_preserve_active(Arena* scratch, const char* active_path) {
     if (!old) return false;
     const bool ok = tokenizer_load(old, scratch, active_path) &&
         tokenizer_preserve_snapshot(old, scratch, active_path);
-    scratch->used = mark;
+    arena_rewind(scratch, mark);
     arena_budget_free(old);
     return ok;
 }

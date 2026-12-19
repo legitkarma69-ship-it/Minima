@@ -154,7 +154,7 @@ bool gradients_init(Gradients* g, Arena* arena, const Model* model) {
         (float*)arena_alloc_zero(arena, dim * sizeof(float));
 
     if (!gradients_check_layout(g, model, arena)) {
-        arena->used = arena_used_before;
+        arena_rewind(arena, arena_used_before);
         arena->peak = arena_peak_before;
         memset(g, 0, sizeof(*g));
         return false;

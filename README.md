@@ -20,6 +20,15 @@ The long-term objective is to build the best practical model-training software w
 
 The software should ultimately be useful beyond the first Minima checkpoint. Minima is the first intended beneficiary and a concrete way to prove the training environment works, but the training software is the central deliverable.
 
+## Windows engine diagnostics
+
+From the repository root in an x64 Native Tools Command Prompt with Python 3 and the MSVC AddressSanitizer component installed, run the same checks as the Windows workflow.
+
+- `python tools/windows_diagnostics.py asan` builds the CLI without OpenMP, exercises guard failures, trains two steps on synthetic text and resumes for two more. A sanitizer error or unexpected guard result fails the job.
+- `python tools/windows_diagnostics.py analyze` checks the engine with OpenMP, /W4 and /analyze:only. Review warnings in the Actions log. Compiler errors fail the job. Warnings are advisory while we establish a baseline.
+
+Both commands use temporary directories. Only the ASan job enables `MINIMA_ARENA_DIAGNOSTICS`. Each allocation uses 80 extra bytes before alignment, charged through ordinary page commitment. Rewind, reset and free check live guards before discarding memory. These checks catch writes that damage a guard, but can miss reads or writes that skip it. Keep performance measurements on the regular Release build.
+
 ## Current status
 
 **December 19, 2026** · [Plan a run](MinimaGUI/README.md#planning-a-training-run) · [Phase 8 Windows evidence](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50451590573) · [Models guide](#models-workspace-and-recovery) · [Next milestone](#next-implementation-milestone) · [Windows GUI guide](MinimaGUI/README.md)
@@ -160,7 +169,7 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 | A9 | Resume equivalence and artifact durability. | [~] V8 persists training identity and committed-target accounting. V4–V7 remain readable. Changed data/mix/batch/accumulation/sequence/clipping requires explicit `--allow-training-change`; legacy inputs are warned as unverified. One-thread segmented equivalence CI test passed (Q5, `54ff9a7`). Phase 8 adds blocked checkpoint writes, library fault simulation and fork continuity tests. Physical power failure and actual volume exhaustion remain open. |
 | A10 | Broaden numerical and concurrency regression coverage. | [~] Existing C/Python tests cover gradients, optimizer rejection, tokenization, sampling and boundaries. Expand optimized/threaded paths, randomized shapes and failure injection. |
 | A11 | Verify Release x64 compiler/linker settings, dependencies and binary footprint. | [~] Engine project explicitly selects MaxSpeed and OpenMP. Measure actual compiler flags, executable size, runtime dependencies and numerical behavior. |
-| A12 | Investigate a narrow platform abstraction and Linux CLI sanitizer build; strengthen Windows CI. | [?] Windows workflow already has read permissions and timeout. POSIX engine, ASan/UBSan, optimized test matrix and reproducible dependency review remain conditional. |
+| A12 | Investigate a narrow platform abstraction and Linux CLI sanitizer build; strengthen Windows CI. | [~] Windows x64 ASan, guarded arenas and MSVC analysis added. Linux ASan/UBSan and platform work remain open. |
 | A13 | Validate supported x64 build targets and checkpoint migration rules; label incompatible legacy fixtures. | [~] V3 rejection and legacy migration guard exist, V4–V8 readable; new provenance-bound saves use V8. Win32/x86 configurations still appear; verify supported build targets and label legacy artifacts. |
 
 ## 2. Memory, training core, and performance

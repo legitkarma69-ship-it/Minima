@@ -47,6 +47,14 @@ void* arena_alloc(Arena* a, size_t n);
 // Allocate and zero.
 void* arena_alloc_zero(Arena* a, size_t n);
 
+// Marks must be a previous value of used from the same live arena.
+#ifdef MINIMA_ARENA_DIAGNOSTICS
+bool arena_check(const Arena* a);
+void arena_rewind(Arena* a, size_t mark);
+#else
+static __inline void arena_rewind(Arena* a, size_t mark) { a->used = mark; }
+#endif
+
 // Reset used pointer to 0. Peak is left alone.
 void arena_reset(Arena* a);
 

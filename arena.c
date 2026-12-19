@@ -116,9 +116,65 @@ bool arena_init(Arena* a, size_t size) {
     return arena_init_with_budget(a, size, NULL);
 }
 
+#ifdef MINIMA_ARENA_DIAGNOSTICS
+/* One aligned header per payload, with independent length validation.
+   Walk only committed bytes, even if a length or cursor was overwritten. */
+enum { PREFIX = 64, TRAILER = 16, FENCE = 0xA5 };
+
+static bool check_guards(const Arena* a, size_t mark) {
+    if (!a || !a->base || mark > a->used || a->used > a->committed ||
+        a->committed > a->size) return false;
+    size_t cursor = 0;
+    bool boundary = mark == 0;
+    while (cursor < a->used) {
+        const size_t padding = (64 - cursor % 64) % 64;
+        if (a->used - cursor < padding + PREFIX + TRAILER) return false;
+        const size_t start = cursor + padding;
+        const uint8_t* header = a->base + start;
+        size_t lengths[2];
+        memcpy(lengths, header, sizeof lengths);
+        const size_t n = lengths[0];
+        if (!n || lengths[1] != ~n || n > a->used - start - PREFIX - TRAILER) {
+            fprintf(stderr, "Arena damaged header at offset %zu\n", start);
+            return false;
+        }
+        for (size_t i = sizeof lengths; i < PREFIX; ++i) {
+            if (header[i] != FENCE) {
+                fprintf(stderr, "Arena underrun at payload %zu (%zu bytes)\n", start + PREFIX, n);
+                return false;
+            }
+        }
+        for (size_t i = 0; i < TRAILER; ++i) {
+            if (header[PREFIX + n + i] != FENCE) {
+                fprintf(stderr, "Arena overrun at payload %zu (%zu bytes)\n", start + PREFIX, n);
+                return false;
+            }
+        }
+        cursor = start + PREFIX + n + TRAILER;
+        if (cursor == mark) boundary = true;
+    }
+    return boundary;
+}
+
+bool arena_check(const Arena* a) {
+    return check_guards(a, 0);
+}
+
+void arena_rewind(Arena* a, size_t mark) {
+    if (!check_guards(a, mark)) {
+        fprintf(stderr, "Arena integrity failure before rewind to %zu\n", mark);
+        abort();
+    }
+    a->used = mark;
+}
+#endif
+
 void arena_free(Arena* a) {
     if (!a || !a->base) return;
 
+#ifdef MINIMA_ARENA_DIAGNOSTICS
+    arena_rewind(a, 0);
+#endif
     VirtualFree(a->base, 0, MEM_RELEASE);
     budget_release(a->budget, a->committed, false);
     memset(a, 0, sizeof(*a));
@@ -132,7 +188,12 @@ void* arena_alloc(Arena* a, size_t n) {
     const size_t offset = (a->used + (align - 1)) & ~(align - 1);
     if (offset > a->size || n > a->size - offset) return NULL;
 
+#ifdef MINIMA_ARENA_DIAGNOSTICS
+    if (a->size - offset - n < PREFIX + TRAILER) return NULL;
+    const size_t end = offset + PREFIX + n + TRAILER;
+#else
     const size_t end = offset + n;
+#endif
 
     if (end > a->committed) {
         const size_t page = a->page_size;
@@ -160,7 +221,14 @@ void* arena_alloc(Arena* a, size_t n) {
         }
     }
 
-    void* ptr = a->base + offset;
+    uint8_t* ptr = a->base + offset;
+#ifdef MINIMA_ARENA_DIAGNOSTICS
+    const size_t lengths[2] = { n, ~n };
+    memcpy(ptr, lengths, sizeof lengths);
+    memset(ptr + sizeof lengths, FENCE, PREFIX - sizeof lengths);
+    ptr += PREFIX;
+    memset(ptr + n, FENCE, TRAILER);
+#endif
     a->used = end;
     if (a->used > a->peak) a->peak = a->used;
     return ptr;
@@ -173,7 +241,7 @@ void* arena_alloc_zero(Arena* a, size_t n) {
 }
 
 void arena_reset(Arena* a) {
-    if (a) a->used = 0;
+    if (a && a->base) arena_rewind(a, 0);
 }
 
 size_t arena_remaining(const Arena* a) {
