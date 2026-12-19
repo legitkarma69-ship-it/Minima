@@ -5,6 +5,10 @@
 
 # Local training corpora and generated checkpoints (keep private text and model weights out of public commits)
 data/*.txt
+# CI trains and benchmarks on these sample corpora, so they stay tracked.
+!data/books.txt
+!data/chatlogs.txt
+!data/britannica.txt
 minima*.model
 # Track only the active, matching checkpoint/tokenizer pair in Git.
 !checkpoints/minima.model
@@ -395,8 +399,6 @@ runs/evidence/
 # G7 local experiment queues
 runs/queue/
 runs/queue-ci/
-/data/britannica.txt
-checkpoints/minima.model
 
 # Private model library, working runs and portable archives
 /runs/models/
