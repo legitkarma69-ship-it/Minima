@@ -188,6 +188,7 @@ def make_parser():
         p.add_argument("--"+key, type=Path, required=True)
     p.add_argument("--corpus", type=Path, nargs="+", required=True)
     p.add_argument("--combined", action="store_true", help="Cross cosine peaks with gradient clipping")
+    p.add_argument("--adaptive-pair",action="store_true",help="Compare fixed and adaptive p90 clipping")
     p.add_argument("--clips", type=float, nargs="+", help="2-8 thresholds including the original")
     p.add_argument("--lr-trials", action="store_true", help="Compare cosine continuation peaks")
     p.add_argument("--horizon", type=int, help="Full extension length, default 10000")
@@ -207,6 +208,8 @@ def make_parser():
 
 
 def run(a, p):
+    if a.adaptive_pair and (a.lr_trials or a.combined or a.original_clip<=0 or a.steps<9):
+        p.error("Adaptive pair needs a positive original clip and at least nine updates in Clip Lab")
     if a.clips is not None and not a.combined:
         p.error("--clips requires --combined")
     a.lr_trials = a.lr_trials or a.combined
@@ -241,6 +244,8 @@ def run(a, p):
         if not max(2,a.steps) <= a.horizon <= 2147483647-step:
             p.error("Extension horizon must cover the trial and fit the global step limit")
     clips = a.clips or list(dict.fromkeys([a.original_clip, 1., 2., 4., 8.]))
+    if a.adaptive_pair:
+        clips=[a.original_clip,a.original_clip]
     if a.combined:
         if (not 2 <= len(clips) <= 8 or a.original_clip not in clips
                 or not all(0 <= c <= 1000 for c in clips)
@@ -292,6 +297,9 @@ def run(a, p):
             if a.combined or not a.lr_trials:
                 flags.extend(["--trial-clip",str(clip)])
                 label += f", clip {clip:g}"
+            if a.adaptive_pair and i:
+                flags.append("--adaptive-clip")
+                label += " adaptive p90"
             print(f"Trial {i+1}/{len(candidates)}: {label}, {a.steps} updates", flush=True)
             folder = out/f"trial-{i+1}"
             private = folder/"checkpoints"
@@ -308,6 +316,11 @@ def run(a, p):
                         raise ValueError("Source checkpoint or tokenizer changed during staging")
                 log, _ = invoke(common+flags+list(map(str, files)), folder)
             match, row = results(folder, log, clip, a, percent, base_lr)
+            if a.adaptive_pair:
+                row["policy"]="adaptive-p90-v1" if i else "fixed"
+                actual=json.loads((folder/"metrics.csv.meta.json").read_text(encoding="utf-8"))
+                if actual.get("gradient_policy")!=row["policy"]:
+                    raise ValueError("Unexpected gradient policy")
             if a.combined:
                 if identities.setdefault(clip,row["training_identity"]) != row["training_identity"]:
                     raise ValueError("Training identity changed within one clip threshold")

@@ -97,11 +97,97 @@ def markdown(entries):
     return "\n".join(lines)+"\n"
 
 
+def update_history(root, includes, output, query="", metrics=None):
+    """Rebuildable local index. Preserve prior records when artifacts move offline."""
+    import sqlite3
+    from contextlib import closing
+    from html import escape
+    root.mkdir(exist_ok=True, parents=True)
+    database = root/"experiments.sqlite3"
+    files = set()
+    for folder in [root, *includes]:
+        for name in ("*.meta.json","summary.json","manifest.json","search-plan.json","job.json"):
+            files.update(p.resolve() for p in folder.rglob(name) if p.is_file())
+    # Direct GUI runs and their timestamped archives can live outside runs/.
+    if metrics:
+        files.update(p.resolve() for p in metrics.parent.glob("*.meta.json")
+                     if p.name == metrics.name+".meta.json" or p.name.startswith(metrics.stem+"_"))
+    with closing(sqlite3.connect(database, timeout=15)) as db, db:
+        db.execute("""CREATE TABLE IF NOT EXISTS experiments (
+            id TEXT PRIMARY KEY, path TEXT NOT NULL, kind TEXT, status TEXT,
+            started INTEGER, seed INTEGER, tokenizer TEXT, validation TEXT,
+            steps INTEGER, loss REAL, targets_per_second REAL, backend TEXT,
+            metadata TEXT NOT NULL, report TEXT, indexed TEXT NOT NULL)""")
+        db.execute("CREATE INDEX IF NOT EXISTS by_validation ON experiments(tokenizer,validation,loss)")
+        db.execute("CREATE INDEX IF NOT EXISTS by_seed ON experiments(seed,started)")
+        for path in sorted(files):
+            meta, report = {}, {}
+            key = str(path)
+            try:
+                raw = path.read_bytes()
+                meta = json.loads(raw)
+                if not isinstance(meta,dict):
+                    raise ValueError("expected a JSON object")
+                kind = path.parent.parent.name+"/"+path.name
+                status = meta.get("status","incomplete")
+                if path.name.endswith(".meta.json"):
+                    kind = "training"
+                    companion = Path(str(path)[:-10]+".report.json")
+                    if companion.exists():
+                        report = json.loads(companion.read_bytes())
+                        status = report["stop_reason"]
+                    # A GUI archive rename keeps the original metadata intact.
+                    key = hashlib.sha256(raw).hexdigest()
+                elif "drawn_seeds" in meta:
+                    kind = "seed tournament" if meta.get("tournament") else "seed screen"
+                train = meta.get("training",{})
+                elapsed = report.get("segment_wall_seconds",0)
+                speed = report["segment_targets"]/elapsed if elapsed>0 else None
+                values = (key,str(path),kind,status,meta.get("started_unix",int(path.stat().st_mtime)),
+                          train.get("seed"),meta.get("tokenizer_hash",meta.get("tokenizer_sha256")),
+                          meta.get("validation_token_hash"),report.get("final_step",meta.get("completed_updates")),
+                          report.get("final_validation_loss"),speed,meta.get("cpu_forward_backend"),
+                          json.dumps(meta,allow_nan=False),json.dumps(report,allow_nan=False))
+                if any(not isinstance(v,(str,int,float,type(None))) for v in values):
+                    raise ValueError("bad history fields")
+                db.execute("INSERT OR REPLACE INTO experiments VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))",values)
+            except (TypeError,ValueError,OSError,AttributeError,KeyError,OverflowError) as error:
+                print(f"History skipped {path}: {error}")
+        rows = db.execute("""SELECT kind,status,datetime(started,'unixepoch'),seed,steps,
+            round(loss,6),round(targets_per_second,1),backend,tokenizer,validation,path FROM experiments
+            WHERE instr(lower(path||' '||metadata||' '||report||' '||status||' '||kind),lower(?))>0
+            ORDER BY started DESC,path""",(query,)).fetchall()
+    page = output/"history.html"
+    with page.open("w",encoding="utf-8") as f:
+        f.write("""<!doctype html><meta charset="utf-8"><title>ProjectMinima history</title>
+<style>body{font:15px system-ui;margin:2rem;color:#17324b}input{padding:.6em;width:28em}
+table{border-collapse:collapse;margin-top:1em}th,td{padding:.55em;text-align:left;border-bottom:1px solid #cad7e1}
+th{position:sticky;top:0;background:#163750;color:white}tr:nth-child(even){background:#eff6fb}</style>
+<h1>Experiment history</h1><p>Compare only matching tokenizers, validation windows and budgets.</p>
+<input id="filter" placeholder="Filter by seed, path, status or fingerprint" type="search">
+<table><thead><tr>""")
+        for col in ("Experiment","Status","UTC","Seed","Step / updates","Validation loss",
+                    "Targets/s","CPU","Tokenizer","Validation","Artifact"):
+            f.write("<th>"+col+"</th>")
+        f.write("</tr></thead><tbody>")
+        for row in rows:
+            f.write("<tr>"+"".join("<td>"+escape(str(v))+"</td>" if v is not None else "<td></td>" for v in row)+"</tr>")
+        f.write("""</tbody></table><script>document.getElementById('filter').oninput=function(){
+for(const row of document.querySelectorAll('tbody tr'))row.hidden=!row.textContent.toLowerCase().includes(this.value.toLowerCase())
+}</script>""")
+    print(f"Indexed history in {database}. Showing {len(rows)} records in {page}")
+    return page
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--runs-root",type=Path,required=True)
     p.add_argument("--include",type=Path,nargs="*",default=[])
     p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--history", action="store_true")
+    p.add_argument("--open-history", action="store_true")
+    p.add_argument("--metrics", type=Path)
+    p.add_argument("--query", default="")
     a=p.parse_args()
     dirs=sorted(set(discover(a.runs_root)) | {p.resolve() for p in a.include})
     entries=collect(dirs)
@@ -110,6 +196,11 @@ def main():
             "entries":entries,"comparison_policy":"separate workloads; no combined ranking"}
     (a.output/"evidence.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
     (a.output/"report.md").write_text(markdown(entries),encoding="utf-8")
+    if a.history or a.open_history or a.query:
+        page = update_history(a.runs_root, a.include, a.output, a.query, a.metrics)
+        if a.open_history:
+            import webbrowser
+            webbrowser.open(page.resolve().as_uri())
     print(f"Collected {len(entries)} experiment directories: {a.output/'report.md'}")
     return 0
 

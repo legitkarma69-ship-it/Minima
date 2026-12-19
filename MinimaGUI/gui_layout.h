@@ -163,5 +163,7 @@ extern HWND g_status_bar;
 #define IDC_DRAW_ID_LABEL 1140
 #define IDC_DRAW_ID 1141
 #define IDC_CPU_TUNE 1142
+#define IDC_TOURNAMENT 1143
+#define IDC_ADAPTIVE 1144
 #endif
 

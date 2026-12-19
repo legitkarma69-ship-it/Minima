@@ -180,6 +180,19 @@ def draw_seeds(count, draw_id=None):
     return draw_id, list(seeds)
 
 
+def tournament_plan(count, steps, horizon, enabled):
+    """Cumulative horizons, retaining the better half until four remain."""
+    plan = []
+    target = steps
+    while True:
+        keep = max(4, (count+1)//2) if enabled and count > 4 and target < horizon else min(4, count)
+        plan.append((count, target, keep))
+        if not enabled or count <= 4 or target == horizon:
+            return plan
+        count = keep
+        target = min(horizon, (steps*5+1)//2 if len(plan)==1 else target*2)
+
+
 def screen_seeds(a, base, env, output, corpora, sources, binary_hash):
     """Run fresh, paired-budget experiments with a frozen, prebuilt tokenizer."""
     tokenizer = a.seed_screen.resolve()
@@ -205,9 +218,11 @@ def screen_seeds(a, base, env, output, corpora, sources, binary_hash):
             pass
     rows = []
     draw_id, seeds = draw_seeds(a.seed_count, a.draw_id)
+    plan = tournament_plan(len(seeds), a.steps, a.total_steps, a.tournament)
+    cost = sum(n*(target-(plan[i-1][1] if i else 0)) for i,(n,target,_) in enumerate(plan))
     report = dict(schema_version=2, status="running", steps=a.steps, tokenizer=str(tokenizer),
                   draw_id=draw_id, seed_count=len(seeds), drawn_seeds=seeds,
-                  planned_updates=len(seeds)*a.steps,
+                  planned_updates=cost, completed_updates=0, tournament=a.tournament, rounds=[],
                   tokenizer_sha256=fingerprint, executable_sha256=binary_hash, sources=sources,
                   results=rows, selected_seeds=[])
 
@@ -217,52 +232,82 @@ def screen_seeds(a, base, env, output, corpora, sources, binary_hash):
         tmp.replace(output/"summary.json")
 
     save()
-    reference = None
+    previous = 0
+    checkpoints = {}
     try:
-        print(f"Draw ID {draw_id}: {len(seeds)} seeds x {a.steps} steps = {len(seeds)*a.steps} updates", flush=True)
-        for index, seed in enumerate(seeds):
-            folder = output/f"seed-{seed}"
-            print(f"Seed {index+1}/{len(seeds)}: {seed}, {a.steps} updates", flush=True)
-            if shutil.disk_usage(output).free < reserve:
-                raise ValueError("Insufficient estimated space for the next seed trial")
-            folder.mkdir()
-            dest = folder/"checkpoints"
-            dest.mkdir()
-            copy = dest/"minima.bpe"
-            shutil.copyfile(tokenizer, copy)
-            if sha256(copy) != fingerprint:
-                raise ValueError("Selected tokenizer changed during seed screening")
-            cmd = common.copy()
-            cmd[cmd.index("--seed")+1] = str(seed)
-            log, seconds = invoke(cmd + list(map(str, corpora)), folder, a.timeout, env)
-            meta = json.loads((folder/"metrics.csv.meta.json").read_text(encoding="utf-8"))
-            final = record(log, "LEARNING_FINAL_JSON ")
-            perf = record(log, "PERF_TRAIN_JSON ")
-            train = meta["training"]
-            loss = final["validation_loss"]
-            if (meta["resumed"] or train["seed"] != seed or train["initial_step"] != 0
-                    or final["step"] != a.steps or perf["final_step"] != a.steps
-                    or perf["target_tokens"] != a.steps*a.batch*a.sequence*a.accumulation_steps
-                    or final["targets_per_split"] != a.validation_batches*a.batch*a.sequence
-                    or not math.isfinite(loss) or loss < 0 or "Checkpoint round-trip: PASS" not in log
-                    or sha256(copy) != fingerprint or not (dest/"minima.model").is_file()):
-                raise ValueError(f"Incomplete or inconsistent seed trial {seed}")
-            # Only the initialization and training sampling seed may differ.
-            matched = (train["threads"], identity(dict(meta, training=dict(train, seed=None))))
-            if reference is None:
-                reference = matched
-                report["validation_token_hash"] = meta["validation_token_hash"]
-            elif matched != reference:
-                raise ValueError("Seed trials used different training or validation settings")
-            retained = {row["seed"] for row in rows[:4]} | {seed}
-            rows.append(dict(seed=seed, validation_loss=loss, seconds=seconds))
-            rows.sort(key=lambda row: (row["validation_loss"], row["seed"]))
-            # Only discard private copies that just fell outside the running top four.
-            for loser in retained - {row["seed"] for row in rows[:4]}:
-                shutil.rmtree(output/f"seed-{loser}"/"checkpoints")
-            save()
-            print(f"  validation loss {loss:.7f}", flush=True)
+        print(f"Draw ID {draw_id}: {len(seeds)} seeds, {len(plan)} rounds, {cost} updates", flush=True)
+        for number, (count, target, keep) in enumerate(plan, 1):
+            reference = None
+            delta = target-previous
+            rows = []
+            report["results"] = rows
+            report["rounds"].append(dict(step=target, count=count, keep=keep, results=rows))
+            print(f"Round {number}: {count} seeds to step {target}, keep {keep}", flush=True)
+            for index, seed in enumerate(seeds):
+                folder = output/f"seed-{seed}"
+                print(f"Seed {index+1}/{len(seeds)}: {seed}, {delta} updates", flush=True)
+                if shutil.disk_usage(output).free < reserve:
+                    raise ValueError("Insufficient estimated space for the next seed trial")
+                if not previous:
+                    folder.mkdir()
+                dest = folder/"checkpoints"
+                if not previous:
+                    dest.mkdir()
+                copy = dest/"minima.bpe"
+                if not previous:
+                    shutil.copyfile(tokenizer, copy)
+                if sha256(copy) != fingerprint:
+                    raise ValueError("Selected tokenizer changed during seed screening")
+                cmd = common.copy()
+                work = folder
+                if previous:
+                    if sha256(dest/"minima.model") != checkpoints[seed]:
+                        raise ValueError("Surviving checkpoint changed between rounds")
+                    cmd[cmd.index("--use-existing-tokenizer")] = "--resume"
+                    cmd.extend(["--checkpoint-dir", str(dest)])
+                    work = folder/f"round-{number}"
+                    work.mkdir()
+                for flag in ("--steps","--log-interval","--validation-interval","--checkpoint-interval"):
+                    cmd[cmd.index(flag)+1] = str(delta)
+                cmd[cmd.index("--seed")+1] = str(seed)
+                log, seconds = invoke(cmd + list(map(str, corpora)), work, a.timeout, env)
+                meta = json.loads((work/"metrics.csv.meta.json").read_text(encoding="utf-8"))
+                final = record(log, "LEARNING_FINAL_JSON ")
+                perf = record(log, "PERF_TRAIN_JSON ")
+                train = meta["training"]
+                loss = final["validation_loss"]
+                if (meta["resumed"] != bool(previous) or train["seed"] != seed or train["initial_step"] != previous
+                        or final["step"] != target or perf["final_step"] != target
+                        or perf["target_tokens"] != delta*a.batch*a.sequence*a.accumulation_steps
+                        or final["targets_per_split"] != a.validation_batches*a.batch*a.sequence
+                        or not math.isfinite(loss) or loss < 0 or "Checkpoint round-trip: PASS" not in log
+                        or sha256(copy) != fingerprint or not (dest/"minima.model").is_file()):
+                    raise ValueError(f"Incomplete or inconsistent seed trial {seed}")
+                # Only the initialization and training sampling seed may differ.
+                matched = (train["threads"], identity(dict(meta, training=dict(train, seed=None))))
+                if reference is None:
+                    reference = matched
+                    report["validation_token_hash"] = meta["validation_token_hash"]
+                elif matched != reference:
+                    raise ValueError("Seed trials used different training or validation settings")
+                retained = {row["seed"] for row in rows[:keep]} | {seed}
+                if meta["validation_token_hash"] != report.setdefault("heldout",meta["validation_token_hash"]):
+                    raise ValueError("Validation partition changed between rounds")
+                checkpoints[seed] = sha256(dest/"minima.model")
+                report["completed_updates"] += delta
+                rows.append(dict(seed=seed, validation_loss=loss, seconds=seconds,
+                                 step=target, checkpoint_sha256=checkpoints[seed]))
+                rows.sort(key=lambda row: (row["validation_loss"], row["seed"]))
+                # Only discard private copies that just fell outside the current shortlist.
+                for loser in retained - {row["seed"] for row in rows[:keep]}:
+                    shutil.rmtree(output/f"seed-{loser}"/"checkpoints")
+                save()
+                print(f"  validation loss {loss:.7f}", flush=True)
 
+            seeds = [row["seed"] for row in rows[:keep]]
+            report["rounds"][-1]["survivors"] = seeds
+            previous = target
+            save()
         if (sha256(tokenizer) != fingerprint or sha256(a.exe) != binary_hash or
                 any(sha256(Path(s["path"])) != s["sha256"] for s in sources)):
             raise ValueError("Inputs changed during seed screening")
@@ -326,6 +371,7 @@ def main() -> int:
     p.add_argument("--machine-notes", default="",
                    help="power mode, cooling, temperatures, background load")
     p.add_argument("--seed-screen", type=Path, help="Screen random fresh seeds using this existing minima.bpe")
+    p.add_argument("--tournament", action="store_true", help="Halve seed pool and continue surviving checkpoints")
     p.add_argument("--seed-count", type=int, help="Distinct fresh seeds to screen (1-1024, default 8)")
     p.add_argument("--draw-id", type=int, help="Replay a seed draw (default: new random draw)")
     p.add_argument("--screen-threads", type=int, default=8)
@@ -334,7 +380,7 @@ def main() -> int:
     p.add_argument("--lr-schedule", choices=("constant","cosine"), default="cosine")
     p.add_argument("--validation-batches", type=int, default=8)
     a = p.parse_args()
-    if not a.seed_screen and (a.seed_count is not None or a.draw_id is not None):
+    if not a.seed_screen and (a.tournament or a.seed_count is not None or a.draw_id is not None):
         p.error("--seed-count and --draw-id require --seed-screen")
     if a.seed_screen:
         if a.seed_count is None:

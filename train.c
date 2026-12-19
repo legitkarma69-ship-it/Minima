@@ -663,6 +663,8 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     double profile_validation_seconds = 0.0;
     double profile_checkpoint_seconds = 0.0;
     double stage_started = 0.0;
+    GradientWindow observed={0};
+    GradientWindow* window=opt->adaptive_clip?&opt->gradients:&observed;
     double gradient_norm_sum = 0.0;
     double gradient_norm_max = 0.0;
     int gradient_norm_count = 0;
@@ -770,10 +772,13 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         stage_started = now_seconds();
         minima_kernel_profile_active = options.profile_kernels;
         bool gradient_was_clipped = false;
+        double median=0, p90=0;
+        const float suggested=gradient_limit(window,options.grad_clip_norm,&median,&p90);
+        const float limit=opt->adaptive_clip?suggested:options.grad_clip_norm;
         double gradient_norm;
         MINIMA_PROFILE_KERNEL(KP_GRADIENT_CLIP,
             gradient_norm = gradients_clip_global_norm(grads, model,
-                options.grad_clip_norm, &gradient_was_clipped));
+                limit, &gradient_was_clipped));
         minima_kernel_profile_active = false;
         profile_backward_seconds += now_seconds() - stage_started;
         if (!isfinite(gradient_norm)) {
@@ -824,6 +829,14 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
         window_hash = next_hash;
         opt->accounting = next_accounting;
         profile_optimizer_seconds += now_seconds() - stage_started;
+        if (gradient_metrics || opt->adaptive_clip) {
+            int spike=window->count>=8 && median>0 && gradient_norm>5*median;
+            int small=window->count>=8 && median>0 && gradient_norm<median*0.01;
+            if (sample_gradients || spike || small)
+                printf("GRADIENT_HEALTH_JSON {\"step\":%lld,\"prior_count\":%u,\"median\":%.9g,\"p90\":%.9g,\"norm\":%.9g,\"limit\":%.9g,\"spike\":%d,\"low\":%d}\n",
+                    (long long)opt->step,window->count,median,p90,gradient_norm,limit,spike,small);
+            gradient_record(window,gradient_norm);
+        }
         if(gradient_was_clipped) ++segment_clipped_steps;
         if(sample_gradients) {
             last_gradient_sample=opt->step;
@@ -838,11 +851,13 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
                 const double un=sqrt(update_stats.update_sq[i]);
                 printf("  %s %d: weights L2 %.6g | grads L2 %.6g | update L2 %.6g | %zu parameters",
                     name,layer,wn,gn,un,group->parameters);
+                if(wn>0 && (gn/wn<1e-10 || gn/wn>1e2))
+                    printf(" | gradient/weight outlier %.6g",gn/wn);
                 if(wn>0.0) printf(" | update/weight %.6g\n",un/wn);
                 else printf(" | update/weight undefined (zero weight norm)\n");
                 if(fprintf(gradient_metrics,"%lld,%s,%d,%zu,%.17g,%.17g,%.17g,%d,%.9g,%lld,%lld,%.17g,",
                     (long long)opt->step,name,layer,group->parameters,wn,gn,gradient_norm,
-                    gradient_was_clipped?1:0,options.grad_clip_norm,
+                    gradient_was_clipped?1:0,limit,
                     (long long)segment_clipped_steps,committed,un)<0 ||
                     (wn>0.0 && fprintf(gradient_metrics,"%.17g",un/wn)<0) ||
                     fputc('\n',gradient_metrics)==EOF)

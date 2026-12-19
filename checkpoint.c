@@ -13,6 +13,8 @@
 #define CHECKPOINT_MAGIC_V4 "MINIMA04"
 #define CHECKPOINT_MAGIC_V5 "MINIMA05"
 #define CHECKPOINT_MAGIC_V6 "MINIMA06"
+#define CHECKPOINT_MAGIC_V9 "MINIMA09"
+#define CHECKPOINT_VERSION_V9 9u
 #define CHECKPOINT_MAGIC_V8 "MINIMA08"
 #define CHECKPOINT_MAGIC_V7 "MINIMA07"
 #define CHECKPOINT_VERSION_V4 4u
@@ -229,6 +231,7 @@ bool checkpoint_save(const char* path, const Model* model, const Optim* opt,
 #undef CHECK_MODEL_FINITE
 #undef CHECK_OPT_FINITE
 
+    if (opt->adaptive_clip && (!opt->training_identity || !gradient_window_valid(&opt->gradients))) return false;
     char temp_path[1024];
     const int path_len = snprintf(temp_path, sizeof(temp_path), "%s.tmp", path);
     if (path_len < 0 || (size_t)path_len >= sizeof(temp_path))
@@ -238,8 +241,8 @@ bool checkpoint_save(const char* path, const Model* model, const Optim* opt,
     if (!f) return false;
 
     const bool bound = opt->training_identity != 0;
-    const char* magic = bound ? CHECKPOINT_MAGIC_V8 : CHECKPOINT_MAGIC_V6;
-    uint32_t version = bound ? CHECKPOINT_VERSION_V8 : CHECKPOINT_VERSION_V6;
+    const char* magic = opt->adaptive_clip ? CHECKPOINT_MAGIC_V9 : bound ? CHECKPOINT_MAGIC_V8 : CHECKPOINT_MAGIC_V6;
+    uint32_t version = opt->adaptive_clip ? CHECKPOINT_VERSION_V9 : bound ? CHECKPOINT_VERSION_V8 : CHECKPOINT_VERSION_V6;
     uint32_t dims[6] = {
         (uint32_t)model->vocab_size, (uint32_t)model->dim,
         (uint32_t)model->n_layers, (uint32_t)model->n_heads,
@@ -275,6 +278,11 @@ bool checkpoint_save(const char* path, const Model* model, const Optim* opt,
         !write_bytes(f,&opt->accounting.uncounted_steps,sizeof(uint64_t),1) ||
         !write_bytes(f,opt->accounting.source_targets,sizeof(uint64_t),ACCOUNTING_SOURCES))) goto fail;
     if (bound && !write_bytes(f, &opt->training_identity, sizeof(uint64_t), 1)) goto fail;
+
+    if (opt->adaptive_clip &&
+        (!write_bytes(f,&opt->gradients.count,sizeof(uint32_t),1) ||
+         !write_bytes(f,&opt->gradients.next,sizeof(uint32_t),1) ||
+         !write_bytes(f,opt->gradients.norm,sizeof(double),MINIMA_NORMS))) goto fail;
 
     /* Hash the complete serialized header and payload before appending the hash. */
     if (fflush(f) != 0) goto fail;
@@ -329,6 +337,7 @@ bool checkpoint_read_tokenizer_hash(const char* path, uint64_t* hash_out) {
             (version == CHECKPOINT_VERSION_V5 && memcmp(magic, CHECKPOINT_MAGIC_V5, 8) == 0) ||
             (version == CHECKPOINT_VERSION_V6 && memcmp(magic, CHECKPOINT_MAGIC_V6, 8) == 0) ||
             (version == CHECKPOINT_VERSION_V7 && memcmp(magic, CHECKPOINT_MAGIC_V7, 8) == 0) ||
+            (version == CHECKPOINT_VERSION_V9 && memcmp(magic,CHECKPOINT_MAGIC_V9,8)==0) ||
             (version == CHECKPOINT_VERSION_V8 && memcmp(magic, CHECKPOINT_MAGIC_V8, 8) == 0);
     }
     if (ok) ok = fseek(f, 60L, SEEK_SET) == 0 &&
@@ -351,8 +360,9 @@ bool checkpoint_read_optimizer_type(const char* path, OptimizerType* type_out) {
     if (ok && version == CHECKPOINT_VERSION_V4) {
         ok = memcmp(magic, CHECKPOINT_MAGIC_V4, sizeof(magic)) == 0;
     } else if (ok && (version == CHECKPOINT_VERSION_V5 ||
-            version == CHECKPOINT_VERSION_V6 || version == CHECKPOINT_VERSION_V7 || version == CHECKPOINT_VERSION_V8)) {
-        const char* expected_magic = version == CHECKPOINT_VERSION_V8 ? CHECKPOINT_MAGIC_V8 :
+            version == CHECKPOINT_VERSION_V6 || version == CHECKPOINT_VERSION_V7 || version == CHECKPOINT_VERSION_V8 || version == CHECKPOINT_VERSION_V9)) {
+        const char* expected_magic = version == CHECKPOINT_VERSION_V9 ? CHECKPOINT_MAGIC_V9 :
+            version == CHECKPOINT_VERSION_V8 ? CHECKPOINT_MAGIC_V8 :
             version == CHECKPOINT_VERSION_V7 ? CHECKPOINT_MAGIC_V7 :
             (version == CHECKPOINT_VERSION_V6 ? CHECKPOINT_MAGIC_V6 : CHECKPOINT_MAGIC_V5);
         ok = memcmp(magic, expected_magic, sizeof(magic)) == 0;
@@ -459,6 +469,7 @@ static bool checkpoint_read(const char* path, Model* model, Optim* opt,
             memcmp(magic, CHECKPOINT_MAGIC_V6, sizeof(magic)) == 0) ||
           (version == CHECKPOINT_VERSION_V7 &&
             memcmp(magic, CHECKPOINT_MAGIC_V7, sizeof(magic)) == 0) ||
+          (version == CHECKPOINT_VERSION_V9 && memcmp(magic,CHECKPOINT_MAGIC_V9,sizeof(magic))==0) ||
           (version == CHECKPOINT_VERSION_V8 &&
             memcmp(magic, CHECKPOINT_MAGIC_V8, sizeof(magic)) == 0)))
         goto fail;
@@ -480,7 +491,7 @@ static bool checkpoint_read(const char* path, Model* model, Optim* opt,
         !read_bytes(f, &schedule_type, sizeof(int32_t), 1))
         goto fail;
     if ((version == CHECKPOINT_VERSION_V5 ||
-            version == CHECKPOINT_VERSION_V6 || version == CHECKPOINT_VERSION_V7 || version == CHECKPOINT_VERSION_V8) &&
+            version == CHECKPOINT_VERSION_V6 || version == CHECKPOINT_VERSION_V7 || version == CHECKPOINT_VERSION_V8 || version == CHECKPOINT_VERSION_V9) &&
         !read_bytes(f, &saved_optimizer_type, sizeof(saved_optimizer_type), 1))
         goto fail;
     if (saved_optimizer_type != (int32_t)opt->type) goto fail;
@@ -511,7 +522,7 @@ static bool checkpoint_read(const char* path, Model* model, Optim* opt,
     uint64_t training_identity = 0;
     TrainingAccounting accounting={0};
     accounting.uncounted_steps=(uint64_t)step;
-    if(version==CHECKPOINT_VERSION_V8 &&
+    if(version>=CHECKPOINT_VERSION_V8 &&
         (!read_bytes(f,&accounting.counted_targets,sizeof(uint64_t),1) ||
          !read_bytes(f,&accounting.uncounted_steps,sizeof(uint64_t),1) ||
          !read_bytes(f,accounting.source_targets,sizeof(uint64_t),ACCOUNTING_SOURCES) ||
@@ -519,7 +530,13 @@ static bool checkpoint_read(const char* path, Model* model, Optim* opt,
     if (version >= CHECKPOINT_VERSION_V7 &&
         (!read_bytes(f, &training_identity, sizeof(training_identity), 1) || !training_identity))
         goto fail;
-    if (version == CHECKPOINT_VERSION_V6 || version == CHECKPOINT_VERSION_V7 || version == CHECKPOINT_VERSION_V8) {
+    GradientWindow gradients={0};
+    if (version==CHECKPOINT_VERSION_V9 &&
+        (!read_bytes(f,&gradients.count,sizeof(uint32_t),1) ||
+         !read_bytes(f,&gradients.next,sizeof(uint32_t),1) ||
+         !read_bytes(f,gradients.norm,sizeof(double),MINIMA_NORMS) ||
+         !gradient_window_valid(&gradients) || gradients.count>step)) goto fail;
+    if (version == CHECKPOINT_VERSION_V6 || version == CHECKPOINT_VERSION_V7 || version == CHECKPOINT_VERSION_V8 || version == CHECKPOINT_VERSION_V9) {
         uint64_t expected_checkpoint_hash = 0;
         const __int64 checkpoint_end = _ftelli64(f);
         if (checkpoint_end < (__int64)CHECKPOINT_V6_PAYLOAD_OFFSET ||
@@ -563,6 +580,8 @@ static bool checkpoint_read(const char* path, Model* model, Optim* opt,
     opt->step = step;
     opt->training_identity = training_identity;
     opt->accounting = accounting;
+    opt->adaptive_clip=version==CHECKPOINT_VERSION_V9;
+    opt->gradients=gradients;
     rng->state = rng_state ? rng_state : 0x123456789abcdef0ULL;
     opt->lr = lr;
     opt->beta1 = beta1;

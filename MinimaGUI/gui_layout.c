@@ -37,7 +37,7 @@ static BOOL is_tools_page_control(HWND child) {
     const int id = GetDlgCtrlID(child);
     return (id >= IDC_PREFLIGHT && id <= IDC_TOOLS_CANCEL) ||
         (id >= IDC_CHECKPOINT_PATH_LABEL && id <= IDC_QUEUE_REJECT) ||
-        (id >= IDC_CPU_BACKEND_SELECT && id <= IDC_CPU_TUNE);
+        (id >= IDC_CPU_BACKEND_SELECT && id <= IDC_ADAPTIVE);
 }
 
 static BOOL CALLBACK apply_page_visibility(HWND child, LPARAM page_parameter) {
@@ -285,8 +285,10 @@ void gui_layout_layout_controls(HWND hwnd) {
         place(GetDlgItem(hwnd,IDC_EXPANDED_VALIDATION),pad+scale_px(520),scale_px(158),scale_px(184),scale_px(32));
         place(GetDlgItem(hwnd,IDC_SOURCE_WINDOWS_LABEL),pad+scale_px(714),scale_px(164),scale_px(126),scale_px(20));
         place(GetDlgItem(hwnd,IDC_SOURCE_WINDOWS),pad+scale_px(842),scale_px(160),scale_px(68),scale_px(26));
-        place(GetDlgItem(hwnd,IDC_ALLOW_CHANGE),pad+scale_px(16),scale_px(208),scale_px(538),scale_px(24));
-        place(GetDlgItem(hwnd,IDC_REUSE_TOKENIZER),pad+scale_px(16),scale_px(244),scale_px(538),scale_px(24));
+        place(GetDlgItem(hwnd,IDC_ALLOW_CHANGE),pad+scale_px(16),scale_px(208),scale_px(324),scale_px(24));
+        place(GetDlgItem(hwnd,IDC_REUSE_TOKENIZER),pad+scale_px(16),scale_px(244),scale_px(324),scale_px(24));
+        place(GetDlgItem(hwnd,IDC_ADAPTIVE),pad+scale_px(346),scale_px(208),scale_px(210),scale_px(24));
+        place(GetDlgItem(hwnd,IDC_TOURNAMENT),pad+scale_px(346),scale_px(244),scale_px(210),scale_px(24));
         place(GetDlgItem(hwnd,IDC_EXTEND_LABEL),pad+scale_px(562),scale_px(210),scale_px(230),scale_px(22));
         place(GetDlgItem(hwnd,IDC_EXTEND_STEPS),pad+scale_px(798),scale_px(205),scale_px(112),scale_px(26));
         place(GetDlgItem(hwnd,IDC_EXTEND_PERCENT_LABEL),pad+scale_px(562),scale_px(246),scale_px(230),scale_px(22));

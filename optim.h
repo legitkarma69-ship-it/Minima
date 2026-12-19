@@ -3,6 +3,7 @@
 
 #include "model.h"
 #include "arena.h"
+#include "gradient_policy.h"
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -34,6 +35,8 @@ typedef struct {
     /* Zero denotes legacy/unknown provenance; otherwise bound to training inputs. */
     uint64_t training_identity;
     TrainingAccounting accounting;
+    bool adaptive_clip;
+    GradientWindow gradients;
 
     /* Persisted schedule configuration, indexed by global optimizer step. */
     float schedule_base_lr;

@@ -71,7 +71,7 @@ def resolve_checkpoint_pair(workdir: Path, checkpoint_dir: Path | None = None) -
     model = directory / "minima.model"
     with model.open("rb") as f:
         header = f.read(68)
-    if len(header) != 68 or header[:8] not in (b"MINIMA04", b"MINIMA05", b"MINIMA06", b"MINIMA07", b"MINIMA08"):
+    if len(header) != 68 or header[:8] not in (b"MINIMA04", b"MINIMA05", b"MINIMA06", b"MINIMA07", b"MINIMA08", b"MINIMA09"):
         raise ValueError("invalid primary checkpoint header; repair it before evaluation")
     version = struct.unpack_from("<I", header, 8)[0]
     if version != int(header[6:8]):

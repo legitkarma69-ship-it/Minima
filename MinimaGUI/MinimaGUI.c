@@ -691,6 +691,8 @@ static void set_running(BOOL running) {
     EnableWindow(GetDlgItem(g_window,IDC_BASIC_DEFAULTS),!running);
     EnableWindow(GetDlgItem(g_window,IDC_MODEL_PRESET),!running);
     EnableWindow(GetDlgItem(g_window,IDC_CPU_BACKEND_SELECT),!running);
+    EnableWindow(GetDlgItem(g_window,IDC_TOURNAMENT),!running);
+    EnableWindow(GetDlgItem(g_window,IDC_ADAPTIVE),!running);
     EnableWindow(GetDlgItem(g_window,IDC_CPU_TUNE),!running);
     EnableWindow(GetDlgItem(g_window,IDC_PROFILE_KERNELS),!running);
     EnableWindow(GetDlgItem(g_window,IDC_EXPANDED_VALIDATION),!running);
@@ -1611,6 +1613,8 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
         }
         if(training && SendDlgItemMessageW(g_window,IDC_GRADIENT_DIAGNOSTICS,BM_GETCHECK,0,0)==BST_CHECKED)
             wcscat_s(command,_countof(command),L" --gradient-diagnostics");
+        if(training && SendDlgItemMessageW(g_window,IDC_ADAPTIVE,BM_GETCHECK,0,0)==BST_CHECKED)
+            wcscat_s(command,_countof(command),L" --adaptive-clip");
         if(training && SendDlgItemMessageW(g_window,IDC_CPU_TUNE,BM_GETCHECK,0,0)==BST_CHECKED) {
             if(SendDlgItemMessageW(g_window,IDC_CPU_BACKEND_SELECT,CB_GETCURSEL,0,0)!=0) {
                 MessageBoxW(g_window,L"Choose auto as the CPU backend or turn off CPU tuning on Tools.",L"CPU tuning",MB_ICONWARNING);
@@ -2098,7 +2102,11 @@ static void start_g6_utility(int action) {
         !append_argument(command,_countof(command),output)) goto invalid;
     if (resuming && !append_argument(command,_countof(command),L"--resume-search")) goto invalid;
     if (evidence) {
-        wchar_t runs[MAX_PATH];
+        wchar_t runs[MAX_PATH], history_metrics[MAX_PATH];
+        if (!selected_metrics_path(history_metrics,_countof(history_metrics)) ||
+            !append_argument(command,_countof(command),L"--open-history") ||
+            !append_argument(command,_countof(command),L"--metrics") ||
+            !append_argument(command,_countof(command),history_metrics)) goto invalid;
         if (_snwprintf_s(runs,_countof(runs),_TRUNCATE,L"%s\\runs",root)<0 ||
             !append_argument(command,_countof(command),L"--runs-root") ||
             !append_argument(command,_countof(command),runs)) goto invalid;
@@ -2117,6 +2125,8 @@ static void start_g6_utility(int action) {
            !append_option(command,_countof(command),L"--accumulation-steps",g_accumulation_steps) ||
            !append_option(command,_countof(command),L"--sequence",g_sequence_length) ||
            !append_combo_option(command,_countof(command),L"--corpus-mix",g_corpus_mix)) goto invalid;
+        if (action==IDC_CLIP_LAB && SendDlgItemMessageW(g_window,IDC_ADAPTIVE,BM_GETCHECK,0,0)==BST_CHECKED &&
+            !append_argument(command,_countof(command),L"--adaptive-pair")) goto invalid;
         if (clip_lab || expanded) {
             wchar_t selected[MAX_PATH];
             DWORD steps = 0;
@@ -2146,6 +2156,8 @@ static void start_g6_utility(int action) {
                 !append_option(command,_countof(command),L"--threads",g_threads)) goto invalid;
         } else {
             if (screening) {
+                if (SendDlgItemMessageW(g_window,IDC_TOURNAMENT,BM_GETCHECK,0,0)==BST_CHECKED &&
+                    !append_argument(command,_countof(command),L"--tournament")) goto invalid;
                 wchar_t bpe[MAX_PATH];
                 DWORD seeds, steps, horizon, draw;
                 HWND draw_edit=GetDlgItem(g_window,IDC_DRAW_ID);
@@ -2681,7 +2693,7 @@ static const ToolDefault preset_tools[] = {
 };
 static const int preset_checks[] = {
     IDC_ALLOW_CHANGE, IDC_REUSE_TOKENIZER, IDC_LEARNING_BASELINE,
-    IDC_GRADIENT_DIAGNOSTICS, IDC_PROFILE_KERNELS, IDC_CPU_TUNE
+    IDC_GRADIENT_DIAGNOSTICS, IDC_PROFILE_KERNELS, IDC_CPU_TUNE, IDC_ADAPTIVE, IDC_TOURNAMENT
 };
 
 static void apply_preset_settings(HWND hwnd, const ModelPreset* p) {
@@ -2783,12 +2795,12 @@ static void create_controls(HWND hwnd) {
     CreateWindowW(L"BUTTON",L"Resource preflight",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_PREFLIGHT,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Run diagnostics",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_DIAGNOSTICS,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Cancel utility",WS_CHILD|WS_TABSTOP|WS_DISABLED,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_TOOLS_CANCEL,NULL,NULL);
-    CreateWindowW(L"BUTTON",L"Allow intentional training input change on next resume",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_ALLOW_CHANGE,NULL,NULL);
+    CreateWindowW(L"BUTTON",L"Allow changed inputs on resume",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_ALLOW_CHANGE,NULL,NULL);
     CreateWindowW(L"STATIC",L"Extend by steps (0 = off)",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_EXTEND_LABEL,NULL,NULL);
     CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"0",WS_CHILD|WS_TABSTOP|ES_NUMBER,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_EXTEND_STEPS,NULL,NULL);
     CreateWindowW(L"STATIC",L"Peak (% of saved base LR)",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_EXTEND_PERCENT_LABEL,NULL,NULL);
     CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"10",WS_CHILD|WS_TABSTOP|ES_NUMBER,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_EXTEND_PERCENT,NULL,NULL);
-    CreateWindowW(L"BUTTON",L"Use active tokenizer for fresh training (explicit override)",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_REUSE_TOKENIZER,NULL,NULL);
+    CreateWindowW(L"BUTTON",L"Reuse tokenizer for fresh training",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_REUSE_TOKENIZER,NULL,NULL);
     CreateWindowW(L"STATIC",L"Lab prompt",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LAB_PROMPT_LABEL,NULL,NULL);
     g_lab_prompt=CreateWindowW(L"EDIT",L"",WS_CHILD|WS_BORDER|WS_TABSTOP|ES_AUTOHSCROLL,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LAB_PROMPT,NULL,NULL);
     CreateWindowW(L"STATIC",L"Checkpoint folder (optional)",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_CHECKPOINT_PATH_LABEL,NULL,NULL);
@@ -2813,6 +2825,8 @@ static void create_controls(HWND hwnd) {
     CreateWindowW(L"STATIC",L"Training minutes (0 = unlimited)",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LIMIT_LABEL,NULL,NULL);
     CreateWindowW(L"EDIT",L"0",WS_CHILD|WS_TABSTOP|WS_BORDER|ES_NUMBER,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_LIMIT_MINUTES,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Gradient diagnostics",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_GRADIENT_DIAGNOSTICS,NULL,NULL);
+    CreateWindowW(L"BUTTON",L"Adaptive clipping",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_ADAPTIVE,NULL,NULL);
+    CreateWindowW(L"BUTTON",L"Seed tournament",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_TOURNAMENT,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Tune CPU for training",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_CPU_TUNE,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Profile training kernels (training / benchmark)",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_PROFILE_KERNELS,NULL,NULL);
     CreateWindowW(L"STATIC",L"Thread sweep",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_BENCHMARK_THREADS_LABEL,NULL,NULL);
@@ -2844,7 +2858,7 @@ static void create_controls(HWND hwnd) {
     CreateWindowW(L"BUTTON",L"Compare clipping",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_CLIP_LAB,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Run G6 benchmark",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_BENCHMARK_RUN,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Open experiment reports",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_BENCHMARK_REPORTS,NULL,NULL);
-    CreateWindowW(L"BUTTON",L"Build evidence report",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_EVIDENCE_REPORT,NULL,NULL);
+    CreateWindowW(L"BUTTON",L"History + evidence",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_EVIDENCE_REPORT,NULL,NULL);
     CreateWindowW(L"STATIC",L"Queue label",WS_CHILD,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_QUEUE_LABEL,NULL,NULL);
     CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"Experiment",WS_CHILD|WS_TABSTOP|ES_AUTOHSCROLL,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_QUEUE_LABEL_EDIT,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Queue current training",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_QUEUE_ADD,NULL,NULL);
@@ -2992,6 +3006,8 @@ static void create_controls(HWND hwnd) {
         add_tooltip(GetDlgItem(hwnd,IDC_CLIP_LAB),L"Runs Trial steps per threshold on copies of the selected checkpoint. Uses the original batch, accumulation, sequence, clip and corpus settings. Fixed LR = 10% of saved base LR.");
         add_tooltip(GetDlgItem(hwnd,IDC_LIMIT_MINUTES),L"Direct training and resume only. Includes pauses. Stops between updates, then saves and evaluates. Set 360 for six hours.");
         add_tooltip(GetDlgItem(hwnd,IDC_GRADIENT_DIAGNOSTICS),L"Sample weight, gradient, update, activation and attention statistics. See Logs and the .gradients.csv, .activations.csv and .attention.csv companions. Training only, off by default.");
+        add_tooltip(GetDlgItem(hwnd,IDC_TOURNAMENT),L"Screen seeds in rounds. Keep half and continue to four finalists. Seed steps sets the first round. Total steps caps the last.");
+        add_tooltip(GetDlgItem(hwnd,IDC_ADAPTIVE),L"Train with rolling p90 clipping and V9 checkpoints. Compare clipping runs a fixed vs adaptive pair from V8 (9+ trial steps).");
         add_tooltip(GetDlgItem(hwnd,IDC_CPU_TUNE),L"Direct training with auto backend on x64 Release. Tests threads up to your setting and kernels including AVX2/FMA. May change rounding on each launch, including resume.");
         add_tooltip(GetDlgItem(hwnd,IDC_PROFILE_KERNELS),L"Opt-in kernel timings for ordinary training and G6. Adds timing overhead; turn off for uninstrumented throughput. Does not affect chat, preflight, diagnostics or queue jobs.");
         add_tooltip(GetDlgItem(hwnd, IDC_SAVE_NOW), L"Request a checkpoint at the next optimizer update.");
@@ -3017,7 +3033,7 @@ static void create_controls(HWND hwnd) {
         g_main_tabs,g_clear_chat,g_clear_logs,g_compare_runs_button,g_lab_prompt,
         GetDlgItem(hwnd,IDC_PREFLIGHT),GetDlgItem(hwnd,IDC_DIAGNOSTICS),GetDlgItem(hwnd,IDC_EXPANDED_VALIDATION),GetDlgItem(hwnd,IDC_SOURCE_WINDOWS),GetDlgItem(hwnd,IDC_EXTEND_STEPS),GetDlgItem(hwnd,IDC_EXTEND_PERCENT),GetDlgItem(hwnd,IDC_TOOLS_CANCEL),GetDlgItem(hwnd,IDC_ALLOW_CHANGE),GetDlgItem(hwnd,IDC_REUSE_TOKENIZER),g_checkpoint_directory,g_metrics_file,
         GetDlgItem(hwnd,IDC_LEARNING_BASELINE),GetDlgItem(hwnd,IDC_LEARNING_LAB),GetDlgItem(hwnd,IDC_LEARNING_REPORTS),GetDlgItem(hwnd,IDC_BEHAVIOR_REPORTS),
-        GetDlgItem(hwnd,IDC_CPU_TUNE),GetDlgItem(hwnd,IDC_CPU_BACKEND_SELECT),GetDlgItem(hwnd,IDC_PROFILE_KERNELS),GetDlgItem(hwnd,IDC_GRADIENT_DIAGNOSTICS),GetDlgItem(hwnd,IDC_LIMIT_MINUTES),
+        GetDlgItem(hwnd,IDC_ADAPTIVE),GetDlgItem(hwnd,IDC_TOURNAMENT),GetDlgItem(hwnd,IDC_CPU_TUNE),GetDlgItem(hwnd,IDC_CPU_BACKEND_SELECT),GetDlgItem(hwnd,IDC_PROFILE_KERNELS),GetDlgItem(hwnd,IDC_GRADIENT_DIAGNOSTICS),GetDlgItem(hwnd,IDC_LIMIT_MINUTES),
         GetDlgItem(hwnd,IDC_BENCHMARK_THREADS),GetDlgItem(hwnd,IDC_BENCHMARK_STEPS),GetDlgItem(hwnd,IDC_BENCHMARK_REPEATS),GetDlgItem(hwnd,IDC_BENCHMARK_RUN),GetDlgItem(hwnd,IDC_CLIP_LAB),GetDlgItem(hwnd,IDC_SEARCH_BUDGET),GetDlgItem(hwnd,IDC_SEARCH_SEEDS),GetDlgItem(hwnd,IDC_RESUME_SEARCH),GetDlgItem(hwnd,IDC_SCREEN_COUNT),GetDlgItem(hwnd,IDC_SCREEN_STEPS),GetDlgItem(hwnd,IDC_DRAW_ID),GetDlgItem(hwnd,IDC_SEED_SCREEN),GetDlgItem(hwnd,IDC_STAGED_SEARCH),GetDlgItem(hwnd,IDC_JOINT_LAB),GetDlgItem(hwnd,IDC_LR_LAB),GetDlgItem(hwnd,IDC_LR_HORIZON),GetDlgItem(hwnd,IDC_BENCHMARK_REPORTS),GetDlgItem(hwnd,IDC_EVIDENCE_REPORT),
         GetDlgItem(hwnd,IDC_QUEUE_LABEL_EDIT),GetDlgItem(hwnd,IDC_QUEUE_ADD),GetDlgItem(hwnd,IDC_QUEUE_RUN),GetDlgItem(hwnd,IDC_QUEUE_STATUS),GetDlgItem(hwnd,IDC_QUEUE_FOLDER),GetDlgItem(hwnd,IDC_QUEUE_ID),GetDlgItem(hwnd,IDC_QUEUE_ACCEPT),GetDlgItem(hwnd,IDC_QUEUE_REJECT)
     };
@@ -3656,6 +3672,14 @@ static int gui_self_test(HWND hwnd) {
         test_option(L"--seed-count",L"8") && !test_option(L"--draw-id",NULL) && test_option(L"--total-steps",NULL) &&
         test_option(L"--validation-batches",NULL) && !test_option(L"--thread-sweep",NULL) &&
         !test_option(L"--resume",NULL) && !test_option(L"--profile-kernels",NULL));
+    SendDlgItemMessageW(hwnd,IDC_TOURNAMENT,BM_SETCHECK,BST_CHECKED,0);
+    g_test_command[0]=0;test_click(hwnd,IDC_SEED_SCREEN);
+    REQUIRE_GUI(test_option(L"--tournament",NULL));
+    SendDlgItemMessageW(hwnd,IDC_TOURNAMENT,BM_SETCHECK,BST_UNCHECKED,0);
+    SendDlgItemMessageW(hwnd,IDC_ADAPTIVE,BM_SETCHECK,BST_CHECKED,0);
+    g_test_command[0]=0;test_click(hwnd,IDC_CLIP_LAB);
+    REQUIRE_GUI(test_option(L"--adaptive-pair",NULL));
+    SendDlgItemMessageW(hwnd,IDC_ADAPTIVE,BM_SETCHECK,BST_UNCHECKED,0);
     SetDlgItemTextW(hwnd,IDC_SCREEN_COUNT,L"13");
     SetDlgItemTextW(hwnd,IDC_SCREEN_STEPS,L"37");
     SetDlgItemTextW(hwnd,IDC_DRAW_ID,L"0");

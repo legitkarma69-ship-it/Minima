@@ -98,6 +98,39 @@ def main():
                       "--vocab", "300", "--dim", "32", "--layers", "1", "--heads", "4",
                       "--ffn", "64", "--context", "32", "--sequence", "8", "--batch", "1",
                       "--accumulation-steps", "2", "--output", "seeds"]
+        for name in ("full", "split"):
+            (root/name).mkdir()
+            cmd=base+["--adaptive-clip","--total-steps","12","--checkpoint-dir",name]
+            run(cmd+["--steps","12" if name=="full" else "6","--metrics",name+".csv",str(corpus)])
+            if name=="split":
+                log=run(cmd+["--resume","--steps","6","--metrics","continued.csv",str(corpus)])
+                assert "GRADIENT_HEALTH_JSON " in log
+        assert (root/"full/minima.model").read_bytes()[:8]==b"MINIMA09"
+        assert sha256(root/"full/minima.model")==sha256(root/"split/minima.model")
+        run([sys.executable,str(Path(__file__).with_name("clip_lab.py").resolve()),
+             "--adaptive-pair","--exe",str(exe),"--checkpoint-dir",str(source),"--corpus",str(corpus),
+             "--output","paired","--batch","1","--sequence","8","--accumulation-steps","2",
+             "--validation-batches","2","--threads","1","--steps","10"])
+        paired=json.loads((root/"paired/summary.json").read_text())
+        assert [r["policy"] for r in paired["results"]]==["fixed","adaptive-p90-v1"]
+        tour=screen_cmd[:-1]+["tourney","--draw-id","123","--tournament"]
+        run(tour)
+        data=json.loads((root/"tourney/summary.json").read_text())
+        assert data["completed_updates"]==data["planned_updates"]==41
+        assert [r["step"] for r in data["rounds"]]==[3,8]
+        assert data["selected_seeds"]==[r["seed"] for r in data["rounds"][-1]["results"]]
+        assert len(list((root/"tourney").glob("seed-*/checkpoints/minima.model")))==4
+        import sqlite3
+        for i in range(2):
+            run([sys.executable,str(Path(__file__).with_name("experiment_report.py").resolve()),
+                 "--runs-root","tourney","--history","--output",f"history-{i}"])
+            assert (root/f"history-{i}/history.html").exists()
+            db=sqlite3.connect(root/"tourney/experiments.sqlite3")
+            try:
+                assert db.execute("SELECT count(*) FROM experiments WHERE kind='training'").fetchone()==(11,)
+            finally:
+                db.close()
+        assert inventory()==initial
         run(screen_cmd)
         seeds = root/"seeds"
         report = json.loads((seeds/"summary.json").read_text(encoding="utf-8"))

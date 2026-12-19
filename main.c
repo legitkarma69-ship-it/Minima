@@ -93,6 +93,7 @@ typedef struct {
     bool tokenizer_spread;
     bool tokenizer_only;
     bool preflight_only;
+    bool adaptive_clip;
     bool cpu_tune;
     const char* cpu_backend;
     bool gradient_diagnostics;
@@ -162,6 +163,7 @@ static void print_usage(const char* exe) {
     printf("  --preflight-only (read-only resource estimate; no training or artifact writes)\n");
     printf("  --cpu-backend auto|portable|avx2-forward|avx2-fma (override inherited backend for this process)\n");
     printf("  --gradient-diagnostics (sampled gradient, update, activation and attention diagnostic CSVs)\n");
+    printf("  --adaptive-clip (prior 64 gradient norms, p90 after eight updates)\n");
     printf("  --cpu-tune (training only, auto backend, --threads is a ceiling, may change rounding)\n");
     printf("  --profile-kernels (opt-in training-only kernel wall-time report)\n");
     printf("  --learning-baseline (measure fixed-window loss and top-1 accuracy before/after training)\n");
@@ -334,6 +336,7 @@ static uint64_t training_identity_for(const TrainOptions* options,
         hash = hash_bytes(hash, &options->accumulation_steps, sizeof(options->accumulation_steps));
     hash = hash_bytes(hash, &options->batch_size, sizeof(options->batch_size));
     hash = hash_bytes(hash, &options->sequence_length, sizeof(options->sequence_length));
+    if (options->adaptive_clip) hash=hash_bytes(hash,"adaptive-p90-v1",15);
     hash = hash_bytes(hash, &options->grad_clip_norm, sizeof(options->grad_clip_norm));
     for (size_t i = 0; i < source_count; ++i)
         hash = hash_bytes(hash, &sources[i].weight, sizeof(sources[i].weight));
@@ -388,6 +391,7 @@ static bool write_run_metadata(const char* metrics_path,
         META_PRINT("  \"metrics_policy\": \"expanded-validation-v1\", \"windows_per_source\": %d,\n",options->expanded_windows);
     else META_PRINT("  \"metrics_policy\": \"independent-validation-v1\",\n");
     META_PRINT("  \"time_limit_seconds\": %d,\n",options->time_limit_seconds);
+    META_PRINT("  \"gradient_policy\": \"%s\",\n",optimizer->adaptive_clip?"adaptive-p90-v1":"fixed");
     META_PRINT("  \"gradient_diagnostics\": %s,\n",options->gradient_diagnostics?"true":"false");
     META_PRINT("  \"forward_diagnostics_policy\": %s,\n",options->gradient_diagnostics?"\"cached-forward-v1\"":"null");
     META_PRINT("  \"kernel_profile\": %s,\n  \"cpu_forward_backend\": \"%s\",\n  \"cpu_backward_backend\": \"%s\",\n",
@@ -467,7 +471,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     o->optimizer=OPTIMIZER_ADAMW; o->optimizer_explicit=false;
     o->learning_rate_explicit=false;
     o->total_steps=DEFAULT_TOTAL_STEPS; o->total_steps_explicit=false;
-    o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false; o->allow_training_change=false; o->learning_baseline=false; o->profile_kernels=false; o->time_limit_seconds=0; o->gradient_diagnostics=false; o->cpu_backend=NULL; o->cpu_tune=false;
+    o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false; o->allow_training_change=false; o->learning_baseline=false; o->profile_kernels=false; o->time_limit_seconds=0; o->gradient_diagnostics=false; o->cpu_backend=NULL; o->cpu_tune=false; o->adaptive_clip=false;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
@@ -489,6 +493,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
         else if (strcmp(argv[i], "--allow-training-change") == 0) o->allow_training_change=true;
         else if (strcmp(argv[i], "--preflight-only") == 0) o->preflight_only=true;
         else if (strcmp(argv[i], "--learning-baseline") == 0) o->learning_baseline=true;
+        else if (strcmp(argv[i], "--adaptive-clip") == 0) o->adaptive_clip=true;
         else if (strcmp(argv[i], "--cpu-tune") == 0) o->cpu_tune=true;
         else if (strcmp(argv[i], "--profile-kernels") == 0) o->profile_kernels=true;
         else if (strcmp(argv[i], "--gradient-diagnostics") == 0) o->gradient_diagnostics=true;
@@ -723,6 +728,12 @@ static int parse_arguments(int argc, char** argv, bool* resume,
         die("--time-limit-seconds requires training mode");
     if (o->gradient_diagnostics && (o->chat_mode || o->tokenizer_only || o->preflight_only || *diagnostics_only))
         die("--gradient-diagnostics requires training mode");
+    if (o->adaptive_clip) {
+        if (o->chat_mode || o->preflight_only || o->tokenizer_only || *diagnostics_only ||
+            o->grad_clip_norm<=0 || o->trial_clip==0)
+            die("--adaptive-clip requires training and a positive clip setting");
+        o->gradient_diagnostics=true;
+    }
     if (o->cpu_tune) {
         if (o->chat_mode || o->tokenizer_only || o->preflight_only || *diagnostics_only || o->trial_clip>=0)
             die("--cpu-tune requires ordinary training");
@@ -1528,6 +1539,9 @@ int main(int argc, char** argv) {
         all_ids, train_sources, train_source_count, false);
     const uint64_t validation_token_hash = partition_fingerprint(
         all_ids, train_sources, train_source_count, true);
+    const bool adaptive_trial=options.adaptive_clip && options.trial_clip>=0;
+    if (adaptive_trial) options.adaptive_clip=false; // verify the original fixed-clip parent first
+    opt.adaptive_clip=options.adaptive_clip;
     uint64_t requested_identity = options.chat_mode ? 0 :
         training_identity_for(&options, training_token_hash, validation_token_hash,
             train_sources, train_source_count);
@@ -1591,6 +1605,9 @@ int main(int argc, char** argv) {
             } else printf("Training identity: verified matching checkpoint inputs.\n");
             if(opt.training_identity!=requested_identity)
                 memset(opt.accounting.source_targets,0,sizeof(opt.accounting.source_targets));
+            if (opt.training_identity!=requested_identity)
+                memset(&opt.gradients,0,sizeof(opt.gradients));
+            opt.adaptive_clip=options.adaptive_clip;
             opt.training_identity = requested_identity;
         }
         if ((resume_from_previous || (!options.chat_mode && !diagnostics_only)) &&
@@ -1643,6 +1660,7 @@ int main(int argc, char** argv) {
             rng_seed(&rng,(uint64_t)options.trial_seed);
             printf("Private sampling seed: %d\n",options.trial_seed);
         }
+        options.adaptive_clip=opt.adaptive_clip=adaptive_trial;
         options.grad_clip_norm = options.trial_clip;
         requested_identity = training_identity_for(&options, training_token_hash,
             validation_token_hash, train_sources, train_source_count);
@@ -1841,6 +1859,8 @@ int main(int argc, char** argv) {
     train_run(&model, &opt, &grads, &temp, all_ids,
         train_tokens, validation_tokens, &rng, tokenizer_hash, train_options);
     const int64_t final_step = opt.step;
+    const GradientWindow saved_window=opt.gradients;
+    const bool saved_adaptive=opt.adaptive_clip;
 
     // ------------------------------------------------------------------
     // 8. Tokenizer and checkpoint round-trip regression checks
@@ -1905,6 +1925,7 @@ int main(int argc, char** argv) {
         opt.m_tok_emb[0] != saved_moment ||
         opt.type != optimizer_type ||
         (has_variance ? (!opt.v_tok_emb || opt.v_tok_emb[0] != saved_variance) : opt.v_tok_emb != NULL) ||
+        opt.adaptive_clip!=saved_adaptive || (saved_adaptive && memcmp(&saved_window,&opt.gradients,sizeof(saved_window))) ||
         opt.step != final_step || rng.state != saved_rng_state ||
         opt.schedule_base_lr != saved_schedule_lr ||
         opt.schedule_total_steps != saved_schedule_total ||
