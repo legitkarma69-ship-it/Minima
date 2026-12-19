@@ -145,6 +145,8 @@ def update_history(root, includes, output, query="", metrics=None):
                             for sample in csv.DictReader(stream):
                                 if sample.get("group")=="tied_embedding":
                                     report["last_gradient_sample"]=sample
+                elif meta.get("experiment") in ("corpus","tokenizer","architecture","advisor","assistant"):
+                    kind = "research/"+meta["experiment"]
                 elif "drawn_seeds" in meta:
                     kind = "seed tournament" if meta.get("tournament") else "seed screen"
                 train = meta.get("training",{})

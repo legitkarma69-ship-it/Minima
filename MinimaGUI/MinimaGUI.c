@@ -76,7 +76,7 @@ static BOOL g_chat_send_when_ready;
 static volatile LONG g_running;
 static BOOL g_close_when_done;
 static BOOL g_tokenizer_rebuild_mode;
-static BOOL g_preflight_mode, g_diagnostics_mode, g_learning_lab_mode, g_g6_mode, g_g7_mode, g_queue_running;
+static BOOL g_preflight_mode, g_diagnostics_mode, g_learning_lab_mode, g_research_mode, g_g6_mode, g_g7_mode, g_queue_running;
 static wchar_t g_queue_cancel_path[MAX_PATH];
 static BOOL g_gui_self_test;
 static wchar_t g_test_command[32768];
@@ -1963,6 +1963,7 @@ static void start_python_experiment(wchar_t* command, size_t capacity,
     reset_resource_peaks();
     update_resource_monitor();
     g_chat_mode = FALSE; g_evaluation_mode = TRUE; g_learning_lab_mode=learning_lab; g_g6_mode=benchmark||evidence||kind==6||kind==7||kind==8||kind==9||kind==10||kind==11||kind==12;
+    g_research_mode=kind==12;
     g_g7_mode=queue_utility; g_queue_running=queue_run;
     gui_layout_select_main_page(g_window, (learning_lab||g_g6_mode||g_g7_mode)?4:3); set_running(TRUE);
     EnableWindow(GetDlgItem(g_window, IDC_STOP), FALSE);
@@ -1975,7 +1976,7 @@ static void start_python_experiment(wchar_t* command, size_t capacity,
         if (g_eval_job) { CloseHandle(g_eval_job); g_eval_job = NULL; }
         else TerminateProcess(g_process, 1);
         CloseHandle(g_process); g_process = NULL; CloseHandle(rd);
-        g_evaluation_mode = FALSE; g_learning_lab_mode=FALSE; g_g6_mode=FALSE; g_g7_mode=FALSE; g_queue_running=FALSE; set_running(FALSE);
+        g_evaluation_mode = FALSE; g_learning_lab_mode=FALSE; g_research_mode=FALSE; g_g6_mode=FALSE; g_g7_mode=FALSE; g_queue_running=FALSE; set_running(FALSE);
         MessageBoxW(g_window, L"Could not create evaluation output-reader thread.", L"ProjectMinima", MB_ICONERROR);
     }
 }
@@ -3406,9 +3407,10 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_ENGINE_EXIT: {
         const BOOL was_evaluation = g_evaluation_mode;
         const BOOL was_learning_lab = g_learning_lab_mode;
+        const BOOL was_research=g_research_mode;
         const BOOL was_g6 = g_g6_mode;
         const BOOL was_g7 = g_g7_mode;
-        g_evaluation_mode = FALSE; g_learning_lab_mode=FALSE; g_g6_mode=FALSE; g_g7_mode=FALSE; g_queue_running=FALSE;
+        g_evaluation_mode = FALSE; g_learning_lab_mode=FALSE; g_research_mode=FALSE; g_g6_mode=FALSE; g_g7_mode=FALSE; g_queue_running=FALSE;
         g_queue_cancel_path[0]=0;
         SetWindowTextW(GetDlgItem(hwnd, IDC_CHAT_STOP), L"Stop generation");
         update_resource_monitor();
@@ -3437,6 +3439,8 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         set_running(FALSE);
         append_log(was_g7
             ? (wp == 0 ? L"\r\n--- Queue operation ended; inspect job status ---\r\n" : L"\r\n--- Queue operation failed; inspect preserved artifacts ---\r\n")
+            : was_research
+            ? (wp == 0 ? L"\r\n--- Research completed ---\r\n" : L"\r\n--- Research stopped or failed. Inspect the report folder. ---\r\n")
             : was_g6
             ? (wp == 0 ? L"\r\n--- G6 utility completed ---\r\n" : L"\r\n--- G6 utility stopped or failed; inspect report folder ---\r\n")
             : was_learning_lab

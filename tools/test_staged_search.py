@@ -79,6 +79,19 @@ def main():
         def inventory():
             return {f.name:sha256(f) for f in source.iterdir() if f.is_file()}
         initial = inventory()
+        # Exercise both G5 paths on the tiny 32-position checkpoint.
+        dataset=root/"tiny.jsonl"
+        case=dict(category="test",difficulty="easy",reference_answer="A",scoring_notes="test")
+        dataset.write_text("\n".join(json.dumps(dict(case,id=str(i),prompt=prompt,short_prompt="A"))
+                                     for i,prompt in enumerate(["Q","Q "*300])))
+        answers=root/"tiny-answers.jsonl"
+        run([sys.executable,str(Path(__file__).with_name("evaluate_logic.py").resolve()),
+             "--exe",str(exe),"--checkpoint-dir",str(source),"--dataset",str(dataset),
+             "--output",str(answers),"--threads","1","--max-new-tokens","32","--allow-unanswered"])
+        short,long_case=[json.loads(line) for line in answers.read_text(encoding="utf-8").splitlines()]
+        assert not short["compact"] and long_case["compact"] and long_case["sent_prompt"]=="A"
+        for answer in (short,long_case):
+            assert 0<answer["reply_budget"]==32-answer["prompt_tokens"]<32,answer
         research = [sys.executable,str(Path(__file__).with_name("research_lab.py").resolve()),
                     "--exe",str(exe),"--threads","1","--steps","2","--sample-bytes","16384",
                     "--vocab","300","--dim","32","--layers","1","--heads","4","--ffn","64",

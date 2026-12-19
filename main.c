@@ -1610,6 +1610,8 @@ int main(int argc, char** argv) {
         }
         if (!checkpoint_loaded)
             die("checkpoint load failed: current and previous checkpoint are invalid or incompatible");
+        if(resume_from_previous && (options.assistant_records || options.score_bytes))
+            die("Checkpoint lab requires a valid primary checkpoint");
         options.recovered=resume_from_previous;
         options.parent_fingerprint=checkpoint_fingerprint(resume_from_previous?previous_model_path:model_path);
         if (options.extension_steps) {
@@ -1717,7 +1719,6 @@ int main(int argc, char** argv) {
 
     if (options.chat_mode) {
         if(options.assistant_records || options.score_bytes) {
-            if(resume_from_previous) die("Checkpoint lab requires a valid primary checkpoint");
             if(options.assistant_records)
                 lab_assistant(&model,&tok,&arena,&temp,options.assistant_records,options.checkpoint_dir,
                     steps_to_run,options.learning_rate,options.grad_clip_norm,options.seed,tokenizer_hash);

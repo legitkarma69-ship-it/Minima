@@ -23,6 +23,7 @@ static void lab_score_bytes(Model* m,Tokenizer* tok,Arena* arena,Arena* temp,con
         Activations a;
         if(!activations_init_eval(&a,temp,1,len,m)) die("Score workspace exhausted");
         float* logits=model_forward(m,&a,ids+start,1,len);
+        if(!logits) die("Held-out forward failed");
         float loss=loss_cross_entropy(logits,ids+start+1,logits,1,len,m->vocab_size);
         if(!isfinite(loss)) die("Invalid held-out loss");
         nats+=(double)loss*len;
