@@ -188,6 +188,7 @@
     <ClInclude Include="..\model.h" />
     <ClInclude Include="..\optim.h" />
     <ClInclude Include="..\tokenizer.h" />
+    <ClInclude Include="..\lab_objectives.h" />
     <ClInclude Include="..\train.h" />
     <ClInclude Include="..\util.h" />
   </ItemGroup>

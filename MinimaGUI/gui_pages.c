@@ -54,6 +54,12 @@ void gui_pages_create_shell(HWND parent, HWND* tabs, HWND* corpus_group,
             TabCtrl_InsertItem(*tabs, 4, &item);
             item.pszText = L"Tools";
             TabCtrl_InsertItem(*tabs, 5, &item);
+            item.pszText = L"Data";
+            TabCtrl_InsertItem(*tabs, 6, &item);
+            item.pszText = L"Model Lab";
+            TabCtrl_InsertItem(*tabs, 7, &item);
+            item.pszText = L"Fine-tune";
+            TabCtrl_InsertItem(*tabs, 8, &item);
         }
     }
     if (corpus_group)
@@ -207,7 +213,7 @@ void gui_pages_create_content(HWND parent, GuiPageControls* page_controls,
     g_layers=training_field(parent,2,L"Layers",L"8",0);
     g_heads=training_field(parent,3,L"Heads",L"4",0);
     g_ffn=training_field(parent,4,L"FFN size",L"512",0);
-    g_max_seq=training_field(parent,5,L"Context",L"128",0);
+    g_max_seq=training_field(parent,5,L"Context",L"512",0);
     g_steps=training_field(parent,6,L"Steps this run",L"10000",IDC_STEPS);
     g_batch_size=training_field(parent,7,L"Batch size",L"4",0);
     g_sequence_length=training_field(parent,8,L"Sequence length",L"128",0);

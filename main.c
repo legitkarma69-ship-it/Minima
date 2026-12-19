@@ -80,6 +80,7 @@ typedef struct {
     float min_p, frequency_penalty, presence_penalty;
     int top_k, max_new_tokens, min_new_tokens, no_repeat_ngram;
     uint64_t sampling_seed;
+    const char *assistant_records, *score_bytes;
     bool chat_mode;
     bool evaluation_protocol;
     ModelConfig model;
@@ -130,6 +131,7 @@ static uint64_t hash_bytes(uint64_t hash, const void* data, size_t length) {
 }
 
 #include "cpu_calibration.h"
+#include "lab_objectives.h"
 
 static void print_usage(const char* exe) {
     printf("Usage: %s [options] [corpus.txt ...]\n", exe);
@@ -468,6 +470,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     o->beta1_explicit=false; o->beta2_explicit=false; o->epsilon_explicit=false;
     o->expanded_windows=0; o->trial_seed=0; o->token_cache_dir=NULL;
     o->extension_steps=0; o->extension_percent=0; o->prior_base_lr=0.0f;
+    o->assistant_records=NULL; o->score_bytes=NULL;
     o->parent_fingerprint=0; o->recovered=false;
     o->grad_clip_norm=1.0f; o->trial_clip=-1.0f;
     o->log_interval=DEFAULT_LOG_INTERVAL; o->validation_batches=DEFAULT_VALIDATION_BATCHES;
@@ -516,6 +519,11 @@ static int parse_arguments(int argc, char** argv, bool* resume,
             if (++i >= argc || (strcmp(argv[i],"auto") && strcmp(argv[i],"portable") &&
                 strcmp(argv[i],"avx2-forward") && strcmp(argv[i],"avx2-fma"))) die("--cpu-backend requires auto, portable, avx2-forward or avx2-fma");
             o->cpu_backend=argv[i];
+        }
+        else if (!strcmp(argv[i],"--assistant-sft") || !strcmp(argv[i],"--score-bytes")) {
+            bool training=!strcmp(argv[i],"--assistant-sft");
+            if (++i>=argc || !argv[i][0] || o->assistant_records || o->score_bytes) die("Expected one lab input");
+            if(training) o->assistant_records=argv[i]; else o->score_bytes=argv[i];
         }
         else if (strcmp(argv[i], "--chat") == 0) o->chat_mode=true;
         else if (strcmp(argv[i], "--evaluation-protocol") == 0) o->evaluation_protocol=true;
@@ -720,6 +728,13 @@ static int parse_arguments(int argc, char** argv, bool* resume,
                 die("too many corpus paths (maximum 32)");
             corpus_paths[path_count++] = argv[i];
         }
+    }
+    if (o->assistant_records || o->score_bytes) {
+        if (!*resume || path_count || o->chat_mode || o->preflight_only || *diagnostics_only || o->evaluation_protocol ||
+            o->total_steps_explicit || o->use_existing_tokenizer || o->tokenizer_only || o->extension_steps ||
+            o->trial_clip>=0 || o->accumulation_steps!=1 || o->batch_size!=1)
+            die("Isolated checkpoint labs require --resume --batch-size 1 and no ordinary training inputs");
+        o->chat_mode=true; // checkpoint-only startup, no ordinary corpus fit or archive rotation
     }
     if (o->extension_percent && !o->extension_steps)
         die("--extension-percent requires --extend-schedule");
@@ -1701,6 +1716,16 @@ int main(int argc, char** argv) {
         opt.beta1, opt.beta2, opt.eps, opt.weight_decay);
 
     if (options.chat_mode) {
+        if(options.assistant_records || options.score_bytes) {
+            if(resume_from_previous) die("Checkpoint lab requires a valid primary checkpoint");
+            if(options.assistant_records)
+                lab_assistant(&model,&tok,&arena,&temp,options.assistant_records,options.checkpoint_dir,
+                    steps_to_run,options.learning_rate,options.grad_clip_norm,options.seed,tokenizer_hash);
+            else lab_score_bytes(&model,&tok,&arena,&temp,options.score_bytes);
+            mapped_buffer_destroy(&token_ids_mapping);
+            arena_free(&corpus_arena);arena_free(&temp);arena_free(&arena);
+            return 0;
+        }
         KVCache chat_cache;
         if(!kvcache_init(&chat_cache,&arena,&model,model.max_seq))
             die("chat KV cache initialization failed");

@@ -92,6 +92,34 @@ def summarize(cases, rows):
                          "dataset_sha256", "executable_sha256", "model", "decoding")}}, objective
 
 
+# Alternate wording, used only after an explicit context failure.
+SHORT_CORE = """Nerals are vesks. Vesks are torins. Are all nerals torins?
+Sparrows are birds. No bird is a mammal. Can a sparrow be one?
+Chess members are students. Some students are left-handed. Must any member be?
+Armed alarm implies red light on. Alarm armed. What follows?
+Locked room implies key in office. Key absent there. Is the room locked?
+Rain wets pavement. Pavement wet. Must it have rained?
+Mira precedes Luis who precedes Noor. Who is first and last?
+A is left of B. C is just right of B. Which side of C is A?
+Exactly one of P,Q is true. P is false. Is Q true?
+Box has red, blue and green balls. Remove red. Which colors remain?
+Glass implies fragile. Cup is glass. Is it fragile?
+Overdue requires late and unreturned. Late but returned. Overdue?
+Ice cream sales and swim accidents rise in summer. Proof of causation?
+Plant got more light then grew leaves. Is light certainly the cause?
+Sam says he never visited a museum and visited it Saturday. Both true?
+Shop opens daily 9am-5pm. Open Tuesday 2pm?
+Ravi is taller than Elena who is taller than Jo. Ravi's age?
+Unopened letter, contents unknown. Is its ink blue?
+Start with 5 cups. Remove 2. Add 3. How many now?
+4 red books plus 3 blue books. How many books?
+Taylor told Morgan they won. Is the winner unambiguous?
+Delivery implies tracking says delivered. It does not. Was it delivered?
+Different fruits: apple, pear, orange. Ana has apple. Ben lacks pear. Cora's fruit?
+No metal is transparent. Box holds only metal. Anything transparent?
+'The house remembered every footstep.' Why figurative? Give two meanings.""".splitlines()
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--exe", type=Path, required=True)
@@ -108,6 +136,11 @@ def main():
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     cases = ([] if args.objective_only else load_cases(DEFAULT_DATASET)) + probes(args.seed)
+    if not args.objective_only:
+        for i,brief in enumerate(SHORT_CORE):
+            if cases[i]["id"]!=f"L{i+1:03d}":
+                raise ValueError("Human core order changed")
+            cases[i]["short_prompt"]=brief
     dataset = output / "cases.jsonl"
     dataset.write_text("".join(json.dumps(c, ensure_ascii=False)+"\n" for c in cases), encoding="utf-8")
     command = [sys.executable, "-X", "utf8", str(ROOT/"tools/evaluate_logic.py"), "--exe", str(args.exe.resolve()),
@@ -130,6 +163,9 @@ def main():
         summary, objective = summarize(cases, rows)
         if summary["identity"]["dataset_sha256"] != sha256_file(dataset):
             raise ValueError("evaluation case file changed")
+        summary["compact_cases"]=[r["id"] for r in rows if r.get("compact")]
+        summary["limited_replies"]=sum(r.get("reply_budget",args.max_new_tokens)<args.max_new_tokens for r in rows)
+        print(f"Compact retries: {len(summary['compact_cases'])}, reduced reply budgets: {summary['limited_replies']}",flush=True)
         summary["probe_seed"] = args.seed
         summary["suite"] = "objective-only" if args.objective_only else "core-and-objective"
         with (output/"objective_scores.csv").open("x", encoding="utf-8-sig", newline="") as f:

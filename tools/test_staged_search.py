@@ -79,6 +79,36 @@ def main():
         def inventory():
             return {f.name:sha256(f) for f in source.iterdir() if f.is_file()}
         initial = inventory()
+        research = [sys.executable,str(Path(__file__).with_name("research_lab.py").resolve()),
+                    "--exe",str(exe),"--threads","1","--steps","2","--sample-bytes","16384",
+                    "--vocab","300","--dim","32","--layers","1","--heads","4","--ffn","64",
+                    "--sequence","8","--batch","1","--vocabs","280,300","--shapes","32x2x4x64",
+                    "--checkpoint-dir",str(source)]
+        prose = root/"pilot.txt"
+        prose.write_text("".join(f"A quick brown fox passes the quiet hill number {i%200}.\n"
+                                 for i in range(800)),encoding="utf-8")
+        pairs = root/"paired.txt"
+        pairs.write_text("Human: A\nAssistant: B\nHuman: C\nAssistant: D\nHuman: E\nAssistant: F\n")
+        for mode in ("corpus","tokenizer","architecture","advisor","assistant"):
+            out = root/("lab-"+mode)
+            run(research+["--mode",mode,"--output",str(out),"--corpus",str(pairs if mode=="assistant" else prose)])
+            report=json.loads((out/"summary.json").read_text())
+            assert report["status"]=="completed" and (out/"comparison.csv").is_file()
+            rows=report["results"]
+            if mode=="corpus":
+                assert rows[0]["duplicates"]==600
+            elif mode=="assistant":
+                assert rows[0]["masked"] and rows[0]["targets"] and report["validation_pairs"]==1
+                assert sha256(out/"checkpoints/minima.model")!=initial["minima.model"]
+            else:
+                assert report["eligible_candidates"]==2 and report["recommended"]["bpb"]>0, report
+                if mode=="tokenizer":
+                    assert sha256(out/"recommended.bpe")==report["recommended"]["tokenizer_sha256"]
+                else:
+                    assert rows[0]["tokenizer_sha256"]==rows[1]["tokenizer_sha256"]
+                if mode=="advisor":
+                    assert report["recommended"]["planned_updates"]>0
+            assert inventory()==initial
         tuned = base.copy()
         tuned[2] = "2"
         tuned[tuned.index("--sequence-length")+1] = "32"

@@ -233,7 +233,7 @@ The CLI engine default configuration is 5,808,256 parameters:
 - Feed-forward dimension: 512
 - Maximum sequence length: 128
 
-The GUI's **Basic defaults** button intentionally uses a smaller fresh-run preset: 4,096 vocabulary, dimension 128, 2 layers, 4 heads, FFN 256, context 128, batch 4, and sequence 128 (about 819,840 parameters). It restores model, training, tokenizer, and generation controls while preserving the selected corpus files. See `MinimaGUI/README.md` for the complete GUI behavior. Keep this GUI preset distinct from the larger CLI default when recording experiments.
+The GUI's **Basic defaults** button intentionally uses a smaller fresh-run preset: 4,096 vocabulary, dimension 128, 2 layers, 4 heads, FFN 256, context 512, batch 4, and sequence 128 (about 819,840 parameters). It restores model, training, tokenizer, and generation controls while preserving the selected corpus files. See `MinimaGUI/README.md` for the complete GUI behavior. Keep this GUI preset distinct from the larger CLI default when recording experiments.
 
 Confirm parameter counts from the actual configuration and model implementation when configurations change.
 
@@ -1378,3 +1378,15 @@ python tools/experiment_report.py --runs-root runs --history --metrics minima_me
 ```
 
 Use a fresh output folder per report. Query text filters the exported table. SQLite table `experiments` includes settings and report JSON for further analysis. Training segments carry validation and tokenizer fingerprints. Restrict comparisons to compatible data, validation policy, model objective and budget.
+
+### Context and research workspaces
+
+All ten GUI presets set the model context to 512 tokens. Existing profiles and checkpoints retain their dimensions. Use a new checkpoint folder for a 512-token model. The independent batch and sequence settings preserve the previous update costs. Short training sequences alone do not demonstrate long-context performance.
+
+G5 limits the reply to the space remaining after the prompt. For the 25 core questions, an explicit context failure triggers a shorter equivalent question. Inspect sent_prompt, compact and reply_budget before comparing results across contexts.
+
+Select input files on Training. The three new tabs run tools/research_lab.py and write isolated folders under runs/research. Each completed job includes summary.json and comparison.csv. The workspaces leave active files unchanged. Reports can contain copies of private training data.
+
+- **Data** scans for duplicates, possible split overlap, dialogue balance, formatting problems and evaluation text. The split check approximates a 95% byte boundary. Optimize tokenizer compares vocabulary sizes using equal update counts, common disjoint tail bytes and bits per byte. The winner is saved as recommended.bpe.
+- **Model Lab** compares the current shape with automatic alternatives or comma-separated width x layers x heads x FFN tuples, using one BPE. Budget advice uses measured throughput, compatible historical rates when available, a 15% speed margin and memory checks. Minutes cover projected training after pilots. Rankings are short-run estimates under a single seed and fixed pilot defaults, with one microbatch per update.
+- **Fine-tune** uses the selected parent checkpoint and paired UTF-8 text files. Alternate single lines beginning with Human: and Assistant: and supply at least two distinct prompts. A deterministic prompt split reserves about 10% for evaluation. Each update uses one sampled pair and fresh AdamW state. Only replies and EOS receive direct loss. Overlength pairs fail. The candidate is saved under checkpoints in the job folder. Check held-out loss and G5 before adopting a candidate.

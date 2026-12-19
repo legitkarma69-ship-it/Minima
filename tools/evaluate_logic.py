@@ -109,6 +109,11 @@ def load_cases(path: Path) -> list[dict[str, Any]]:
                     prompt.startswith("/") or not prompt.strip() or len(prompt.encode("utf-8")) > 8000):
                 raise ValueError(f"{path}:{line_number}: invalid single-line evaluation prompt")
             seen_ids.add(item["id"])
+            if "short_prompt" in item:
+                brief=item["short_prompt"]
+                if (not isinstance(brief,str) or not brief.strip() or brief.startswith("/") or
+                    any(ord(c)<32 or ord(c)==127 for c in brief) or len(brief.encode())>8000):
+                    raise ValueError("invalid compact prompt")
             cases.append(item)
     if not cases:
         raise ValueError(f"{path}: no evaluation cases found")
@@ -323,6 +328,16 @@ def run_staged(args, executable, dataset, workdir, output, model_path, tokenizer
                 process.stdin.flush()
                 frame = parse_eval_frame(reader.get())
                 reader.expect("CHAT_READY")
+                compact=frame["status"]=="context_limit" and "short_prompt" in case
+                sent=case["short_prompt"] if compact else case["prompt"]
+                if compact:
+                    process.stdin.write("/clear\n")
+                    process.stdin.flush()
+                    reader.expect("CHAT_READY")
+                    process.stdin.write(sent+"\n")
+                    process.stdin.flush()
+                    frame=parse_eval_frame(reader.get())
+                    reader.expect("CHAT_READY")
                 if frame["status"] in ("generation_error", "decode_error", "invalid_prompt"):
                     raise RuntimeError(f"{case['id']}: {frame['status']}")
                 usable = frame["status"] == "ok" and bool(frame["generated_answer"].strip())
@@ -334,6 +349,8 @@ def run_staged(args, executable, dataset, workdir, output, model_path, tokenizer
                     "dataset_sha256": dataset_hash, "executable_sha256": executable_hash,
                     "model": dimensions, "decoding": decoding,
                     "id": case["id"], "category": case["category"], "difficulty": case["difficulty"],
+                    "compact":compact, "sent_prompt":sent,
+                    "reply_budget":min(args.max_new_tokens,dimensions["max_seq"]-frame["prompt_tokens"]) if frame["prompt_tokens"] else 0,
                     "prompt": case["prompt"], "reference_answer": case["reference_answer"],
                     "scoring_notes": case["scoring_notes"], **frame, "usable": usable,
                     "wall_seconds": time.perf_counter() - started,

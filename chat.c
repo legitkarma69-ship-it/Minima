@@ -269,8 +269,12 @@ int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
             bool built = false;
             if (options->evaluation_protocol) {
                 history[0] = '\0';
+                /* Evaluation keeps the entire prompt. Generation is already
+                   capped below at the actual number of remaining positions. */
+                const int room=model->max_seq-(active_options.min_new_tokens>0?
+                    active_options.min_new_tokens:1);
                 if (!build_chat_prompt(history,line,prompt_text,sizeof(prompt_text)) ||
-                    !encode_chat_prompt(tok,prompt_text,prompt,prompt_token_limit,&prompt_len)) {
+                    !encode_chat_prompt(tok,prompt_text,prompt,room,&prompt_len)) {
                     eval_frame("context_limit",0,0,0.0,NULL);
                     puts("CHAT_READY"); continue;
                 }

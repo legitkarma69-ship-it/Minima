@@ -2,6 +2,10 @@
 #define MINIMA_GUI_LAYOUT_H
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+/* Each research workspace owns a range of twenty control IDs. */
+#define IDC_DATA_LAB 1200
+#define IDC_MODEL_LAB 1220
+#define IDC_ASSISTANT_LAB 1240
 #define IDC_CORPUS 1001
 #define IDC_STEPS 1004
 #define IDC_LOG 1008
