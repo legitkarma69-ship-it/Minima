@@ -3336,27 +3336,37 @@ static void test_preset(HWND hwnd,int selection) {
 }
 // Check the actual Win32 rectangles, including unnamed labels. Group boxes
 // intentionally enclose their siblings and are excluded from pairwise tests.
-static BOOL test_layout_rects(HWND hwnd) {
+// The GUI subsystem has no console in CI. Encode page, scale and IDs in
+// the failure code so overlapping controls can be identified in the job log.
+static int test_layout_rects(HWND hwnd, int scale_index) {
+    const int prefix=100000000*(scale_index+1)+10000000*g_active_page;
     RECT boxes[256],client;
     HWND controls[256];
     int count=0;
     GetClientRect(hwnd,&client);
+    // A Windows runner may clamp the outer window to its display size.
+    // Only count extra space if it is reachable through actual scroll bars.
+    SCROLLINFO info={sizeof(info),SIF_RANGE|SIF_PAGE|SIF_POS};
+    if (GetScrollInfo(hwnd,SB_HORZ,&info) && info.nPage && info.nPos==0)
+        client.right=max(client.right,info.nMax+1);
+    if (GetScrollInfo(hwnd,SB_VERT,&info) && info.nPage && info.nPos==0)
+        client.bottom=max(client.bottom,info.nMax+1);
     for (HWND child=GetWindow(hwnd,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT)) {
         LONG_PTR style=GetWindowLongPtrW(child,GWL_STYLE);
         if (!(style&WS_VISIBLE)) continue;
         RECT r;
-        if (!GetWindowRect(child,&r)) return FALSE;
+        if (!GetWindowRect(child,&r)) return __LINE__;
         MapWindowPoints(NULL,hwnd,(POINT*)&r,2);
         if (r.left<0 || r.top<0 || r.right>client.right || r.bottom>client.bottom ||
             r.right-r.left<2 || r.bottom-r.top<2) {
             fwprintf(stderr,L"Page %d, control %d out of bounds: %ld %ld %ld %ld in %ld x %ld\n",
                 g_active_page,GetDlgCtrlID(child),r.left,r.top,r.right,r.bottom,client.right,client.bottom);
-            return FALSE;
+            return prefix+5000000+GetDlgCtrlID(child);
         }
         wchar_t cls[32]={0};
         GetClassNameW(child,cls,32);
         if (!lstrcmpiW(cls,L"Button") && (style&BS_TYPEMASK)==BS_GROUPBOX) continue;
-        if (count>=(int)_countof(boxes)) return FALSE;
+        if (count>=(int)_countof(boxes)) return __LINE__;
         for (int i=0;i<count;++i) {
             RECT overlap;
             if (IntersectRect(&overlap,&r,&boxes[i]) &&
@@ -3366,16 +3376,16 @@ static BOOL test_layout_rects(HWND hwnd) {
                 GetWindowTextW(controls[i],b,80);
                 fwprintf(stderr,L"Page %d overlap: %d %ls and %d %ls\n",g_active_page,
                          GetDlgCtrlID(child),a,GetDlgCtrlID(controls[i]),b);
-                return FALSE;
+                return prefix+GetDlgCtrlID(child)*2000+GetDlgCtrlID(controls[i]);
             }
         }
         controls[count]=child;
         boxes[count++]=r;
     }
-    return count>4;
+    return count>4?0:prefix+6000000;
 }
 
-static BOOL test_layout_sizes(HWND hwnd) {
+static int test_layout_sizes(HWND hwnd) {
     const UINT original=g_dpi;
     const UINT scales[]={96,120,144,192};
     RECT window;
@@ -3386,7 +3396,8 @@ static BOOL test_layout_sizes(HWND hwnd) {
         SetWindowPos(hwnd,NULL,0,0,scale_px(1000),scale_px(780),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
         for(int page=0;page<6;++page) {
             gui_layout_select_main_page(hwnd,page);
-            if (!test_layout_rects(hwnd)) return FALSE;
+            int result=test_layout_rects(hwnd,i);
+            if (result) return result;
         }
     }
     g_dpi=original;
@@ -3397,11 +3408,11 @@ static BOOL test_layout_sizes(HWND hwnd) {
     GetClientRect(hwnd,&client);
     GetWindowRect(GetDlgItem(hwnd,IDC_RESUME_SEARCH),&r);
     MapWindowPoints(NULL,hwnd,(POINT*)&r,2);
-    if (r.left<0 || r.top<0 || r.right>client.right || r.bottom>client.bottom) return FALSE;
+    if (r.left<0 || r.top<0 || r.right>client.right || r.bottom>client.bottom) return __LINE__;
     SetWindowPos(hwnd,NULL,0,0,window.right-window.left,window.bottom-window.top,
                  SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
     gui_layout_select_main_page(hwnd,0);
-    return TRUE;
+    return 0;
 }
 
 static int gui_self_test(HWND hwnd) {
@@ -3409,7 +3420,8 @@ static int gui_self_test(HWND hwnd) {
     REQUIRE_GUI(TabCtrl_GetItemCount(g_main_tabs)==6);
     REQUIRE_GUI(g_advanced_control_count==38);
     set_advanced_expanded(hwnd,TRUE);
-    REQUIRE_GUI(test_layout_sizes(hwnd));
+    int layout_result=test_layout_sizes(hwnd);
+    if (layout_result) return layout_result;
     REQUIRE_GUI(g_tab_control_count<=(int)_countof(g_tab_controls));
     for(int i=0;i<g_tab_control_count;++i) REQUIRE_GUI(IsWindow(g_tab_controls[i]));
     SendMessageW(g_corpus,LB_RESETCONTENT,0,0);
