@@ -3665,7 +3665,7 @@ static int gui_self_test(HWND hwnd) {
     for(int j=0;j<5;j++) {
         g_test_command[0]=0;
         SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(jobs[j],BN_CLICKED),(LPARAM)GetDlgItem(hwnd,jobs[j]));
-        REQUIRE_GUI(test_option(L"--mode",modes[j]) && test_option(L"--corpus",L"C:\test data\sample.txt"));
+        REQUIRE_GUI(test_option(L"--mode",modes[j]) && test_option(L"--corpus",L"C:\\test data\\sample.txt"));
     }
     const wchar_t* profiles[]={L"Eco",L"Balanced",L"Performance",L"Training",L"Chat"};
     const wchar_t* cpu[]={L"35",L"65",L"100",L"85",L"50"};
