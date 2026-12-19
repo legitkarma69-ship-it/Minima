@@ -60,6 +60,8 @@ void gui_pages_create_shell(HWND parent, HWND* tabs, HWND* corpus_group,
             TabCtrl_InsertItem(*tabs, 7, &item);
             item.pszText = L"Fine-tune";
             TabCtrl_InsertItem(*tabs, 8, &item);
+            item.pszText = L"Models";
+            TabCtrl_InsertItem(*tabs, 9, &item);
         }
     }
     if (corpus_group)

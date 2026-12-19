@@ -6,6 +6,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <io.h>
+#include <share.h>
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -237,7 +238,8 @@ bool checkpoint_save(const char* path, const Model* model, const Optim* opt,
     if (path_len < 0 || (size_t)path_len >= sizeof(temp_path))
         return false;
 
-    FILE* f = fopen(temp_path, "w+b");
+    /* Deny concurrent truncation of the staged image. */
+    FILE* f = _fsopen(temp_path, "w+b", _SH_DENYRW);
     if (!f) return false;
 
     const bool bound = opt->training_identity != 0;

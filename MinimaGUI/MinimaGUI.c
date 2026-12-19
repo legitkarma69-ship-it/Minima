@@ -693,7 +693,7 @@ static void set_running(BOOL running) {
     EnableWindow(GetDlgItem(g_window,IDC_CPU_BACKEND_SELECT),!running);
     EnableWindow(GetDlgItem(g_window,IDC_TOURNAMENT),!running);
     EnableWindow(GetDlgItem(g_window,IDC_ADAPTIVE),!running);
-    for(int id=IDC_DATA_LAB;id<IDC_ASSISTANT_LAB+20;id++)
+    for(int id=IDC_DATA_LAB;id<IDC_MODELS+20;id++)
         if(GetDlgItem(g_window,id)) EnableWindow(GetDlgItem(g_window,id),!running);
     EnableWindow(GetDlgItem(g_window,IDC_CPU_TUNE),!running);
     EnableWindow(GetDlgItem(g_window,IDC_PROFILE_KERNELS),!running);
@@ -1496,6 +1496,12 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
         if (!g_gui_self_test) MessageBoxW(g_window,L"Invalid checkpoint folder or metrics CSV path. Use a short absolute path or repository-relative path; metrics must end in .csv.",L"Artifact paths",MB_ICONWARNING);
         return;
     }
+    if(!g_gui_self_test && !chat_mode && !preflight &&
+       (checkpoint_artifact_exists(L"snapshot.json") ||
+        (!resume && checkpoint_artifact_exists(L"run.json") && checkpoint_artifact_exists(L"minima.model")))) {
+        MessageBoxW(g_window,L"Use Models to fork a protected snapshot or create a new run. Existing runs require Resume.",L"Model protection",MB_ICONWARNING);
+        return;
+    }
     if (!validate_launch_fields(chat_mode,tokenizer_only,resume)) return;
     if (chat_mode) {
         float temperature, top_p, repetition, min_p, frequency, presence;
@@ -2059,6 +2065,103 @@ static void open_learning_reports(void) {
     }
     if ((INT_PTR)ShellExecuteW(g_window,L"open",path,NULL,NULL,SW_SHOWNORMAL)<=32)
         MessageBoxW(g_window,L"Could not open Learning Lab report folder.",L"Learning Lab",MB_ICONWARNING);
+}
+
+static wchar_t library_pending[MAX_PATH];
+static BOOL library_fresh;
+
+static void select_library_run(void) {
+    wchar_t path[MAX_PATH], field[64];
+    if(!library_fresh) {
+        if(_snwprintf_s(path,_countof(path),_TRUNCATE,L"%s\\minima.model",library_pending)<0) return;
+        FILE* file=NULL;
+        unsigned header[9];
+        if(_wfopen_s(&file,path,L"rb") || !file) return;
+        size_t count=fread(header,sizeof(unsigned),9,file);
+        fclose(file);
+        if(count!=9 || memcmp(header,"MINIMA0",7)) return;
+        HWND shape[]={g_vocab,g_dim,g_layers,g_heads,g_ffn,g_max_seq};
+        for(int i=0;i<6;i++) {
+            _snwprintf_s(field,_countof(field),_TRUNCATE,L"%u",header[i+3]);
+            SetWindowTextW(shape[i],field);
+        }
+        if(GetDlgItemInt(g_window,GetDlgCtrlID(g_sequence_length),NULL,FALSE)>header[8])
+            SetWindowTextW(g_sequence_length,field);
+        SendDlgItemMessageW(g_window,IDC_ADAPTIVE,BM_SETCHECK,header[2]==9?BST_CHECKED:BST_UNCHECKED,0);
+        append_log(L"Model dimensions loaded. Check the original corpus, mix, clipping, batch, accumulation and sequence before resuming.\r\n");
+    }
+    SetWindowTextW(g_checkpoint_directory,library_pending);
+    _snwprintf_s(path,_countof(path),_TRUNCATE,L"%s\\metrics.csv",library_pending);
+    SetWindowTextW(g_metrics_file,path);
+    SendMessageW(g_resume,BM_SETCHECK,library_fresh?BST_UNCHECKED:BST_CHECKED,0);
+    SendDlgItemMessageW(g_window,IDC_ALLOW_CHANGE,BM_SETCHECK,BST_UNCHECKED,0);
+    SetDlgItemTextW(g_window,IDC_EXTEND_STEPS,L"0");
+    SetDlgItemTextW(g_window,IDC_MODELS+2,L"");
+    update_fresh_only_controls();
+    append_log(L"Selected model folder: "); append_log(library_pending); append_log(L"\r\n");
+}
+
+static void library_action(int id) {
+    if(InterlockedCompareExchange(&g_running,0,0)) return;
+    int action=id-IDC_MODELS;
+    wchar_t root[MAX_PATH],folder[MAX_PATH],source[MAX_PATH],output[MAX_PATH],script[MAX_PATH],
+        metrics[MAX_PATH],label[80],command[32768];
+    if(!repository_root_path(root,_countof(root)) ||
+       _snwprintf_s(folder,_countof(folder),_TRUNCATE,L"%s\\runs\\models",root)<0) return;
+    if(action==14) {
+        if((INT_PTR)ShellExecuteW(g_window,L"open",folder,NULL,NULL,SW_SHOWNORMAL)<=32)
+            MessageBoxW(g_window,L"Create a run or open the catalog first.",L"Models",MB_ICONINFORMATION);
+        return;
+    }
+    if((action==4 || action==12) && !g_gui_self_test) {
+        OPENFILENAMEW dialog={0};
+        source[0]=0;
+        dialog.lStructSize=sizeof(dialog); dialog.hwndOwner=g_window;
+        dialog.lpstrFile=source; dialog.nMaxFile=_countof(source);
+        dialog.lpstrInitialDir=folder;
+        dialog.lpstrFilter=action==4?L"Model checkpoints\0*.model;*.model.prev.*\0All files\0*.*\0":L"Minima bundle\0*.zip\0";
+        dialog.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST;
+        if(!GetOpenFileNameW(&dialog)) return;
+        if(action==4) { SetDlgItemTextW(g_window,IDC_MODELS+2,source); return; }
+    } else {
+        GetDlgItemTextW(g_window,IDC_MODELS+2,source,_countof(source));
+        if(!source[0]) {
+            wchar_t selected[MAX_PATH];
+            if(!selected_checkpoint_directory(selected,_countof(selected)) ||
+               _snwprintf_s(source,_countof(source),_TRUNCATE,L"%s\\minima.model",selected)<0) goto invalid;
+        }
+    }
+    const wchar_t* verbs[]={L"catalog",L"new",L"verify",L"snapshot",L"fork",L"recover",L"export",L"import",L"verify"};
+    const wchar_t* verb=verbs[action-5];
+    if(_snwprintf_s(script,_countof(script),_TRUNCATE,L"%s\\tools\\model_library.py",root)<0 ||
+       _snwprintf_s(output,_countof(output),_TRUNCATE,L"%s\\%s-%lu-%llu%s",folder,verb,
+          (unsigned long)GetCurrentProcessId(),(unsigned long long)GetTickCount64(),action==11?L".zip":L"")<0 ||
+       wcslen(output)>=MAX_PATH-72 || !selected_metrics_path(metrics,_countof(metrics)) ||
+       !python_command(root,command,_countof(command))) goto invalid;
+    GetDlgItemTextW(g_window,IDC_MODELS+3,label,_countof(label));
+    const wchar_t* args[]={script,verb,L"--root",folder,L"--exe",g_engine_path,
+        action==12?L"--bundle":L"--source",source,L"--output",output,L"--metrics",metrics};
+    for(int i=0;i<(int)_countof(args);i++)
+        if(!append_argument(command,_countof(command),args[i])) goto invalid;
+    if(label[0] && (!append_argument(command,_countof(command),L"--name") ||
+        !append_argument(command,_countof(command),label))) goto invalid;
+    if(action==5 && !append_argument(command,_countof(command),L"--open")) goto invalid;
+    if(g_gui_self_test) { wcscpy_s(g_test_command,_countof(g_test_command),command); return; }
+    library_pending[0]=0;
+    library_fresh=action==6;
+    if(action==13) {
+        wchar_t* slash=wcsrchr(source,L'\\');
+        if(!slash || _wcsicmp(slash+1,L"minima.model") || slash-source>=MAX_PATH-72) goto invalid;
+        *slash=0;
+        wcscpy_s(library_pending,_countof(library_pending),source);
+    } else if(action==6 || action==9 || action==10)
+        wcscpy_s(library_pending,_countof(library_pending),output);
+    append_log(L"Model library: ");append_log(verb);append_log(L"\r\n");
+    start_python_experiment(command,_countof(command),root,12);
+    if(!g_running) library_pending[0]=0;
+    return;
+invalid:
+    MessageBoxW(g_window,L"Use short paths. Select a primary minima.model for direct use. Fork other versions first.",L"Model library",MB_ICONWARNING);
 }
 
 static void start_research(int id) {
@@ -2895,6 +2998,20 @@ static void create_controls(HWND hwnd) {
     CreateWindowW(L"BUTTON",L"Gradient diagnostics",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_GRADIENT_DIAGNOSTICS,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Adaptive clipping",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_ADAPTIVE,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Seed tournament",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_TOURNAMENT,NULL,NULL);
+    static const wchar_t* library_controls[]={
+        L"Model library   /   Leave the file blank to use the checkpoint folder selected on Training.",
+        L"Name for new entry",L"",L"",L"Choose model...",
+        L"Compare models",L"New run",L"Verify",L"Save snapshot",L"Fork and select",
+        L"Recover copy",L"Export ZIP",L"Import ZIP...",L"Use model",L"Open library",
+        L"New run selects an empty folder. Use model loads a primary file for Chat or evaluation. Fork a protected snapshot before training. Recover copy checks older archives and selects a separate run. Import saves a protected snapshot. The library keeps snapshots outside training rotation. Bundles include optimizer state and may contain local paths in reports."};
+    for(int i=0;i<(int)_countof(library_controls);i++) {
+        BOOL edit=i==2 || i==3,button=i>=4 && i<=14;
+        HWND control=CreateWindowExW(edit?WS_EX_CLIENTEDGE:0,edit?L"EDIT":button?L"BUTTON":L"STATIC",library_controls[i],
+            WS_CHILD|(edit?(WS_TABSTOP|ES_AUTOHSCROLL):button?WS_TABSTOP:SS_LEFT),0,0,1,1,hwnd,
+            (HMENU)(INT_PTR)(IDC_MODELS+i),NULL,NULL);
+        if(edit) SendMessageW(control,EM_SETLIMITTEXT,i==2?MAX_PATH-1:79,0);
+        if(i==2) SendMessageW(control,EM_SETCUEBANNER,TRUE,(LPARAM)L"Current Training checkpoint");
+    }
     static const wchar_t* research[3][11]={
         {L"Analyze the files selected on Training or compare BPE vocabularies on the same held-out bytes.",
          L"Steps per vocabulary",L"100",L"Vocabulary sizes",L"512,1024,2048,4096",NULL,NULL,
@@ -3107,6 +3224,7 @@ static void create_controls(HWND hwnd) {
 
     /* Make every interactive control reachable through normal keyboard tab navigation. */
     HWND tab_controls[] = {
+        GetDlgItem(hwnd,IDC_MODELS+2),GetDlgItem(hwnd,IDC_MODELS+3),GetDlgItem(hwnd,IDC_MODELS+4),GetDlgItem(hwnd,IDC_MODELS+5),GetDlgItem(hwnd,IDC_MODELS+6),GetDlgItem(hwnd,IDC_MODELS+7),GetDlgItem(hwnd,IDC_MODELS+8),GetDlgItem(hwnd,IDC_MODELS+9),GetDlgItem(hwnd,IDC_MODELS+10),GetDlgItem(hwnd,IDC_MODELS+11),GetDlgItem(hwnd,IDC_MODELS+12),GetDlgItem(hwnd,IDC_MODELS+13),GetDlgItem(hwnd,IDC_MODELS+14),
         GetDlgItem(hwnd,1202),GetDlgItem(hwnd,1204),GetDlgItem(hwnd,1207),GetDlgItem(hwnd,1208),GetDlgItem(hwnd,1209),GetDlgItem(hwnd,1222),GetDlgItem(hwnd,1224),GetDlgItem(hwnd,1226),GetDlgItem(hwnd,1227),GetDlgItem(hwnd,1228),GetDlgItem(hwnd,1229),GetDlgItem(hwnd,1242),GetDlgItem(hwnd,1244),GetDlgItem(hwnd,1247),GetDlgItem(hwnd,1249),
         g_corpus, GetDlgItem(hwnd,IDC_ADD), GetDlgItem(hwnd,IDC_REMOVE),
         GetDlgItem(hwnd,IDC_MODEL_PRESET),GetDlgItem(hwnd,IDC_BASIC_DEFAULTS),
@@ -3294,6 +3412,9 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         break;
     case WM_COMMAND:
         if (HIWORD(wp)==BN_CLICKED && lp) {
+            if(LOWORD(wp)>=IDC_MODELS+4 && LOWORD(wp)<=IDC_MODELS+14) {
+                library_action(LOWORD(wp)); return 0;
+            }
             switch (LOWORD(wp)) {
             case IDC_PREFLIGHT: start_engine_mode(FALSE,FALSE,TRUE,FALSE); return 0;
             case IDC_DIAGNOSTICS: start_engine_mode(FALSE,FALSE,FALSE,TRUE); return 0;
@@ -3437,6 +3558,10 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         g_chat_send_when_ready=FALSE;
         g_chat_mode=FALSE;
         set_running(FALSE);
+        if(was_research && library_pending[0]) {
+            if(wp==0) select_library_run();
+            library_pending[0]=0;
+        }
         append_log(was_g7
             ? (wp == 0 ? L"\r\n--- Queue operation ended; inspect job status ---\r\n" : L"\r\n--- Queue operation failed; inspect preserved artifacts ---\r\n")
             : was_research
@@ -3565,7 +3690,7 @@ static int test_layout_sizes(HWND hwnd) {
         g_dpi=scales[i];
         rebuild_ui_font(hwnd);
         SetWindowPos(hwnd,NULL,0,0,scale_px(1000),scale_px(780),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
-        for(int page=0;page<9;++page) {
+        for(int page=0;page<10;++page) {
             gui_layout_select_main_page(hwnd,page);
             int result=test_layout_rects(hwnd,i);
             if (result) return result;
@@ -3589,7 +3714,7 @@ static int test_layout_sizes(HWND hwnd) {
 
 static int gui_self_test(HWND hwnd) {
 #define REQUIRE_GUI(x) do { if (!(x)) return __LINE__; } while(0)
-    REQUIRE_GUI(TabCtrl_GetItemCount(g_main_tabs)==9);
+    REQUIRE_GUI(TabCtrl_GetItemCount(g_main_tabs)==10);
     REQUIRE_GUI(g_advanced_control_count==38);
     set_advanced_expanded(hwnd,TRUE);
     int layout_result=test_layout_sizes(hwnd);
@@ -3664,6 +3789,12 @@ static int gui_self_test(HWND hwnd) {
             !test_option(L"--profile-kernels",NULL) && !test_option(L"--source-weights",NULL));
     }
     test_preset(hwnd,3);
+    for(int j=5;j<=13;j++) {
+        g_test_command[0]=0;
+        test_click(hwnd,IDC_MODELS+j);
+        REQUIRE_GUI(wcsstr(g_test_command,L"model_library.py") && test_option(L"--root",NULL) &&
+            test_option(j==12?L"--bundle":L"--source",NULL));
+    }
     const int jobs[]={1207,1208,1227,1228,1247};
     const wchar_t* modes[]={L"corpus",L"tokenizer",L"architecture",L"advisor",L"assistant"};
     for(int j=0;j<5;j++) {
@@ -3692,7 +3823,7 @@ static int gui_self_test(HWND hwnd) {
     REQUIRE_GUI(test_option(L"--accumulation-steps",L"3"));
     REQUIRE_GUI(SendMessageW(g_corpus,LB_GETCOUNT,0,0)==1);
     test_preset(hwnd,3);
-    for(int page=0;page<9;++page) {
+    for(int page=0;page<10;++page) {
         gui_layout_select_main_page(hwnd,page);
         if(page==1) set_advanced_expanded(hwnd,TRUE);
         REQUIRE_GUI(((GetWindowLongPtrW(g_compare_runs_button,GWL_STYLE)&WS_VISIBLE)!=0)==(page==4));

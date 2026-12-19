@@ -47,7 +47,7 @@ static BOOL CALLBACK apply_page_visibility(HWND child, LPARAM page_parameter) {
     BOOL visible;
     if (child == g_status_bar)
         visible = TRUE;
-    else if (GetDlgCtrlID(child)>=IDC_DATA_LAB && GetDlgCtrlID(child)<IDC_ASSISTANT_LAB+20)
+    else if (GetDlgCtrlID(child)>=IDC_DATA_LAB && GetDlgCtrlID(child)<IDC_MODELS+20)
         visible=page==6+(GetDlgCtrlID(child)-IDC_DATA_LAB)/20;
     else if (page == 0)
         visible = !is_advanced_page_control(child) &&
@@ -115,7 +115,7 @@ void gui_layout_reveal(HWND hwnd, HWND child) {
 }
 
 void gui_layout_select_main_page(HWND hwnd, int page) {
-    if (page < 0 || page > 8) return;
+    if (page < 0 || page > 9) return;
     if (g_active_page!=page) offset_x=offset_y=0;
     g_active_page = page;
     if (g_main_tabs) TabCtrl_SetCurSel(g_main_tabs, page);
@@ -131,7 +131,7 @@ void gui_layout_layout_controls(HWND hwnd) {
     if (client.right<=0 || client.bottom<=0) return;
     arranging=TRUE;
     // A smaller laptop work area can still reach every control at high scaling.
-    static const int page_heights[]={688,550,310,330,240,704,430,430,430};
+    static const int page_heights[]={688,550,310,330,240,704,430,430,430,490};
     const int min_width=scale_px(952), min_height=scale_px(page_heights[g_active_page]);
     for (int pass=0;pass<3;++pass) {
         offset_x=scroll_range(hwnd,SB_HORZ,min_width,client.right,offset_x);
@@ -150,10 +150,22 @@ void gui_layout_layout_controls(HWND hwnd) {
 
     if(g_main_tabs) {
         place(g_main_tabs,pad,scale_px(6),inner,scale_px(28));
-        TabCtrl_SetItemSize(g_main_tabs, (inner-scale_px(8))/9, scale_px(23));
+        TabCtrl_SetItemSize(g_main_tabs, (inner-scale_px(8))/10, scale_px(23));
     }
     place(g_status_bar,pad,height-scale_px(26),inner,scale_px(20));
-    if (g_active_page>=6) {
+    if (g_active_page==9) {
+        for(int i=0;i<=15;i++) {
+            HWND control=GetDlgItem(hwnd,IDC_MODELS+i);
+            int x=24,y=52,w=864,h=38;
+            if(i==1) { y=136; w=190; h=26; }
+            if(i==2) { y=94; w=668; h=28; }
+            if(i==3) { x=218; y=132; w=474; h=28; }
+            if(i==4) { x=706; y=94; w=174; h=28; }
+            if(i>=5 && i<=14) { x=24+172*((i-5)%5); y=190+54*((i-5)/5); w=162; h=40; }
+            if(i==15) { y=312; h=120; }
+            place(control,pad+scale_px(x),scale_px(y),scale_px(w),scale_px(h));
+        }
+    } else if (g_active_page>=6) {
         int base=IDC_DATA_LAB+20*(g_active_page-6);
         for(int i=0;i<12;i++) {
             HWND control=GetDlgItem(hwnd,base+i);

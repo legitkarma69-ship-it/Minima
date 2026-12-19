@@ -79,6 +79,57 @@ def main():
         def inventory():
             return {f.name:sha256(f) for f in source.iterdir() if f.is_file()}
         initial = inventory()
+        library=root/"models"
+        def manage(action,name,src=source,extra=(),failure=None):
+            out=library/name
+            run([sys.executable,str(Path(__file__).with_name("model_library.py").resolve()),action,
+                 "--root",str(library),"--exe",str(exe),"--output",str(out),
+                 "--source",str(src/"minima.model"),"--metrics",str(root/"minima_metrics.csv"),
+                 "--name","Minima <test>",*extra],failure)
+            return out
+        fresh=manage("new","fresh")
+        assert (fresh/"run.json").is_file() and not (fresh/"minima.model").exists()
+        snap=manage("snapshot","fixed")
+        image=json.loads((snap/"snapshot.json").read_bytes())
+        assert image["step"]==3 and image["report"]["final_step"]==3 and image["settings"]["training"]["accumulation_steps"]==2
+        run(base+["--checkpoint-dir",str(snap),"--resume","--steps","1",str(corpus)],"Protected model snapshot")
+        manage("verify","verify",snap)
+        bundle=manage("export","portable.zip",snap)
+        restored=manage("import","restored",extra=["--bundle",str(bundle)])
+        assert sha256(restored/"minima.model")==initial["minima.model"]
+        fork=manage("fork","child",restored)
+        assert json.loads((fork/"run.json").read_bytes())["parent_id"]=="restored"
+        run(base+["--checkpoint-dir",str(fork),"--steps","1",str(corpus)],"Managed run already has a model")
+        shutil.copyfile(fork/"minima.model",fork/"minima.model.prev.2")
+        (fork/"minima.model.prev.1").write_bytes(b"truncated")
+        with (fork/"minima.model").open("r+b") as f:
+            f.seek(180)
+            f.write(b"damaged")
+        manage("verify","bad",fork,failure="Engine rejected checkpoint")
+        repaired=manage("recover","rescued",fork)
+        assert sha256(repaired/"minima.model")==initial["minima.model"]!=sha256(fork/"minima.model")
+        manage("catalog","comparison")
+        assert "Minima &lt;test&gt;" in (library/"catalog.html").read_text(encoding="utf-8")
+        import zipfile
+        with zipfile.ZipFile(root/"invalid.zip","w") as z:
+            z.writestr("../bad",b"x")
+        manage("import","badzip",extra=["--bundle",str(root/"invalid.zip")],failure="Unexpected or duplicate")
+        assert not (library/"badzip").exists()
+        import model_library as lib
+        args=argparse.Namespace(root=library,source=source/"minima.model",output=library/"no-space",
+                                action="fork",exe=exe,metrics=None,name="test")
+        for injected in [patch.object(shutil,"disk_usage",return_value=argparse.Namespace(free=0)),
+                         patch.object(lib,"copy_stream",side_effect=OSError("interrupted write")),
+                         patch.object(Path,"rename",side_effect=OSError("failed publication"))]:
+            with injected:
+                try:
+                    lib.run(args)
+                except OSError:
+                    pass
+                else:
+                    raise AssertionError("Expected a failed library operation")
+            assert not args.output.exists() and not list(library.glob(".stage-*"))
+        assert inventory()==initial
         # Exercise both G5 paths on the tiny 32-position checkpoint.
         dataset=root/"tiny.jsonl"
         case=dict(category="test",difficulty="easy",reference_answer="A",scoring_notes="test")
@@ -157,6 +208,18 @@ def main():
             cmd=base+["--adaptive-clip","--total-steps","12","--checkpoint-dir",name]
             run(cmd+["--steps","12" if name=="full" else "6","--metrics",name+".csv",str(corpus)])
             if name=="split":
+                branch=manage("fork","adaptive",root/name,["--metrics",str(root/"split.csv")])
+                blocked=branch/"minima.model.tmp"
+                blocked.mkdir()
+                failed=cmd.copy()
+                failed[failed.index("--checkpoint-dir")+1]=str(branch)
+                before=sha256(branch/"minima.model")
+                interrupted=subprocess.run(failed+["--resume","--steps","6","--metrics","fault.csv",str(corpus)],
+                    cwd=root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=60)
+                assert interrupted.returncode and sha256(branch/"minima.model")==before, interrupted.stdout[-500:]
+                blocked.rmdir()
+                run(failed+["--resume","--steps","6","--metrics","branch.csv",str(corpus)])
+                assert sha256(branch/"minima.model")==sha256(root/"full/minima.model")
                 log=run(cmd+["--resume","--steps","6","--metrics","continued.csv",str(corpus)])
                 assert "GRADIENT_HEALTH_JSON " in log
         parent=json.loads((root/"split.csv.report.json").read_text())

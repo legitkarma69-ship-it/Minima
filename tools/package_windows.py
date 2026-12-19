@@ -11,7 +11,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-TOOLS = ("research_lab", "behavior_lab", "evaluate_logic", "compare_runs", "benchmark_training",
+TOOLS = ("model_library", "research_lab", "behavior_lab", "evaluate_logic", "compare_runs", "benchmark_training",
          "learning_lab", "experiment_report", "experiment_queue", "clip_lab", "expanded_validation", "staged_search")
 
 
@@ -92,6 +92,8 @@ def smoke(destination, checkpoints):
             history/"experiments.sqlite3")
         if not (root/"offline view/history.html").exists():
             raise RuntimeError("Missing offline history view")
+        run(python,root/"tools/model_library.py","snapshot","--root",root/"models",
+            "--source",checkpoints/"minima.model","--exe",release/"Minima.exe")
         report = root / "scorecard"
         run(python, "-E", "-s", "-B", "-X", "utf8", root / "tools/behavior_lab.py",
             "--exe", release / "Minima.exe", "--checkpoint-dir", checkpoints,

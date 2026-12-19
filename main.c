@@ -80,6 +80,7 @@ typedef struct {
     float min_p, frequency_penalty, presence_penalty;
     int top_k, max_new_tokens, min_new_tokens, no_repeat_ngram;
     uint64_t sampling_seed;
+    bool verify_checkpoint;
     const char *assistant_records, *score_bytes;
     bool chat_mode;
     bool evaluation_protocol;
@@ -156,6 +157,7 @@ static void print_usage(const char* exe) {
     printf("  --temperature F --top-k N --top-p F --min-p F --repetition-penalty F\n");
     printf("  --frequency-penalty F --presence-penalty F --no-repeat-ngram N\n");
     printf("  --min-new-tokens N --sampling-seed N --stop-sequence TEXT\n");
+    printf("  --verify-checkpoint --resume --batch-size 1 --sequence-length 8 (read-only load)\n");
     printf("  --max-new-tokens N --chat (requires --resume) --metrics PATH\n");
     printf("  --evaluation-protocol (strict framed chat, no prompt truncation)\n");
     printf("  --checkpoint-dir PATH (model/tokenizer folder; default: checkpoints)\n");
@@ -470,6 +472,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
     o->beta1_explicit=false; o->beta2_explicit=false; o->epsilon_explicit=false;
     o->expanded_windows=0; o->trial_seed=0; o->token_cache_dir=NULL;
     o->extension_steps=0; o->extension_percent=0; o->prior_base_lr=0.0f;
+    o->verify_checkpoint=false;
     o->assistant_records=NULL; o->score_bytes=NULL;
     o->parent_fingerprint=0; o->recovered=false;
     o->grad_clip_norm=1.0f; o->trial_clip=-1.0f;
@@ -520,6 +523,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
                 strcmp(argv[i],"avx2-forward") && strcmp(argv[i],"avx2-fma"))) die("--cpu-backend requires auto, portable, avx2-forward or avx2-fma");
             o->cpu_backend=argv[i];
         }
+        else if (!strcmp(argv[i],"--verify-checkpoint")) o->verify_checkpoint=true;
         else if (!strcmp(argv[i],"--assistant-sft") || !strcmp(argv[i],"--score-bytes")) {
             bool training=!strcmp(argv[i],"--assistant-sft");
             if (++i>=argc || !argv[i][0] || o->assistant_records || o->score_bytes) die("Expected one lab input");
@@ -729,7 +733,9 @@ static int parse_arguments(int argc, char** argv, bool* resume,
             corpus_paths[path_count++] = argv[i];
         }
     }
-    if (o->assistant_records || o->score_bytes) {
+    if (o->verify_checkpoint && (o->assistant_records || o->score_bytes))
+        die("--verify-checkpoint is read-only");
+    if (o->verify_checkpoint || o->assistant_records || o->score_bytes) {
         if (!*resume || path_count || o->chat_mode || o->preflight_only || *diagnostics_only || o->evaluation_protocol ||
             o->total_steps_explicit || o->use_existing_tokenizer || o->tokenizer_only || o->extension_steps ||
             o->trial_clip>=0 || o->accumulation_steps!=1 || o->batch_size!=1)
@@ -819,6 +825,8 @@ static void ensure_checkpoint_storage(const char* directory,
     if (_mkdir(directory) != 0 && errno != EEXIST)
         die("could not create checkpoint directory: %s", directory);
 
+    /* Never move unrelated working-directory artifacts into isolated jobs. */
+    if (strcmp(directory,MINIMA_CHECKPOINT_DIRECTORY)!=0) return;
     /* Migrate only checkpoint formats this engine can actually load. */
     if (_access(model_path, 0) != 0 && _access(MINIMA_LEGACY_MODEL_PATH, 0) == 0) {
         OptimizerType legacy_optimizer;
@@ -1036,9 +1044,28 @@ int main(int argc, char** argv) {
         die("could not set process CPU backend selection");
     char model_path[4096], tokenizer_path[4096], best_model_path[4096];
     char previous_model_path[4096];
+    char marker[4096];
+    if(_snprintf_s(marker,sizeof(marker),_TRUNCATE,"%s\\snapshot.json",options.checkpoint_dir)<0)
+        die("Checkpoint folder too long");
+    const bool protected_model=_access(marker,0)==0;
+    if (protected_model && (!options.chat_mode || options.assistant_records))
+        die("Protected model snapshot. Fork it in Models before training or changing its tokenizer.");
     ensure_checkpoint_storage(options.checkpoint_dir,
         model_path, sizeof(model_path), tokenizer_path, sizeof(tokenizer_path),
-        best_model_path, sizeof(best_model_path), options.preflight_only || options.expanded_windows || options.trial_clip >= 0);
+        best_model_path, sizeof(best_model_path), protected_model || options.verify_checkpoint || options.preflight_only || options.expanded_windows || options.trial_clip >= 0);
+    if(_snprintf_s(marker,sizeof(marker),_TRUNCATE,"%s\\run.json",options.checkpoint_dir)<0)
+        die("Run folder too long");
+    if (_access(marker,0)==0 && !options.chat_mode && !options.preflight_only && !diagnostics_only) {
+        /* Process-lifetime lock, released by Windows even on termination. */
+        HANDLE lock=CreateFileA(marker,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL);
+        if(lock==INVALID_HANDLE_VALUE) die("Managed run is locked");
+        char writer[4096];
+        if(_snprintf_s(writer,sizeof(writer),_TRUNCATE,"%s\\writer.lock",options.checkpoint_dir)<0 ||
+           CreateFileA(writer,GENERIC_WRITE|DELETE,0,NULL,OPEN_ALWAYS,FILE_FLAG_DELETE_ON_CLOSE,NULL)==INVALID_HANDLE_VALUE)
+            die("Managed run already in use or not writable");
+        if(!resume && _access(model_path,0)==0)
+            die("Managed run already has a model. Resume it or use New run in Models.");
+    }
     if (options.trial_clip >= 0) {
         /* Never start a trial in a normal training directory, even by mistake. */
         if (_access(model_path,0)==0 ||
@@ -1610,7 +1637,7 @@ int main(int argc, char** argv) {
         }
         if (!checkpoint_loaded)
             die("checkpoint load failed: current and previous checkpoint are invalid or incompatible");
-        if(resume_from_previous && (options.assistant_records || options.score_bytes))
+        if(resume_from_previous && (protected_model || options.verify_checkpoint || options.assistant_records || options.score_bytes))
             die("Checkpoint lab requires a valid primary checkpoint");
         options.recovered=resume_from_previous;
         options.parent_fingerprint=checkpoint_fingerprint(resume_from_previous?previous_model_path:model_path);
@@ -1718,6 +1745,12 @@ int main(int argc, char** argv) {
         opt.beta1, opt.beta2, opt.eps, opt.weight_decay);
 
     if (options.chat_mode) {
+        if(options.verify_checkpoint) {
+            printf("VERIFIED_CHECKPOINT %lld\n",(long long)opt.step);
+            mapped_buffer_destroy(&token_ids_mapping);
+            arena_free(&corpus_arena);arena_free(&temp);arena_free(&arena);
+            return 0;
+        }
         if(options.assistant_records || options.score_bytes) {
             if(options.assistant_records)
                 lab_assistant(&model,&tok,&arena,&temp,options.assistant_records,options.checkpoint_dir,
