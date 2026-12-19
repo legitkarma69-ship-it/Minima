@@ -397,3 +397,6 @@ runs/queue/
 runs/queue-ci/
 /data/britannica.txt
 checkpoints/minima.model
+
+# Private model library, working runs and portable archives
+/runs/models/

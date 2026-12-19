@@ -22,7 +22,7 @@ The software should ultimately be useful beyond the first Minima checkpoint. Min
 
 ## Current status
 
-**December 18, 2026** · [Verified engine and GUI revision](https://github.com/legitkarma69-ship-it/Minima/commit/4ad692b18b4d29641c704702870153ca0143dbe8) · [Next milestone](#next-implementation-milestone) · [Windows GUI guide](MinimaGUI/README.md)
+**December 19, 2026** · [Phase 8 Windows evidence](https://github.com/legitkarma69-ship-it/Minima/actions/runs/50451590573) · [Models guide](#models-workspace-and-recovery) · [Next milestone](#next-implementation-milestone) · [Windows GUI guide](MinimaGUI/README.md)
 
 | Capability | Windows x64 evidence |
 |---|---|
@@ -35,7 +35,7 @@ The software should ultimately be useful beyond the first Minima checkpoint. Min
 
 **For an overnight session**, use [Training minutes](#overnight-training-and-comparable-best-checkpoints-f6f7) and the additional step count. A six-hour limit is 360 minutes. Reaching 10,000 updates in that time requires at most 2.16 seconds per update on average, with extra margin for setup and finalization. The final 50,000-update Release segment on the Ryzen 7 5700U averaged 4,568 targets/s over 5,605 seconds with eight workers. Rebenchmark after changing the model or accumulation factor.
 
-**Readiness review.** Windows tests cover the core numerical paths, resume continuity, validation scheduling and GUI command routing. Open evidence includes interrupted writes and disk exhaustion, isolated run manifests, document-level leakage checks, controlled laptop backend comparisons, a human-scored behavioral baseline, interactive desktop checks and objective interfaces. The [readiness gates](#software-readiness-gate) remain open for successor-model development.
+**Readiness review.** Windows tests cover the core numerical paths, resume continuity, validation scheduling and GUI command routing. Open evidence includes physical interruption and disk exhaustion, broader artifact provenance, document-level leakage checks, controlled laptop backend comparisons, a human-scored behavioral baseline, interactive desktop checks and objective interfaces. The [readiness gates](#software-readiness-gate) remain open for successor-model development.
 
 ## Permanent engineering principles
 
@@ -157,7 +157,7 @@ These tasks protect the reliability of the project. Avoid changing model layout 
 | ID | Task | Status / acceptance |
 |---|---|---|
 | A8 | Non-finite loss/gradient/update recovery and transactional optimizer state. | [~] AdamW/Lion prevalidate all tensors before commit; late-tensor rejection tests pass. Training samples with a tentative RNG and commits RNG only after the optimizer update succeeds; rejected updates restore the prior LR and save the previous step (Q5). Full fault injection remains. |
-| A9 | Resume equivalence and artifact durability. | [~] V8 persists training identity and committed-target accounting. V4–V7 remain readable. Changed data/mix/batch/accumulation/sequence/clipping requires explicit `--allow-training-change`; legacy inputs are warned as unverified. One-thread segmented equivalence CI test passed (Q5, `54ff9a7`); failed writes and disk exhaustion coverage remain. |
+| A9 | Resume equivalence and artifact durability. | [~] V8 persists training identity and committed-target accounting. V4–V7 remain readable. Changed data/mix/batch/accumulation/sequence/clipping requires explicit `--allow-training-change`; legacy inputs are warned as unverified. One-thread segmented equivalence CI test passed (Q5, `54ff9a7`). Phase 8 adds blocked checkpoint writes, library fault simulation and fork continuity tests. Physical power failure and actual volume exhaustion remain open. |
 | A10 | Broaden numerical and concurrency regression coverage. | [~] Existing C/Python tests cover gradients, optimizer rejection, tokenization, sampling and boundaries. Expand optimized/threaded paths, randomized shapes and failure injection. |
 | A11 | Verify Release x64 compiler/linker settings, dependencies and binary footprint. | [~] Engine project explicitly selects MaxSpeed and OpenMP. Measure actual compiler flags, executable size, runtime dependencies and numerical behavior. |
 | A12 | Investigate a narrow platform abstraction and Linux CLI sanitizer build; strengthen Windows CI. | [?] Windows workflow already has read permissions and timeout. POSIX engine, ASan/UBSan, optimized test matrix and reproducible dependency review remain conditional. |
@@ -218,7 +218,7 @@ The assembled Britannica text is approximately 906 MiB. It was merged from 195 s
 | C10 | Benchmark tokenizer rebuild time, peak allocation, live pair counts, throughput and compression on fixed train/validation documents. | [~] `tests/tokenizer_benchmark.c` reports sample training/encoding time, arena peak, fingerprint and bytes/token. Add held-out evaluation, policy provenance, live-pair and total tracked-memory accounting. |
 | C11 | Document deterministic BPE tie policy and investigate remaining memory reductions. | [~] Historical tie emulation is no longer used in production merge selection; heap uses slot tie-breaking. Keep existing merge files readable, record policy provenance and test reproducibility; any new policy requires explicit versioning and benchmarks. |
 | C12 | Add reusable dataset preparation and inspection workflow. | [ ] Authoritative train/validation document spans before fitting tokenizer (Q1), encoding checks, cleaning, exact/near deduplication, stable IDs, manifests and effective weights. |
-| C13 | Manage prepared and tokenized datasets as reusable, fingerprinted artifacts. | [ ] Persist reusable mapped token IDs with ordered source content hashes, tokenizer fingerprint, preparation/encoding version, boundaries, weights where relevant, train/validation partition identity and integrity metadata. Reject stale, truncated or corrupt caches; publish atomically; measure cold/warm startup, memory and disk cost. Support explicit rebuild and local/external references |
+| C13 | Manage prepared and tokenized datasets as reusable, fingerprinted artifacts. | [~] Staged search and the native token cache reuse checked encoded partitions. Measure cold and warm costs and extend coverage. Target scope includes reusable mapped token IDs with ordered source content hashes, tokenizer fingerprint, preparation/encoding version, boundaries, weights where relevant, train/validation partition identity and integrity metadata. Reject stale, truncated or corrupt caches; publish atomically; measure cold/warm startup, memory and disk cost. Support explicit rebuild and local/external references |
 
 The historical review suggested much faster BPE training by changing tie-breaking and a 4K–8K vocabulary efficiency sweet spot on its workload. Both are hypotheses to measure with C3/C10/C11, not committed defaults. Compare equivalent byte, token and/or wall-time budgets explicitly; BPB is useful but not a substitute for held-out behavioral results.
 
@@ -252,9 +252,9 @@ Earlier model-size milestones remain useful experiment points, not final model t
 |---|---|---|
 | F1 | Maintain a configurable autoregressive reference training objective and separate objective-specific target preparation from the optimizer. | [~] Existing next-token training is the baseline; establish narrow interfaces without building speculative architectures. |
 | F2 | Add controlled learning-rate, effective-batch, initialization, clipping and optimizer experiment support. | [~] [Compare clipping](#controlled-clipping-trials) and [compare learning rates](#comparing-learning-rates) run isolated trials with matched budgets. [Compare both together](#comparing-learning-rates-and-clipping-together) to measure their interaction. Other sweeps remain open. |
-| F3 | Prepare an assistant-target SFT path and versioned text message serializer. | [ ] Test canonical roles/turn endings/EOS, assistant-target masking and normalization over valid targets, empty/truncated/packed examples, gradients, objective-specific held-out evaluation and checkpoint-derived fine-tuning forks. Share serialization with chat; verify tiny fixtures before full conversational training |
+| F3 | Prepare an assistant-target SFT path and versioned text message serializer. | [~] Fine-tune implements single-turn answer and EOS loss on a separate checkpoint. Test canonical roles/turn endings/EOS, assistant-target masking and normalization over valid targets, empty/truncated/packed examples, gradients, objective-specific held-out evaluation and checkpoint-derived fine-tuning forks. Share serialization with chat; verify tiny fixtures before full conversational training |
 | F4 | Preserve independent tokenizer rebuild, Basic defaults and Auto settings workflows. | [~] Existing GUI workflows are implemented/documented; add regression coverage for corpus preservation, tokenizer/checkpoint compatibility and estimate behavior. Auto settings currently estimates a token pass from source bytes using an approximate bytes/token ratio; it does not change architecture, batch or sequence length. |
-| F5 | Extend Auto settings into an explainable Compute Budget Advisor. | [ ] Use measured sustained throughput, hardware/thread/backend sweeps, token statistics, memory/disk preflight and candidate architecture/batch/context costs to estimate safe configurations for a user-selected wall-time/step/token budget. Include a 6-hour/10,000-step/100,000-global-step example, uncertainty and overhead margin; compare quality at matched budgets. Never silently change architecture, batch, context, seed, corpus or defaults; explicit adoption only |
+| F5 | Extend Auto settings into an explainable Compute Budget Advisor. | [~] Model Lab estimates updates using pilot speed and compatible history. Next, use measured sustained throughput, hardware/thread/backend sweeps, token statistics, memory/disk preflight and candidate architecture/batch/context costs to estimate safe configurations for a user-selected wall-time/step/token budget. Include a 6-hour/10,000-step/100,000-global-step example, uncertainty and overhead margin; compare quality at matched budgets. Never silently change architecture, batch, context, seed, corpus or defaults; explicit adoption only |
 | F6 | Maintain explicit training state and step/token accounting. | [~] Global optimizer steps, segment throughput/token counts, clipping and LR logs exist. V8 persists committed target counts and exposure by source. Active-hour validation loss drop implemented. Comparable best checkpoints implemented. Microsteps remain. Legacy unknown counters must remain unknown rather than fabricated |
 
 | F7 | Overnight training mode and safe wall-clock stop. | [~] Direct fresh and resumed runs support independent step and time limits. Windows CI 50183234341 covered a timeout during pause, byte-identical continuation, manual stop and JSON reports. Open work includes save-failure injection, simultaneous stop/deadline tests and optional Windows sleep prevention. |
@@ -268,8 +268,8 @@ Lifecycle: **configure → validate → prepare → train → evaluate → compa
 
 | ID | Task | Status / acceptance |
 |---|---|---|
-| G1 | Unique experiment and run IDs; isolated output directories and immutable configuration snapshots. | [~] Each training segment reserves a new metrics CSV/sidecar pair; GUI archives both before fresh and resumed runs. Schema 2 records token-partition fingerprints. Fingerprint-addressed tokenizer snapshots now preserve checkpoint vocabulary identity (Q3); independent run directories and persisted run identities remain. |
-| G2 | Artifact manifests and model library for raw/prepared/tokenized data, tokenizer, checkpoint, inference model, metrics, evaluation and report. | [~] Checkpoint/tokenizer hashes, rotation, configurable paths and immutable tokenizer snapshots exist. Add versioned model/run library, named immutable checkpoints, ancestry, compatible resume/chat/evaluate/export/fork, portable bundles, retention and atomic publication; verify corruption, failed writes, disk exhaustion and interrupted updates |
+| G1 | Unique IDs, isolated outputs and configuration snapshots. | [~] Models creates managed runs with versioned run.json and distinct segment metrics and settings. Legacy paths and custom outputs remain supported. |
+| G2 | Model library and artifact manifests. | [~] Protected snapshots, branching, recovery, comparison and checked ZIP import/export are available. Dataset packaging, inference-only bundles and legacy run reconstruction remain open. |
 | G3 | Reproducible run comparison and sweep planning. | [~] Comparison now ranks only within matching tokenizer, validation-token fingerprint, mixture, evaluation settings and step-grid groups. Unknown/legacy/incompatible runs remain visible but unranked. Compatibility grouping regression tests passed; BPB on a common held-out byte corpus remains. |
 | G4 | Diagnostics Lab and small fixed-data overfit tests. | [~] CLI gradients/KV checks, entropy, frequency loss, clipping logs and fixed-window loss/top-1 exist; G4 AdamW/Lion learning and shifted-validation control passed CI 49707431480. G8 verified; sampled per-layer pre-update weight/post-clip gradient norms, clipping totals, saturation warning and measured update-to-weight ratios verified by Windows CI 50169271955; sampled activation and causal per-head attention statistics passed Windows CI 50171765807; per-source validation, top-1/5/10 and sampled text BPB passed CI 50181649187. Common-byte evaluation remains separate |
 | G5 | Independent evaluation and scorecard tooling. | [~] G5 strict framing, 24 seeded paired probes plus 25-case human core, isolated scorecards and GUI launcher passed Windows CI 49712183343. Record the current trained checkpoint's human-scored held-out baseline; add common-byte BPB, grammar/completion, factual knowledge, semantics, instruction-following, conversation, reliability and rotating unseen tests. Distinguish objective, human and language-model metrics; keep evaluation out of training |
@@ -384,15 +384,15 @@ The detailed backlog IDs remain stable. This section records the impact ranking 
 | Rank | Work | Backlog / status |
 |---:|---|---|
 | 1 | Hardware-adaptive CPU engine and measured remaining hotspots | B4–B9, A11; portable/AVX2 and profiling verified; FMA verified by CI 50151452290. Sustained laptop throughput open |
-| 2 | Training-objective interfaces, canonical messages and assistant-target SFT | F1/F3/I3; planned |
-| 3 | Compute Budget Advisor | F5; planned |
+| 2 | Training-objective interfaces, canonical messages and assistant-target SFT | F1/F3/I3; partial |
+| 3 | Compute Budget Advisor | F5; partial |
 | 4 | Document-aware dataset quality and leakage prevention | B2/C5–C13; partial |
 | 5 | Gradient accumulation | B10; implemented |
 | 6 | Validation correctness and advanced diagnostics/lifetime accounting | G8 scheduling verified. G4/F6 diagnostics and accounting verified for one batch per update |
 | 7 | Overnight training and safe duration/step limits | F7 direct sessions verified. G7 queued resume remains open |
 | 8 | Model library, checkpoint durability and reproducibility | G1/G2/A8–A13; partial |
 | 9 | Independent evaluation and common-byte BPB | G3–G5/I1; partial |
-| 10 | Persistent tokenized corpus cache | C13; planned |
+| 10 | Persistent tokenized corpus cache | C13; partial |
 | 11 | Scalable memory, context, indexing and architecture limits | B11/B12/D2; partial |
 | 12 | Controlled training sweeps and experiment management | F2/G1–G7; partial |
 | 13 | Tokenizer vocabulary/compression experiments | C3/C4/C9–C11; partial |
@@ -541,11 +541,37 @@ The portable runtime includes `tools/clip_lab.py`. Example for the 100,000-step 
 .\runtime\python.exe tools/clip_lab.py --exe x64/Release/Minima.exe --checkpoint-dir checkpoints --output runs/clip_lab/test01 --steps 100 --batch 4 --sequence 128 --accumulation-steps 1 --original-clip 1 --corpus data/first.txt data/second.txt
 ```
 
+### Models workspace and recovery
+
+Select **Models** to manage portable training checkpoints. Existing paths stay active until you select a model or create a run. A blank source uses the Training checkpoint folder. **Choose model** can select a primary, retained archive, segment best or comparable best. A name is a display label. Paths use unique IDs under `runs/models`.
+
+| Action | Effect |
+|---|---|
+| New run | Selects an empty managed folder and disables Resume. Apply a preset and select data before training. |
+| Save snapshot | Publishes a protected copy with a matching BPE, checksums and a versioned manifest. Leaves the selected run alone. |
+| Verify | Checks a private copy using the engine's full checkpoint loader, including optimizer and tokenizer compatibility. |
+| Use model | Verifies and selects a primary minima.model and loads its dimensions. Use Chat or G5 directly. Fork a protected snapshot before training. |
+| Fork and select | Creates a writable run with separate files and enables Resume. The checkpoint contains the optimizer, RNG and schedule. |
+| Recover copy | Skips the primary, tries prev.1 through prev.20 in order, then the segment best and comparable best files. Publishes the first valid candidate in a new run. Check its step before continuing. |
+| Compare models | Opens a local comparison of discovered primary files under runs plus the selected file. Inventory uses headers. Verify a model before relying on it. Compare loss only for matching validation data, tokenizer and measurement settings. |
+| Export ZIP and Import ZIP | Exports a verified uncompressed ZIP in the library or imports into a new protected snapshot. The three entries are minima.model, minima.bpe and snapshot.json. |
+| Open library | Opens the folder holding runs, snapshots, catalog and bundles. |
+
+The default library folder is excluded from Git. To back up a snapshot, export it and copy the ZIP to another device.
+
+**For your first branch**, leave the working checkpoint selected, save a snapshot, then choose the snapshot's minima.model and fork it. Choose the same training sources in their original order. Where a matching report is available, the fork restores batch, accumulation, sequence, clip, validation batches, seed, source weights and mix. Check these fields before resuming. An exhausted cosine schedule still requires an explicit extension. An assistant-only checkpoint can be used for Chat or as a Fine-tune parent.
+
+The native engine refuses training or tokenizer rebuilds in snapshot directories. Managed runs reject fresh overwrites and competing training writers. The GUI uses distinct segment CSVs with metadata and reports when using managed defaults. Custom paths and legacy folders keep their existing behavior. Checkpoint retention controls rolling archives inside a working run. Zero disables new archives. Protected snapshots and ZIPs are kept until removed manually. These safeguards protect against application mistakes, not external filesystem edits.
+
+Publication stages data on the destination volume, checks space and validates the model before exposing a new folder. If an operation is forcibly terminated, an unpublished .stage- folder can remain. Close active jobs before removing such a folder. Preserve originals until you have verified the new copy. Keep independent backups on another disk. The bundles contain optimizer state and may include local paths and source names. They exclude corpus contents and executable files. Checksums detect accidental damage and do not establish who created a bundle.
+
+For CLI automation, run `python tools/model_library.py --help`. Supply a consistent library root, the engine executable and, for model operations, the source file. Use `--metrics` to associate a CSV outside the checkpoint directory. Reports are attached only when the saved fingerprint and step match. Original GUI runs and old checkpoint formats may lack ancestry or matching metadata.
+
 ### Next implementation milestone
 
-**Phase 8** covers model isolation and checkpoint recovery.
+**Phase 8** now has a managed model library and recovery workflow. Keep recovery regression gates active. The next work is a controlled laptop benchmark and completion of the Phase 9 Compute Budget Advisor with configuration adoption and observed-versus-projected time checks.
 
-Run the [Ryzen Release benchmark](#first-hardware-tuning-pass) in parallel with this work. Preserve the exploratory checkpoint and use isolated trial directories. Phase 8 covers artifact isolation and recovery. Phase 9 uses measurements to inform the Compute Budget Advisor.
+Run the [Ryzen Release benchmark](#first-hardware-tuning-pass) in parallel with this work. Preserve the exploratory checkpoint and use isolated trial directories.
 
 ---
 

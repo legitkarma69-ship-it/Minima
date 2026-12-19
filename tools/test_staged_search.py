@@ -98,7 +98,9 @@ def main():
         restored=manage("import","restored",extra=["--bundle",str(bundle)])
         assert sha256(restored/"minima.model")==initial["minima.model"]
         fork=manage("fork","child",restored)
-        assert json.loads((fork/"run.json").read_bytes())["parent_id"]=="restored"
+        fork_info=json.loads((fork/"run.json").read_bytes())
+        assert fork_info["parent_id"]=="restored" and "fixed" in fork_info["ancestry"]
+        assert "accumulation_steps=2" in (fork/"resume.ini").read_text().splitlines()
         run(base+["--checkpoint-dir",str(fork),"--steps","1",str(corpus)],"Managed run already has a model")
         shutil.copyfile(fork/"minima.model",fork/"minima.model.prev.2")
         (fork/"minima.model.prev.1").write_bytes(b"truncated")

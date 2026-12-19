@@ -127,6 +127,7 @@ def stage(a,work,model):
                 raise ValueError("Protected snapshot checksum mismatch")
             break
     info.update(parent_id=parent.get("id"),source=model.name)
+    info["ancestry"]=parent.get("ancestry",[])[-127:]+([parent["id"]] if "id" in parent else [])
     if parent.get("sha256")==info["sha256"]:
         info.update({k:parent[k] for k in ("settings","report") if k in parent})
     info.update(evidence(model,info,a.metrics))
@@ -154,6 +155,8 @@ def unpack(a,work):
     info=verify(a.exe,work)
     (work/"snapshot.json").unlink()
     info.update(parent_id=manifest["id"],source=a.bundle.name)
+    # Preserve the exported lineage alongside the new import ID.
+    info["ancestry"]=manifest.get("ancestry",[])[-127:]+[manifest["id"]]
     info.update({k:manifest[k] for k in ("settings","report") if k in manifest})
     return info
 
@@ -175,15 +178,17 @@ def catalog(a):
             meta=read(marker) if marker else {}
             label=meta.get("name") or folder.name
             kind=meta.get("kind","external")
-            if kind=="snapshot" and meta.get("fingerprint")==info["fingerprint"]:
+            if info["fingerprint"] and meta.get("fingerprint")==info["fingerprint"]:
                 info.update({k:meta.get(k,{}) for k in ("settings","report")})
             info.update(evidence(model,info,a.metrics))
             d=info["model"]
             settings=info.get("settings",{})
             report=info.get("report",{})
+            training=settings.get("training",{})
             fields=[label,kind,info["step"],info["parameters"],d["vocab_size"],
                     f"{d['dim']} x {d['layers']} / {d['heads']} / {d['ffn_dim']}",d["max_seq"],
-                    report.get("final_validation_loss",""),settings.get("validation_token_hash",""),
+                    report.get("final_validation_loss",""),training.get("seed",""),training.get("optimizer",""),
+                    report.get("counted_targets",""),settings.get("validation_token_hash",""),
                     settings.get("tokenizer_hash",""),meta.get("id",""),meta.get("parent_id",""),model]
         except (ValueError,TypeError,KeyError,OSError,AttributeError):
             fields=["Unreadable",model]
@@ -196,7 +201,7 @@ td,th{padding:10px;text-align:left;white-space:nowrap}th{background:#154455;colo
 tr:nth-child(even){background:#e5f5f5}tr:hover{background:#ffe8ad}</style>
 <h1>Model library</h1><p>Header inventory. Verify before use. Compare losses only for matching tokenizers, validation data and measurement settings. Blank means unknown.</p>
 <table><tr>""")
-        f.write("".join("<th>"+s+"</th>" for s in ["Name","Kind","Step","Parameters","Vocab","Width x layers / heads / FFN","Context","Validation loss","Validation ID","Tokenizer","ID","Parent","Model file"]))
+        f.write("".join("<th>"+s+"</th>" for s in ["Name","Kind","Step","Parameters","Vocab","Width x layers / heads / FFN","Context","Validation loss","Seed","Optimizer","Targets","Validation ID","Tokenizer","ID","Parent","Model file"]))
         f.write("</tr>"+"".join(rows)+"</table>")
     os.replace(f.name,page)
     print(page,flush=True)
@@ -244,7 +249,24 @@ def run(a):
         info.update(schema_version=1,id=target.name,name=a.name or target.name,
                     kind="snapshot" if protected else "run",operation=a.action,
                     created=datetime.now(timezone.utc).isoformat(),engine_sha256=sha256_file(a.exe))
+        # Generate only numeric training fields, never paths or commands from imported metadata.
+        if a.action in ("fork","recover") and "settings" in info:
+            settings=info["settings"]
+            training=settings["training"]
+            values=["[resume]"]
+            for key in ("batch_size","accumulation_steps","sequence_length","grad_clip_norm","validation_batches","seed"):
+                if type(training.get(key)) in (int,float):
+                    values.append(f"{key}={training[key]}")
+            weights=[row.get("weight") for row in settings.get("data",{}).get("sources",[])]
+            if 1<=len(weights)<=32 and all(type(w) in (int,float) for w in weights):
+                values.append("weights="+",".join(map(str,weights)))
+            mix=settings.get("data",{}).get("mix")
+            if mix in ("sqrt","equal","proportional"):
+                values.append("mix="+mix)
+            (work/"resume.ini").write_text("\n".join(values)+"\n",encoding="ascii")
         write(work/("snapshot.json" if protected else "run.json"),info)
+        if (work/"snapshot.json").is_file() and (work/"snapshot.json").stat().st_size>LIMITS["snapshot.json"]:
+            raise ValueError("Snapshot metadata too large")
         if a.action=="export":
             reserve(work,sum(p.stat().st_size for p in work.iterdir()))
             bundle=Path(temp)/"model.zip"
@@ -256,7 +278,10 @@ def run(a):
                     raise ValueError("Cannot verify exported ZIP")
             with bundle.open("r+b") as f:
                 os.fsync(f.fileno())
-            os.link(bundle,target)
+            if os.name=="nt":
+                bundle.rename(target)  # Windows rejects an existing destination.
+            else:
+                os.link(bundle,target)
         else:
             work.rename(target)
         print("Published",target,"from",info.get("source","fresh settings"),flush=True)

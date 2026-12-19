@@ -1503,6 +1503,19 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
         return;
     }
     if (!validate_launch_fields(chat_mode,tokenizer_only,resume)) return;
+    BOOL managed_metrics=FALSE;
+    if(training && !g_gui_self_test && checkpoint_artifact_exists(L"run.json")) {
+        size_t base=wcslen(checkpoint_directory);
+        if(!_wcsnicmp(metrics_path,checkpoint_directory,base) &&
+           (!_wcsicmp(metrics_path+base,L"\\metrics.csv") ||
+            !_wcsnicmp(metrics_path+base,L"\\segment-",9))) {
+            FILETIME now;
+            GetSystemTimeAsFileTime(&now);
+            if(_snwprintf_s(metrics_path,_countof(metrics_path),_TRUNCATE,L"%s\\segment-%08lx%08lx-%lu.csv",
+                checkpoint_directory,now.dwHighDateTime,now.dwLowDateTime,GetCurrentProcessId())<0) return;
+            managed_metrics=TRUE;
+        }
+    }
     if (chat_mode) {
         float temperature, top_p, repetition, min_p, frequency, presence;
         DWORD top_k, max_tokens, min_tokens, ngram, sampling_seed;
@@ -1767,7 +1780,8 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
         wchar_t* save_slash=wcsrchr(save_path,L'\\');
         if(save_slash)wcscpy_s(save_slash+1,_countof(save_path)-(size_t)(save_slash+1-save_path),L"minima.save");
         DeleteFileW(save_path);
-        if(!archive_existing_metrics()) {
+        if(managed_metrics) SetWindowTextW(g_metrics_file,metrics_path);
+        if(!managed_metrics && !archive_existing_metrics()) {
             MessageBoxW(g_window,
                 L"Could not archive the previous metrics CSV. The existing run history was left untouched; move or rename the CSV and metadata before starting another training segment.",
                 L"Metrics archive failed", MB_ICONERROR);
@@ -2085,9 +2099,23 @@ static void select_library_run(void) {
             _snwprintf_s(field,_countof(field),_TRUNCATE,L"%u",header[i+3]);
             SetWindowTextW(shape[i],field);
         }
-        if(GetDlgItemInt(g_window,GetDlgCtrlID(g_sequence_length),NULL,FALSE)>header[8])
+        DWORD sequence=0;
+        if(!read_bounded_integer(g_sequence_length,512,&sequence) || sequence<8 || sequence>header[8])
             SetWindowTextW(g_sequence_length,field);
         SendDlgItemMessageW(g_window,IDC_ADAPTIVE,BM_SETCHECK,header[2]==9?BST_CHECKED:BST_UNCHECKED,0);
+        if(_snwprintf_s(path,_countof(path),_TRUNCATE,L"%s\\resume.ini",library_pending)>=0 &&
+           GetFileAttributesW(path)!=INVALID_FILE_ATTRIBUTES) {
+            const wchar_t* keys[]={L"batch_size",L"accumulation_steps",L"sequence_length",L"grad_clip_norm",L"validation_batches",L"seed"};
+            HWND fields[]={g_batch_size,g_accumulation_steps,g_sequence_length,g_grad_clip,g_validation_batches,g_seed};
+            for(int i=0;i<(int)_countof(keys);i++)
+                if(GetPrivateProfileStringW(L"resume",keys[i],L"",field,_countof(field),path))
+                    SetWindowTextW(fields[i],field);
+            wchar_t weights[1024];
+            if(GetPrivateProfileStringW(L"resume",L"weights",L"",weights,_countof(weights),path))
+                SetWindowTextW(g_source_weights,weights);
+            if(GetPrivateProfileStringW(L"resume",L"mix",L"",field,_countof(field),path))
+                SendMessageW(g_corpus_mix,CB_SELECTSTRING,(WPARAM)-1,(LPARAM)field);
+        }
         append_log(L"Model dimensions loaded. Check the original corpus, mix, clipping, batch, accumulation and sequence before resuming.\r\n");
     }
     SetWindowTextW(g_checkpoint_directory,library_pending);
@@ -2133,9 +2161,11 @@ static void library_action(int id) {
     }
     const wchar_t* verbs[]={L"catalog",L"new",L"verify",L"snapshot",L"fork",L"recover",L"export",L"import",L"verify"};
     const wchar_t* verb=verbs[action-5];
+    FILETIME stamp;
+    GetSystemTimeAsFileTime(&stamp);
     if(_snwprintf_s(script,_countof(script),_TRUNCATE,L"%s\\tools\\model_library.py",root)<0 ||
-       _snwprintf_s(output,_countof(output),_TRUNCATE,L"%s\\%s-%lu-%llu%s",folder,verb,
-          (unsigned long)GetCurrentProcessId(),(unsigned long long)GetTickCount64(),action==11?L".zip":L"")<0 ||
+       _snwprintf_s(output,_countof(output),_TRUNCATE,L"%s\\%s-%lu-%08lx%08lx%s",folder,verb,
+          (unsigned long)GetCurrentProcessId(),stamp.dwHighDateTime,stamp.dwLowDateTime,action==11?L".zip":L"")<0 ||
        wcslen(output)>=MAX_PATH-72 || !selected_metrics_path(metrics,_countof(metrics)) ||
        !python_command(root,command,_countof(command))) goto invalid;
     GetDlgItemTextW(g_window,IDC_MODELS+3,label,_countof(label));
