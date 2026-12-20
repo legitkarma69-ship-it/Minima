@@ -10,6 +10,7 @@ from benchmark_training import invoke, record, sha256
 
 ARMS = {"control":(0.0002,1), "lr":(0.0003,1), "clip":(0.0002,0.5),
         "combined":(0.0003,0.5)}
+RATES = (0.0001,0.0002,0.0003,0.0005,0.0008,0.001,0.002)
 SEEDS = (1234, 2026, 7331)
 
 
@@ -33,12 +34,12 @@ def trial(a, folder, seed, arm, manifest):
         (300,32,1,4,64,128,16,2) if pilot else (4096,128,4,4,512,512,128,4))
     seconds = 21600 if a.mode=="confirm" else a.seconds
     steps = 100000000 if seconds else a.steps
-    lr, clip = ARMS[arm]
+    lr, clip = (float(arm),1) if a.range_test else ARMS[arm]
     shape = ["--vocab-size",vocab,"--dim",dim,"--layers",layers,"--heads",heads,
              "--ffn-dim",ffn,"--max-seq",context,"--memory-budget-gb",8,"--threads",a.threads]
     interval = min(steps, 1000)
     args = [a.exe,*shape,"--seed",seed,"--sequence-length",seq,"--batch-size",batch,
-            "--steps",steps,"--total-steps",steps,"--warmup",1,"--lr-schedule","constant",
+            "--steps",steps,"--total-steps",steps,"--warmup",max(1,steps//10) if a.range_test else 1,"--lr-schedule",a.schedule,
             "--time-limit-seconds",seconds,"--optimizer","adamw","--lr",lr,"--grad-clip",clip,
             "--checkpoint-dir","checkpoints","--metrics","metrics.csv","--validation-batches",4,
             "--validation-interval",interval,"--log-interval",interval,"--checkpoint-interval",interval,
@@ -83,7 +84,11 @@ def main():
     p.add_argument("--threads",type=int,default=8)
     p.add_argument("--screen-summary",type=Path,help="Confirm the winning arm on new text")
     p.add_argument("--revision",default="unrecorded")
+    p.add_argument("--range-test",action="store_true",help="Compare seven rates over three matched seeds")
+    p.add_argument("--schedule",choices=("constant","cosine","wsd"),default="constant")
     a=p.parse_args()
+    if (a.range_test and (a.mode=="confirm" or a.seconds)) or (a.schedule!="constant" and not a.range_test):
+        p.error("Schedule experiments require a fixed-step pilot or screen with --range-test")
     if not 1<=a.steps<=100000 or not 1<=a.threads<=256 or a.seconds<0 or (a.seconds and a.mode!="pilot"):
         p.error("Invalid steps, threads or timer")
     a.train=[x.resolve() for x in a.train]
@@ -104,7 +109,7 @@ def main():
     result=dict(schema_version=1,mode=a.mode,inputs=manifest,exe_sha256=binary,
                 screen_sha256=sha256(a.screen_summary) if a.screen_summary else None,
                 seconds_per_run=21600 if a.mode=="confirm" else a.seconds,
-                revision=a.revision,threads=a.threads,host=platform.platform(),rows=rows,status="running")
+                revision=a.revision,schedule=a.schedule,range_test=a.range_test,threads=a.threads,host=platform.platform(),rows=rows,status="running")
     def save():
         tmp=a.output/"summary.tmp"
         tmp.write_text(json.dumps(result,indent=2,allow_nan=False),encoding="utf-8")
@@ -112,6 +117,8 @@ def main():
     save()
     try:
         arms=[a.arm] if a.mode=="confirm" or a.seconds else list(ARMS)
+        if a.range_test:
+            arms=[str(rate) for rate in RATES]
         for i,seed in enumerate((4242,) if len(arms)==1 else SEEDS):
             for arm in arms[i:]+arms[:i]:
                 row=trial(a,a.output/f"{seed}-{arm}",seed,arm,manifest)
@@ -125,8 +132,9 @@ def main():
         means={k:statistics.mean(r["bpb"] for r in rows if r["arm"]==k) for k in arms}
         result.update(status="completed",mean_bpb=means)
         if len(arms)>1:
+            result["stdev_bpb"]={k:statistics.stdev(r["bpb"] for r in rows if r["arm"]==k) for k in arms}
             result.update(lowest_mean=min(means,key=means.get),
-                          delta_vs_control={k:v-means["control"] for k,v in means.items()})
+                          delta_vs_control={k:v-means["0.0002" if a.range_test else "control"] for k,v in means.items()})
     except Exception as e:
         result.update(status="failed",error=str(e))
         raise

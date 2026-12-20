@@ -1,5 +1,7 @@
 """Isolated CPU research workspaces. All artifacts stay below a fresh output folder."""
 import argparse
+import capability
+import statistics
 import csv
 import hashlib
 import json
@@ -119,12 +121,48 @@ def assistant(a, report):
     shutil.copyfile(tok,parent/"minima.bpe")
     if sha256(parent/"minima.model")!=report["parent_sha256"] or sha256(parent/"minima.bpe")!=report["tokenizer_sha256"]:
         raise ValueError("Source changed during staging")
-    cmd = command(a,parent/"minima.model")+["--assistant-sft",str(data),"--steps",str(a.steps),
-            "--lr",str(a.lr),"--seed",str(a.seed),"--grad-clip","1"]
-    log, elapsed = invoke(cmd, a.output/"training",timeout=86400)
-    result = record(log,"ASSISTANT_JSON ")
-    if result["updates"]!=a.steps or not result["masked"] or not result["targets"]:
-        raise ValueError("Incomplete assistant update accounting")
+    warmup=max(1,a.steps//10)
+    report.update(engine_sha256=sha256(a.exe),schedule=a.schedule,ema=a.ema,steps=a.steps,
+                  scales=[a.embedding_scale,a.attention_scale,a.ffn_scale],clip=a.clip,threads=a.threads)
+    def train(rate,seed,folder):
+        cmd = command(a,parent/"minima.model")+["--assistant-sft",str(data),"--steps",str(a.steps),
+                "--lr",str(rate),"--seed",str(seed),"--grad-clip",str(a.clip),
+                "--lr-schedule",a.schedule,"--warmup",str(warmup),"--ema",str(a.ema),
+                "--embedding-scale",str(a.embedding_scale),"--attention-scale",str(a.attention_scale),
+                "--ffn-scale",str(a.ffn_scale)]
+        log, elapsed = invoke(cmd,folder,timeout=86400)
+        result = record(log,"ASSISTANT_JSON ")
+        if result["updates"]!=a.steps or not result["masked"] or not result["targets"]:
+            raise ValueError("Incomplete assistant update accounting")
+        if a.ema:
+            result["ema_validation"]=record(log,"EMA_JSON ")["validation"]
+        result.update(rate=rate,seed=seed,seconds=elapsed)
+        return result,elapsed
+
+    if a.mode=="rate-search":
+        # SFT peaks are smaller than the fresh pretraining grid.
+        rates=[.000003,.00001,.00002,.00003,.00005,.00008,.0001]
+        report.pop("learning_rate")
+        report["trials"]=[]
+        for i,seed in enumerate((1234,2026,7331)):
+            for rate in rates[i:]+rates[:i]:
+                result,_=train(rate,seed,a.output/f"trial-{seed}-{rate}")
+                (parent/"assistant.model").unlink()
+                report["trials"].append(result)
+                print("SFT",seed,rate,result["validation_after"],flush=True)
+                save(a,report)
+        for rate in rates:
+            losses=[r["validation_after"] for r in report["trials"] if r["rate"]==rate]
+            report["results"].append(dict(rate=rate,mean_loss=statistics.mean(losses),
+                                          stdev=statistics.stdev(losses)))
+        report["results"].sort(key=lambda r:r["mean_loss"])
+        best=report["results"][0]
+        report["best_tested"]=best["rate"]
+        report["boundary"]=best["rate"] in (rates[0],rates[-1])
+        print("Best tested peak",best["rate"],"boundary",report["boundary"],flush=True)
+        capability.dashboard(a.output,"SFT learning rates · lower loss is better",report["results"])
+        return
+    result,elapsed=train(a.lr,a.seed,a.output/"training")
     dest = a.output/"checkpoints"
     dest.mkdir()
     (parent/"assistant.model").rename(dest/"minima.model")
@@ -303,7 +341,7 @@ def pilot(a,report):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--mode",required=True,choices=("corpus","tokenizer","architecture","advisor","assistant","mixture","prepare","cache"))
+    p.add_argument("--mode",required=True,choices=("corpus","tokenizer","architecture","advisor","assistant","mixture","prepare","cache","capability","practice","rate-search"))
     p.add_argument("--exe",type=Path,required=True)
     p.add_argument("--corpus",nargs="+",type=Path,default=[])
     p.add_argument("--output",type=Path,required=True)
@@ -325,7 +363,17 @@ def main():
                              context=512,accumulation=1,goal_steps=0,goal_tokens=0,max_params=0,disk_mib=0,
                              threads=8,memory=8,steps=100,minutes=60,seed=1234,sample_bytes=1048576).items():
         p.add_argument("--"+name.replace("_","-"),type=int,default=default)
+    p.add_argument("--compare",type=Path)
+    p.add_argument("--schedule",choices=("constant","cosine","wsd"),default="constant")
+    p.add_argument("--ema",type=float,default=0)
+    for group in ("embedding","attention","ffn"):
+        p.add_argument("--"+group+"-scale",type=float,default=1)
     a=p.parse_args()
+    if a.mode in ("capability","assistant","rate-search") and not a.checkpoint_dir:
+        p.error("Select a checkpoint directory")
+    if a.mode in ("assistant","rate-search") and (a.clip<=0 or a.optimizer!="adamw" or
+        not 0<=a.ema<=0.999999 or not all(.001<=v<=10 for v in (a.embedding_scale,a.attention_scale,a.ffn_scale))):
+        p.error("Use AdamW, positive clipping, valid EMA and scales from 0.001 to 10")
     if a.lr is None:
         a.lr=0.00003 if a.mode=="assistant" else 0.0003
     if a.tune and a.backend!="auto":
@@ -338,7 +386,7 @@ def main():
             0<=a.clip<=1000 and 1e-7<=a.lr<=1 and min(a.goal_steps,a.goal_tokens,a.disk_mib,a.max_params)>=0):
         p.error("Invalid context, accumulation, clipping, LR or budget")
     a.corpus=[path.resolve() for path in a.corpus]
-    if a.mode!="cache" and (not 1<=len(a.corpus)<=32 or len(set(a.corpus))!=len(a.corpus) or
+    if a.mode not in ("cache","capability","practice") and (not 1<=len(a.corpus)<=32 or len(set(a.corpus))!=len(a.corpus) or
         any(not path.is_file() or not path.stat().st_size for path in a.corpus)):
         p.error("Select 1-32 distinct nonempty text files")
     if not (1<=a.steps<=100000 and 1<=a.minutes<=525600 and 4096<=a.sample_bytes<=4194304 and
@@ -352,13 +400,18 @@ def main():
                 sources=[str(path) for path in a.corpus],minutes=a.minutes)
     save(a,report)
     try:
-        if a.mode=="prepare":
+        if a.mode=="capability":
+            capability.evaluate(a,report,command)
+        elif a.mode=="practice":
+            capability.practice(a.output,a.seed)
+            report.update(seed=a.seed,stages=3)
+        elif a.mode=="prepare":
             data_workspace.prepare(a,report)
         elif a.mode=="cache":
             data_workspace.manage_cache(a,report)
         elif a.mode=="corpus":
             analyze(a,report)
-        elif a.mode=="assistant":
+        elif a.mode in ("assistant","rate-search"):
             assistant(a,report)
         else:
             pilot(a,report)

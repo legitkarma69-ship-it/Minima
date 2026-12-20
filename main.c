@@ -81,6 +81,9 @@ typedef struct {
     uint64_t sampling_seed;
     bool verify_checkpoint;
     const char *assistant_records, *score_bytes;
+    bool score_replies, schedule_explicit;
+    RateScales rates;
+    float ema;
     bool chat_mode;
     bool evaluation_protocol;
     ModelConfig model;
@@ -142,7 +145,7 @@ static void print_usage(const char* exe) {
     printf("  --tokenizer-sample-bytes N --vocab-size N --dim N --layers N\n");
     printf("  --accumulation-steps N (1-64, default 1) microbatches per optimizer update\n");
     printf("  --heads N --ffn-dim N --max-seq N --batch-size N --sequence-length N\n");
-    printf("  --lr-schedule cosine|constant --tokenizer-sampling spread|prefix\n");
+    printf("  --lr-schedule cosine|constant|wsd --tokenizer-sampling spread|prefix\n");
     printf("  --corpus-mix proportional|sqrt|equal (default: sqrt)\n");
     printf("  --optimizer adamw|lion (Lion uses less optimizer memory; tune --lr)\n");
     printf("  --weight-decay FLOAT --beta1 FLOAT --beta2 FLOAT --epsilon FLOAT\n");
@@ -418,7 +421,7 @@ static bool write_run_metadata(const char* metrics_path,
     if (!file) return false;
 
     const char* optimizer_name = optimizer->type == OPTIMIZER_LION ? "lion" : "adamw";
-    const char* schedule_name = optimizer->schedule_type == 1 ? "constant" : "cosine";
+    const char* schedule_name = schedule_name_for(optimizer->schedule_type);
     const time_t started = time(NULL);
     int threads = options->threads;
 #ifdef _OPENMP
@@ -525,6 +528,8 @@ static void default_options(TrainOptions* o) {
     o->expanded_windows=0; o->trial_seed=0; o->token_cache_dir=NULL; o->cache_limit=UINT64_MAX;
     o->extension_steps=0; o->extension_percent=0; o->prior_base_lr=0.0f;
     o->verify_checkpoint=false;
+    o->schedule_explicit=false; o->score_replies=false; o->ema=0;
+    o->rates.embedding=o->rates.attention=o->rates.ffn=1;
     o->assistant_records=NULL; o->score_bytes=NULL;
     o->parent_fingerprint=0; o->recovered=false;
     o->grad_clip_norm=1.0f; o->trial_clip=-1.0f;
@@ -548,6 +553,8 @@ static void default_options(TrainOptions* o) {
 
 static void validate_options(TrainOptions* o, bool* resume, bool* diagnostics_only,
     int* steps, int path_count) {
+        if ((!o->assistant_records || o->score_replies) && (o->ema || o->rates.embedding!=1 ||
+            o->rates.attention!=1 || o->rates.ffn!=1)) die("Rate scales and EMA require assistant training");
         if (o->verify_checkpoint && (o->assistant_records || o->score_bytes))
             die("--verify-checkpoint is read-only");
         if (o->verify_checkpoint || o->assistant_records || o->score_bytes) {
@@ -758,8 +765,21 @@ static int parse_arguments(int argc, char** argv, bool* resume,
             o->cpu_backend=argv[i];
         }
         else if (!strcmp(argv[i],"--verify-checkpoint")) o->verify_checkpoint=true;
-        else if (!strcmp(argv[i],"--assistant-sft") || !strcmp(argv[i],"--score-bytes")) {
-            bool training=!strcmp(argv[i],"--assistant-sft");
+        else if (!strcmp(argv[i],"--embedding-scale") || !strcmp(argv[i],"--attention-scale") ||
+                 !strcmp(argv[i],"--ffn-scale") || !strcmp(argv[i],"--ema")) {
+            const char* key=argv[i];
+            if (++i>=argc) die("Missing rate scale or EMA coefficient");
+            if (!strcmp(key,"--ema")) o->ema=parse_float_value(key,argv[i],0,0.999999f);
+            else {
+                float v=parse_float_value(key,argv[i],0.001f,10);
+                if (!strcmp(key,"--embedding-scale")) o->rates.embedding=v;
+                else if (!strcmp(key,"--attention-scale")) o->rates.attention=v;
+                else o->rates.ffn=v;
+            }
+        }
+        else if (!strcmp(argv[i],"--assistant-sft") || !strcmp(argv[i],"--score-replies") || !strcmp(argv[i],"--score-bytes")) {
+            o->score_replies=!strcmp(argv[i],"--score-replies");
+            bool training=strcmp(argv[i],"--score-bytes")!=0;
             if (++i>=argc || !argv[i][0] || o->assistant_records || o->score_bytes) die("Expected one lab input");
             if(training) o->assistant_records=argv[i]; else o->score_bytes=argv[i];
         }
@@ -771,10 +791,10 @@ static int parse_arguments(int argc, char** argv, bool* resume,
         }
         else if (parse_numeric_option(argc, argv, &i, o, steps)) continue;
         else if (strcmp(argv[i], "--lr-schedule") == 0) {
-            if(++i>=argc)die("--lr-schedule requires cosine or constant");
-            if(strcmp(argv[i],"cosine")!=0 && strcmp(argv[i],"constant")!=0)
-                die("--lr-schedule must be cosine or constant");
-            o->lr_schedule=argv[i];
+            if(++i>=argc)die("--lr-schedule requires cosine, wsd or constant");
+            if(strcmp(argv[i],"cosine")!=0 && strcmp(argv[i],"constant")!=0 && strcmp(argv[i],"wsd")!=0)
+                die("--lr-schedule must be cosine, wsd or constant");
+            o->lr_schedule=argv[i]; o->schedule_explicit=true;
         }
         else if (strcmp(argv[i], "--corpus-mix") == 0) {
             if (++i >= argc) die("--corpus-mix requires proportional, sqrt, or equal");
@@ -1211,7 +1231,7 @@ static void verify_round_trip(Arena* arena, Model* model, Optim* opt, Rng* rng,
 
     if (opt->schedule_base_lr <= 0.0f || opt->schedule_total_steps <= 0 ||
         opt->schedule_warmup_steps < 0 ||
-        (opt->schedule_type != 0 && opt->schedule_type != 1))
+        (!schedule_valid(opt->schedule_type)))
         die("checkpoint LR schedule round-trip verification failed");
     printf("Checkpoint round-trip: PASS (weights, optimizer, step, RNG, LR schedule)\n");
     printf("Checkpoint compatibility: PASS (model architecture and tokenizer)\n");
@@ -2000,7 +2020,7 @@ int main(int argc, char** argv) {
             die("--total-steps (%d) does not match checkpoint schedule horizon (%lld)",
                 options.total_steps, (long long)opt.schedule_total_steps);
         printf("Restored LR schedule: %s, base_lr=%.7g, warmup=%lld, total_steps=%lld\n\n",
-            opt.schedule_type==0?"cosine":"constant", opt.schedule_base_lr,
+            schedule_name_for(opt.schedule_type), opt.schedule_base_lr,
             (long long)opt.schedule_warmup_steps, (long long)opt.schedule_total_steps);
     }
 
@@ -2068,7 +2088,8 @@ int main(int argc, char** argv) {
         if(options.assistant_records || options.score_bytes) {
             if(options.assistant_records)
                 lab_assistant(&model,&tok,&arena,&temp,options.assistant_records,options.checkpoint_dir,
-                    steps_to_run,options.learning_rate,options.grad_clip_norm,options.seed,tokenizer_hash);
+                    steps_to_run,options.learning_rate,options.grad_clip_norm,options.seed,tokenizer_hash,
+                    options.score_replies,options.rates,options.ema,options.schedule_explicit?options.lr_schedule:"constant",options.warmup_steps);
             else lab_score_bytes(&model,&tok,&arena,&temp,options.score_bytes);
             mapped_buffer_destroy(&token_ids_mapping);
             arena_free(&corpus_arena);arena_free(&temp);arena_free(&arena);
@@ -2185,7 +2206,7 @@ int main(int argc, char** argv) {
         opt.schedule_total_steps = total_steps;
         opt.schedule_warmup_steps = options.warmup_steps < total_steps
             ? options.warmup_steps : (total_steps > 1 ? total_steps - 1 : 0);
-        opt.schedule_type = strcmp(options.lr_schedule,"constant")==0 ? 1 : 0;
+        opt.schedule_type = !strcmp(options.lr_schedule,"wsd") ? 2 : !strcmp(options.lr_schedule,"constant") ? 1 : 0;
     }
     if (!diagnostics_only && !resume) {
         if (!tokenizer_preserve_active(&temp, tokenizer_path) ||

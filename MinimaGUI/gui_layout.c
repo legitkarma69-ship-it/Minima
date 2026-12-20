@@ -178,7 +178,9 @@ void gui_layout_layout_controls(HWND hwnd) {
             } else if(i>=7 && i<=9) {
                 x=24+285*(i-7); y=250; w=270; h=36;
             } else if(i==10) { y=303; h=64; }
-            else if(i>10 && g_active_page==6) {
+            else if(i>10 && g_active_page==8) {
+                x=24+285*((i-11)%2); y=i<=12?380:430; w=270; h=36;
+            } else if(i>10 && g_active_page==6) {
                 h=32;
                 if(i<=13) { x=24+285*(i-11); y=380; w=270; }
                 else if(i==14) { y=432; w=326; }

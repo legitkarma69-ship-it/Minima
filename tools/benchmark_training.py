@@ -377,7 +377,7 @@ def main() -> int:
     p.add_argument("--screen-threads", type=int, default=8)
     p.add_argument("--total-steps", type=int, default=10000)
     p.add_argument("--warmup", type=int, default=1)
-    p.add_argument("--lr-schedule", choices=("constant","cosine"), default="cosine")
+    p.add_argument("--lr-schedule", choices=("constant","cosine","wsd"), default="cosine")
     p.add_argument("--validation-batches", type=int, default=8)
     a = p.parse_args()
     if not a.seed_screen and (a.tournament or a.seed_count is not None or a.draw_id is not None):

@@ -661,6 +661,18 @@ jobs:
       - name: Exercise multi-turn assistant training and matched experiments
         run: python tests/research_integration.py x64/Release/Minima.exe
 
+      - name: Score paired English probes on preserved weights
+        shell: pwsh
+        run: |
+          python tools/research_lab.py --mode capability --exe x64/Release/Minima.exe --checkpoint-dir checkpoints --threads 2 --output runs/research/paired
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $result = Get-Content runs/research/paired/summary.json -Raw | ConvertFrom-Json
+          Write-Host ("PAIRED_RESULT " + ($result | ConvertTo-Json -Compress -Depth 6))
+          git diff --exit-code -- checkpoints
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Minima-English-Pairs
+          path: runs/research/paired/
       - name: Test G5 behavioral scorecard
         run: python tools/test_behavior_lab.py
 

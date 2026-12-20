@@ -42,7 +42,7 @@ typedef struct {
     float schedule_base_lr;
     int64_t schedule_total_steps;
     int64_t schedule_warmup_steps;
-    int32_t schedule_type; /* 0 = cosine, 1 = constant */
+    int32_t schedule_type; /* 0 = cosine, 1 = constant, 2 = WSD */
 
     // First moments use the model layout. Lion omits second-moment buffers.
     float* m_tok_emb;
@@ -93,6 +93,14 @@ bool optim_step(Optim* opt, Model* model, const Model* grads);
 typedef struct {
     double update_sq[MODEL_MAX_LAYERS+2];
 } OptimUpdateStats;
+static inline bool schedule_valid(int type) { return type >= 0 && type <= 2; }
+static inline const char* schedule_name_for(int type) {
+    return type == 2 ? "wsd" : type == 1 ? "constant" : "cosine";
+}
+float scheduled_rate(const Optim* opt, int64_t step);
+typedef struct { float embedding, attention, ffn; } RateScales;
+bool optim_step_scaled(Optim* opt, Model* model, const Model* grads, const RateScales* scales);
+
 bool optim_step_measured(Optim* opt, Model* model, const Model* grads,
     OptimUpdateStats* stats);
 

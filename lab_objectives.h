@@ -64,11 +64,29 @@ static double assistant_validation(Model* m,Arena* temp,AssistantPair* pairs,uns
     return total/weight;
 }
 
+/* EMA shadows are for validation only. Never pair averaged weights with
+   the live optimizer moments in a resumable checkpoint. */
+static void average_weights(Model* dst,const Model* m,float decay) {
+    size_t d=m->dim, n=d*m->n_layers;
+#define BLEND(field,count) for(size_t j=0;j<(count);j++) { dst->field[j]=decay*dst->field[j]+(1-decay)*m->field[j]; }
+    BLEND(tok_emb,d*m->vocab_size)
+    BLEND(attn_qkv,n*m->qkv_dim)
+    BLEND(attn_proj,n*d)
+    BLEND(ffn_gate,n*m->ffn_dim)
+    BLEND(ffn_up,n*m->ffn_dim)
+    BLEND(ffn_down,n*m->ffn_dim)
+    BLEND(rms1_scale,n)
+    BLEND(rms2_scale,n)
+    BLEND(rms_final_scale,d)
+#undef BLEND
+}
+
 static void lab_assistant(Model* m,Tokenizer* tok,Arena* arena,Arena* temp,
-    const char* path,const char* directory,int steps,float lr,float clip,uint64_t seed,uint64_t tokenizer_hash) {
+    const char* path,const char* directory,int steps,float lr,float clip,uint64_t seed,uint64_t tokenizer_hash,
+    bool score_only,RateScales scales,float ema,const char* schedule,int warmup) {
     char output[4096];
-    if(_snprintf_s(output,sizeof(output),_TRUNCATE,"%s/assistant.model",directory)<0 ||
-       _access(output,0)==0 || steps<1 || steps>100000 || lr<=0 || clip<=0)
+    if(!score_only && (_snprintf_s(output,sizeof(output),_TRUNCATE,"%s/assistant.model",directory)<0 ||
+       _access(output,0)==0 || steps<1 || steps>100000 || lr<=0 || clip<=0))
         die("Assistant training requires a new output, positive LR and clipping, 1-100000 steps");
     FILE* f=NULL;
     if(fopen_s(&f,path,"rb") || !f) die("Cannot open assistant records");
@@ -99,13 +117,28 @@ static void lab_assistant(Model* m,Tokenizer* tok,Arena* arena,Arena* temp,
     }
     if(fgetc(f)!=EOF || ferror(f)) die("Unexpected SFT1 data");
     fclose(f);
+    if(score_only) {
+        for(unsigned i=0;i<count;i++) {
+            int targets=pairs[i].count-pairs[i].prefix;
+            double nll=(double)targets*assistant_objective(m,temp,pairs[i],NULL);
+            printf("REPLY_JSON {\"index\":%u,\"targets\":%d,\"nll\":%.12g}\n",i,targets,nll);
+        }
+        return;
+    }
+    Model shadow={0};
+    if(ema>0) {
+        if(!gradients_init(&shadow,arena,m)) die("Cannot allocate EMA shadow");
+        gradients_zero(&shadow,m);
+        shadow.memory_budget=m->memory_budget;
+        average_weights(&shadow,m,0);
+    }
     Gradients g;
     Optim opt = {0};
     if(!gradients_init(&g,arena,m) ||
        !optim_init_type(&opt,m,arena,OPTIMIZER_ADAMW,lr,.9f,.95f,1e-8f,.01f))
         die("Assistant optimizer allocation failed");
-    opt.schedule_type=1; opt.schedule_base_lr=lr; opt.schedule_total_steps=steps;
-    opt.schedule_warmup_steps=0; opt.training_identity=identity?identity:1;
+    opt.schedule_type=!strcmp(schedule,"wsd")?2:!strcmp(schedule,"cosine")?0:1; opt.schedule_base_lr=lr; opt.schedule_total_steps=steps;
+    opt.schedule_warmup_steps=opt.schedule_type==1?0:(warmup<steps?warmup:steps-1); opt.training_identity=identity?identity:1;
     Rng rng;
     rng_seed(&rng,seed);
     AssistantPair* valid=pairs+header[1];
@@ -116,8 +149,10 @@ static void lab_assistant(Model* m,Tokenizer* tok,Arena* arena,Arena* temp,
         AssistantPair pair=pairs[rng_int(&rng,0,(int)header[1]-1)];
         gradients_zero(&g,m);
         float loss=assistant_objective(m,temp,pair,&g);
-        if(!isfinite(gradients_clip_global_norm(&g,m,clip,NULL)) || !optim_step(&opt,m,&g))
+        opt.lr=scheduled_rate(&opt,i+1);
+        if(!isfinite(gradients_clip_global_norm(&g,m,clip,NULL)) || !optim_step_scaled(&opt,m,&g,&scales))
             die("Invalid assistant update");
+        if(ema>0) average_weights(&shadow,m,ema);
         int targets=pair.count-pair.prefix;
         masked+=pair.prefix-1;
         sum+=loss*(double)targets;
@@ -127,6 +162,8 @@ static void lab_assistant(Model* m,Tokenizer* tok,Arena* arena,Arena* temp,
             printf("Assistant step %d/%d | answer and EOS loss %.6g\n",i+1,steps,loss);
     }
     double after=assistant_validation(m,temp,valid,header[2]);
+    if(ema>0)
+        printf("EMA_JSON {\"schema_version\":1,\"validation\":%.9g}\n",assistant_validation(&shadow,temp,valid,header[2]));
     if(!checkpoint_save(output,m,&opt,&rng,tokenizer_hash) ||
        !checkpoint_load(output,m,&opt,&rng,tokenizer_hash)) die("Assistant checkpoint round-trip failed");
     printf("ASSISTANT_JSON {\"schema_version\":1,\"updates\":%d,\"targets\":%llu,\"masked\":%llu,"

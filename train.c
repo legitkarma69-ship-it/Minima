@@ -516,9 +516,7 @@ static void commit_update(Model* model, Optim* opt, Gradients* grads, Rng* rng,
     const Rng* next_rng, const TrainingAccounting* next_accounting) {
     const int64_t scheduled_step = opt->step + 1;
     const float previous_lr = opt->lr;
-    opt->lr = opt->schedule_type == 1 ? opt->schedule_base_lr :
-        optim_lr_cosine(opt->schedule_base_lr, scheduled_step,
-            opt->schedule_warmup_steps, opt->schedule_total_steps);
+    opt->lr = scheduled_rate(opt,scheduled_step);
     if (inject_fault("update")) grads->rms_final_scale[model->dim-1] = NAN;
     if (!optim_step_measured(opt, model, grads, stats)) {
         opt->lr = previous_lr;
@@ -779,7 +777,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     double paused_total_seconds = 0.0;
     printf("Metrics CSV: %s\n",options.metrics_path);
     printf("Settings: lr=%.7g schedule=%s warmup=%lld total_steps=%lld log=%d validation_every=%d val_batches=%d checkpoint=%d seed=%llu tokenizer_sample=%zu sampling=%s corpus_mix=%s grad_clip=%.3g batch=%d seq=%d\n",
-        opt->schedule_base_lr,opt->schedule_type==0?"cosine":"constant",(long long)opt->schedule_warmup_steps,(long long)opt->schedule_total_steps,options.log_interval,options.validation_interval,options.validation_batches,
+        opt->schedule_base_lr,schedule_name_for(opt->schedule_type),(long long)opt->schedule_warmup_steps,(long long)opt->schedule_total_steps,options.log_interval,options.validation_interval,options.validation_batches,
         options.checkpoint_interval,(unsigned long long)options.seed,options.tokenizer_sample_bytes,
         options.tokenizer_spread?"spread":"prefix",corpus_mix_name(options.corpus_mix),options.grad_clip_norm,options.batch_size,options.sequence_length);
     printf("Effective batch: %d sequences (%d x %d microbatches), %llu targets per optimizer update\n",

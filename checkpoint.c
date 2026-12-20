@@ -218,7 +218,7 @@ bool checkpoint_save(const char* path, const Model* model, const Optim* opt,
         opt->schedule_total_steps < 1 || opt->step < 0 ||
         opt->step > opt->schedule_total_steps || opt->schedule_warmup_steps < 0 ||
         opt->schedule_warmup_steps >= opt->schedule_total_steps ||
-        (opt->schedule_type != 0 && opt->schedule_type != 1))
+        (!schedule_valid(opt->schedule_type)))
         return false;
 
 #define CHECK_MODEL_FINITE(name, count) do { \
@@ -522,7 +522,7 @@ static bool checkpoint_read(const char* path, Model* model, Optim* opt,
         !isfinite(schedule_base_lr) || schedule_base_lr <= 0.0f ||
         schedule_total_steps < 1 || step > schedule_total_steps ||
         schedule_warmup_steps < 0 || schedule_warmup_steps >= schedule_total_steps ||
-        (schedule_type != 0 && schedule_type != 1))
+        (!schedule_valid(schedule_type)))
         goto fail;
 
     MODEL_ARRAYS(READ_MODEL);

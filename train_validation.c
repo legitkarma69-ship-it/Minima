@@ -99,7 +99,7 @@ bool train_run_validate_inputs(const Model* model, const Optim* opt,
         opt->schedule_warmup_steps < 0 ||
         opt->schedule_warmup_steps > opt->schedule_total_steps ||
         opt->step < 0 || opt->step > opt->schedule_total_steps ||
-        (opt->schedule_type != 0 && opt->schedule_type != 1))
+        (!schedule_valid(opt->schedule_type)))
         return validation_fail(reason_out, "learning-rate schedule state is invalid");
     if (!options.diagnostics_only && options.steps > 0 &&
         (int64_t)options.steps > opt->schedule_total_steps - opt->step)
@@ -158,3 +158,4 @@ bool train_run_validate_inputs(const Model* model, const Optim* opt,
 
     return true;
 }
+

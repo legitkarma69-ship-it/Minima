@@ -69,6 +69,37 @@ def run(exe, work):
     assert summary["train_pairs"]==4 and summary["validation_pairs"]==2
     assert summary["results"][0]["targets"]>0 and summary["results"][0]["masked"]>0
     assert model.read_bytes()==before and (work/"sft/checkpoints/minima.model").read_bytes()!=before
+    def lab(mode, name, *opts):
+        folder=work/name
+        subprocess.run([sys.executable,ROOT/"tools/research_lab.py","--mode",mode,
+                        "--exe",exe,"--checkpoint-dir",parent,"--threads","1",
+                        "--output",folder,*opts],check=True)
+        return json.loads((folder/"summary.json").read_bytes())
+    lab("practice","materials")
+    tuned=lab("assistant","scaled","--steps","6","--schedule","wsd","--ema",".95",
+              "--attention-scale","0.8","--embedding-scale","0.5","--ffn-scale","1.2",
+              "--corpus",work/"materials/stage-1.txt")
+    assert tuned["results"][0]["ema_validation"]>0
+    first=lab("capability","original")
+    assert first["results"][0]["pairs"]==24
+    again=lab("capability","replay","--compare",work/"original/summary.json")
+    assert all(r["accuracy_delta"]==0 and r["probability_delta"]==0 for r in again["results"])
+    assert model.read_bytes()==before
+
+    # Reuse the exact pilot command in fresh workspaces across a WSD split.
+    args=json.loads((parent.parent/"command.json").read_bytes())
+    args[args.index("--lr-schedule")+1]="wsd"
+    args[args.index("--warmup")+1]="2"
+    for name,n in [("whole",8),("split",5),("split",3)]:
+        folder=work/name
+        resume=folder.exists()
+        folder.mkdir(exist_ok=True)
+        args[args.index("--steps")+1]=str(n)
+        args[args.index("--metrics")+1]=f"run-{n}.csv"
+        if resume:
+            args.insert(1,"--resume")
+        subprocess.run(args,cwd=folder,check=True,stdout=subprocess.DEVNULL)
+    assert (work/"whole/checkpoints/minima.model").read_bytes()==(work/"split/checkpoints/minima.model").read_bytes()
 
 if __name__=="__main__":
     with tempfile.TemporaryDirectory() as temp:

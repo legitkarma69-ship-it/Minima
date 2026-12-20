@@ -318,8 +318,8 @@ bool optim_init(Optim* opt, const Model* model, Arena* arena,
    serial parameter arithmetic. Sampled commits deliberately use serial
    accumulation for a deterministic diagnostic and no weight snapshot.
    The usual full-tensor parallel preflight is unchanged. */
-bool optim_step_measured(Optim* opt, Model* model, const Model* grads,
-    OptimUpdateStats* stats) {
+static bool apply_step(Optim* opt, Model* model, const Model* grads,
+    OptimUpdateStats* stats, const RateScales* scales) {
     OptimUpdateStats pending={0};
     if(stats && (!model || model->n_layers<=0 || model->n_layers>MODEL_MAX_LAYERS))
         return false;
@@ -410,42 +410,57 @@ bool optim_step_measured(Optim* opt, Model* model, const Model* grads,
 
     const float bias1 = 1.0f - powf(opt->beta1, (float)next_step);
     const float bias2 = 1.0f - powf(opt->beta2, (float)next_step);
-#define ADAMW_UPDATE(field, count, decay, commit, first_group, group_count) \
+    const float embedding_lr=opt->lr*(scales?scales->embedding:1.0f);
+    const float attention_lr=opt->lr*(scales?scales->attention:1.0f);
+    const float ffn_lr=opt->lr*(scales?scales->ffn:1.0f);
+#define ADAMW_UPDATE(field, rate, count, decay, commit, first_group, group_count) \
     do { if ((commit) && stats) { \
         const size_t per_group=(count)/(size_t)(group_count); \
         for(int group=0;group<(group_count);++group) { \
             const size_t off=(size_t)group*per_group; \
             if(!adamw_update_serial(model->field+off,opt->m_##field+off,opt->v_##field+off, \
-                grads->field+off,per_group,opt->lr,opt->beta1,opt->beta2,opt->eps, \
+                grads->field+off,per_group,(rate),opt->beta1,opt->beta2,opt->eps, \
                 (decay),bias1,bias2,true,&pending.update_sq[(first_group)+group])) return false; \
         } \
     } else if (!adamw_update(model->field,opt->m_##field,opt->v_##field,grads->field, \
-        (count),opt->lr,opt->beta1,opt->beta2,opt->eps,(decay),bias1,bias2,(commit))) return false; } while(0)
+        (count),(rate),opt->beta1,opt->beta2,opt->eps,(decay),bias1,bias2,(commit))) return false; } while(0)
     /* Preflight the complete optimizer step without mutating any state. */
-    ADAMW_UPDATE(tok_emb, tok_n, opt->weight_decay, false, 0, 1);
-    ADAMW_UPDATE(attn_qkv, qkv_n, opt->weight_decay, false, 1, model->n_layers);
-    ADAMW_UPDATE(attn_proj, proj_n, opt->weight_decay, false, 1, model->n_layers);
-    ADAMW_UPDATE(ffn_up, up_n, opt->weight_decay, false, 1, model->n_layers);
-    ADAMW_UPDATE(ffn_gate, up_n, opt->weight_decay, false, 1, model->n_layers);
-    ADAMW_UPDATE(ffn_down, down_n, opt->weight_decay, false, 1, model->n_layers);
-    ADAMW_UPDATE(rms1_scale, rms_n, 0.0f, false, 1, model->n_layers);
-    ADAMW_UPDATE(rms2_scale, rms_n, 0.0f, false, 1, model->n_layers);
-    ADAMW_UPDATE(rms_final_scale, (size_t)model->dim, 0.0f, false, model->n_layers+1, 1);
+    ADAMW_UPDATE(tok_emb, embedding_lr, tok_n, opt->weight_decay, false, 0, 1);
+    ADAMW_UPDATE(attn_qkv, attention_lr, qkv_n, opt->weight_decay, false, 1, model->n_layers);
+    ADAMW_UPDATE(attn_proj, attention_lr, proj_n, opt->weight_decay, false, 1, model->n_layers);
+    ADAMW_UPDATE(ffn_up, ffn_lr, up_n, opt->weight_decay, false, 1, model->n_layers);
+    ADAMW_UPDATE(ffn_gate, ffn_lr, up_n, opt->weight_decay, false, 1, model->n_layers);
+    ADAMW_UPDATE(ffn_down, ffn_lr, down_n, opt->weight_decay, false, 1, model->n_layers);
+    ADAMW_UPDATE(rms1_scale, opt->lr, rms_n, 0.0f, false, 1, model->n_layers);
+    ADAMW_UPDATE(rms2_scale, opt->lr, rms_n, 0.0f, false, 1, model->n_layers);
+    ADAMW_UPDATE(rms_final_scale, opt->lr, (size_t)model->dim, 0.0f, false, model->n_layers+1, 1);
     /* Commit only after every parameter and moment has passed validation. */
-    ADAMW_UPDATE(tok_emb, tok_n, opt->weight_decay, true, 0, 1);
-    ADAMW_UPDATE(attn_qkv, qkv_n, opt->weight_decay, true, 1, model->n_layers);
-    ADAMW_UPDATE(attn_proj, proj_n, opt->weight_decay, true, 1, model->n_layers);
-    ADAMW_UPDATE(ffn_up, up_n, opt->weight_decay, true, 1, model->n_layers);
-    ADAMW_UPDATE(ffn_gate, up_n, opt->weight_decay, true, 1, model->n_layers);
-    ADAMW_UPDATE(ffn_down, down_n, opt->weight_decay, true, 1, model->n_layers);
-    ADAMW_UPDATE(rms1_scale, rms_n, 0.0f, true, 1, model->n_layers);
-    ADAMW_UPDATE(rms2_scale, rms_n, 0.0f, true, 1, model->n_layers);
-    ADAMW_UPDATE(rms_final_scale, (size_t)model->dim, 0.0f, true, model->n_layers+1, 1);
+    ADAMW_UPDATE(tok_emb, embedding_lr, tok_n, opt->weight_decay, true, 0, 1);
+    ADAMW_UPDATE(attn_qkv, attention_lr, qkv_n, opt->weight_decay, true, 1, model->n_layers);
+    ADAMW_UPDATE(attn_proj, attention_lr, proj_n, opt->weight_decay, true, 1, model->n_layers);
+    ADAMW_UPDATE(ffn_up, ffn_lr, up_n, opt->weight_decay, true, 1, model->n_layers);
+    ADAMW_UPDATE(ffn_gate, ffn_lr, up_n, opt->weight_decay, true, 1, model->n_layers);
+    ADAMW_UPDATE(ffn_down, ffn_lr, down_n, opt->weight_decay, true, 1, model->n_layers);
+    ADAMW_UPDATE(rms1_scale, opt->lr, rms_n, 0.0f, true, 1, model->n_layers);
+    ADAMW_UPDATE(rms2_scale, opt->lr, rms_n, 0.0f, true, 1, model->n_layers);
+    ADAMW_UPDATE(rms_final_scale, opt->lr, (size_t)model->dim, 0.0f, true, model->n_layers+1, 1);
 #undef ADAMW_UPDATE
 
     opt->step = next_step;
     if(stats) *stats=pending;
     return true;
+}
+
+bool optim_step_measured(Optim* opt, Model* model, const Model* grads, OptimUpdateStats* stats) {
+    return apply_step(opt,model,grads,stats,NULL);
+}
+
+bool optim_step_scaled(Optim* opt, Model* model, const Model* grads, const RateScales* scales) {
+    if (!opt || opt->type!=OPTIMIZER_ADAMW || !scales ||
+        !(scales->embedding>0 && scales->embedding<=10) ||
+        !(scales->attention>0 && scales->attention<=10) ||
+        !(scales->ffn>0 && scales->ffn<=10)) return false;
+    return apply_step(opt,model,grads,NULL,scales);
 }
 
 bool optim_step(Optim* opt, Model* model, const Model* grads) {
@@ -478,8 +493,29 @@ float optim_lr_cosine(float base_lr, int64_t step, int64_t warmup, int64_t total
     return (float)((double)base_lr * s * s);
 }
 
+float scheduled_rate(const Optim* opt, int64_t step) {
+    const int64_t total=opt->schedule_total_steps, warm=opt->schedule_warmup_steps;
+    const float peak=opt->schedule_base_lr;
+    if (step<=0 || step>total) return 0;
+    if (opt->schedule_type==1) return peak;
+    if (opt->schedule_type==0) return optim_lr_cosine(peak,step,warm,total);
+    if (total==1) return peak;
+    if (step==total) return 0;
+    if (step<=warm) return peak*(float)step/(float)warm;
+    /* Reserve the last fifth for cosine decay, after any long warmup. */
+    int64_t start=total-(total/5+(total%5!=0));
+    if (start<warm) start=warm;
+    if (step<=start) return peak;
+    return optim_lr_cosine(peak,step-start,0,total-start);
+}
+
 /* A split invocation must produce exactly the same LR at every global step. */
 bool optim_check_lr_schedule(void) {
+    Optim w={0};
+    w.schedule_type=2; w.schedule_total_steps=10; w.schedule_warmup_steps=2; w.schedule_base_lr=1;
+    if (scheduled_rate(&w,1)!=0.5f || scheduled_rate(&w,2)!=1 ||
+        scheduled_rate(&w,8)!=1 || fabsf(scheduled_rate(&w,9)-0.5f)>1e-5f ||
+        scheduled_rate(&w,10)!=0) return false;
     const float base = 3e-4f;
     const int64_t total = 10000, warmup = 100;
     float uninterrupted[10000];
@@ -499,3 +535,4 @@ bool optim_check_lr_schedule(void) {
         uninterrupted[total - 1] == 0.0f &&
         optim_lr_cosine(base, total + 1, warmup, total) == 0.0f;
 }
+
