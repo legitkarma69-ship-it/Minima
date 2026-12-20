@@ -8,9 +8,20 @@ import tempfile
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
 from messages import examples, prepare
-from six_hour import freeze
+from six_hour import freeze, sustained
+from paired_trials import paired_summary
 
 def run(exe, work):
+    samples=work/"samples.csv"
+    samples.write_text("step,elapsed_seconds,segment_targets\n" +
+        "".join(f"{i*10},{elapsed},{i*100}\n" for i,elapsed in enumerate([10,11,12,13,14,16,18],1))+
+        "70,18.1,700\n73,20,730\n")
+    trend=sustained(samples,10)
+    assert trend["full_intervals"]==6 and trend["change_percent"]==-50 and trend["slowdown_warning"]
+    trials=[dict(seed=i,control_loss=3.,candidate_loss=2.) for i in range(6)]
+    assert paired_summary(trials[:3])["preferred"]=="inconclusive"
+    assert paired_summary(trials)["preferred"]=="candidate"
+    assert paired_summary(trials)["two_sided_sign_p"]==0.03125
     train=work/"train.txt"
     held=work/"valid.txt"
     train.write_text("".join(f"The quick brown fox jumps over the lazy dog. Record {i}. The small bird sings at dawn.\n" for i in range(512)))
@@ -29,6 +40,18 @@ def run(exe, work):
     subprocess.run(command[:-1]+[work/"timer","--seconds","1"],check=True)
     timer=json.loads((work/"timer/summary.json").read_bytes())
     assert timer["rows"][0]["wall"]>=1
+    final=work/"unseen.txt"
+    final.write_text("A fox on the hill heard a bird singing before sunrise.")
+    verify=[sys.executable,ROOT/"tools/six_hour.py","--mode","verify","--exe",exe,
+            "--train",train,"--threads","1","--screen-summary",work/"trial/summary.json",
+            "--confirm-seeds","101","102","103","--output",work/"verified","--heldout"]
+    assert subprocess.run(verify+[held],capture_output=True).returncode!=0
+    assert not (work/"verified").exists()
+    subprocess.run(verify+[final],check=True)
+    verified=json.loads((work/"verified/summary.json").read_bytes())
+    assert verified["confirmation"]["pairs"]==3 and verified["control"]=="control"
+    assert len(verified["rows"])==6 and all(r["steps"]==8 for r in verified["rows"])
+    assert verified["rows"][0]["arm"]==verified["rows"][3]["arm"]==verified["rows"][4]["arm"]
     parent=work/"trial/1234-control/checkpoints"
     model=parent/"minima.model"
     before=model.read_bytes()
@@ -80,8 +103,22 @@ def run(exe, work):
               "--attention-scale","0.8","--embedding-scale","0.5","--ffn-scale","1.2",
               "--corpus",work/"materials/stage-1.txt")
     assert tuned["results"][0]["ema_validation"]>0
-    stages=lab("curriculum","order","--steps","9","--corpus",*sorted((work/"materials").glob("stage-*.txt")))
+    seeds=["--confirm-seeds","42","43","44"]
+    stages=lab("curriculum","order","--steps","9",*seeds,"--corpus",*sorted((work/"materials").glob("stage-*.txt")))
     assert len(stages["results"])==2 and stages["results"][0]["targets"]==stages["results"][1]["targets"]
+    assert stages["confirmation"]["pairs"]==3 and stages["confirmation"]["preferred"]=="inconclusive"
+    assert (work/"order/confirmation/report.html").is_file()
+    assert all(p["candidate_records"]!=p["control_records"] for p in stages["confirmation_pairs"])
+    rates=lab("rate-search","rates","--steps","4","--lr","0.000015",*seeds,"--corpus",messages)
+    assert rates["control"]==.000015 and rates["candidate"]==rates["best_tested"]
+    assert len(rates["trials"])==21 and rates["confirmation"]["pairs"]==3
+    assert all(p["candidate_records"]==p["control_records"] for p in rates["confirmation_pairs"])
+    assert not list((work/"rates").glob("confirm-*/**/*.model"))
+    for invalid in (["42","42"],["1234","44"]):
+        bad_seed=subprocess.run([sys.executable,ROOT/"tools/research_lab.py","--mode","rate-search",
+            "--exe",exe,"--checkpoint-dir",parent,"--output",work/"badseeds","--corpus",messages,
+            "--confirm-seeds",*invalid],capture_output=True)
+        assert bad_seed.returncode and b"distinct fresh" in bad_seed.stderr and not (work/"badseeds").exists()
     plateau=lab("assistant","plateau","--steps","8","--plateau","1","--lr","0.0000001","--corpus",messages)
     assert 0<plateau["results"][0]["plateau"]["reductions"]<=3
     first=lab("capability","original")

@@ -1,6 +1,7 @@
 """Isolated CPU research workspaces. All artifacts stay below a fresh output folder."""
 import argparse
 import capability
+from paired_trials import paired_summary
 import statistics
 import csv
 import hashlib
@@ -104,10 +105,65 @@ def command(a, model):
             *[v for k,n in checkpoint_dimensions(model).items() for v in ("--"+k.replace("_","-"),str(n))]]
 
 
+SCREEN_SEEDS=(1234,2026,7331)
+
+
+def confirm(a,report,train,parent,data):
+    from messages import curriculum
+    is_order=a.mode=="curriculum"
+    control="shuffled" if is_order else a.lr
+    candidate="staged" if is_order else report["best_tested"]
+    pairs=[]
+    report.update(control=control,candidate=candidate,confirmation_pairs=pairs,
+                  confirmation_seeds=a.confirm_seeds)
+    if candidate==control:
+        report["confirmation"]=dict(preferred="same setting",pairs=0)
+        print("Screen selected the control rate. No duplicate trials required.",flush=True)
+        return
+    for i,seed in enumerate(a.confirm_seeds):
+        root=a.output/f"confirm-{seed}"
+        root.mkdir()
+        if is_order:
+            curriculum(a.corpus,root,a.steps,seed)
+        arms=[("control",control),("candidate",candidate)]
+        outcomes={}
+        for label,setting in arms[::(-1 if i%2 else 1)]:
+            records=root/(setting+".sft") if is_order else data
+            result,_=train(a.lr if is_order else setting,seed,root/label,records)
+            result["records_sha256"]=sha256(records)
+            (parent/"assistant.model").unlink()
+            outcomes[label]=result
+        left,right=outcomes["control"],outcomes["candidate"]
+        for field in ("targets","masked","updates","validation_before"):
+            if left[field]!=right[field]:
+                raise ValueError("Unmatched confirmation workload")
+        pair=dict(seed=seed,control_loss=left["validation_after"],candidate_loss=right["validation_after"],
+                  delta=right["validation_after"]-left["validation_after"],targets=left["targets"],
+                  control_records=left["records_sha256"],candidate_records=right["records_sha256"],
+                  control_seconds=left["seconds"],candidate_seconds=right["seconds"])
+        pairs.append(pair)
+        print("Confirmation",seed,"loss delta",pair["delta"],flush=True)
+        save(a,report)
+    if sha256(a.exe)!=report["engine_sha256"] or [sha256(p) for p in a.corpus]!=report["source_sha256"]:
+        raise ValueError("Engine or training inputs changed during confirmation")
+    evidence=paired_summary(pairs)
+    report["confirmation"]=evidence
+    print("Paired validation",evidence,flush=True)
+    with (a.output/"confirmation.csv").open("x",newline="",encoding="utf8") as f:
+        writer=csv.DictWriter(f,fieldnames=list(pairs[0]))
+        writer.writeheader()
+        writer.writerows(pairs)
+    folder=a.output/"confirmation"
+    folder.mkdir()
+    capability.dashboard(folder,f"Paired validation · {evidence['preferred']} · mean change {evidence['mean_delta']:.6g} nats",
+                         [{k:r[k] for k in ("seed","control_loss","candidate_loss","delta","targets")} for r in pairs])
+
+
 def assistant(a, report):
     if not a.checkpoint_dir or not 0<a.lr<=1:
         raise ValueError("Select a checkpoint and a positive learning rate")
     model, tok = resolve_checkpoint_pair(a.checkpoint_dir,a.checkpoint_dir)
+    report["source_sha256"]=[sha256(p) for p in a.corpus]
     from messages import prepare
     data = a.output/"examples.sft"
     if a.mode=="curriculum":
@@ -169,6 +225,8 @@ def assistant(a, report):
             if control[field]!=staged[field]:
                 raise ValueError("Curriculum comparison mismatch")
         report["delta_vs_shuffled"]=staged["validation_after"]-control["validation_after"]
+        if a.confirm_seeds:
+            confirm(a,report,train,parent,data)
         capability.dashboard(a.output,"Matched curriculum · lower validation loss is better",report["results"])
         return
     if a.mode=="rate-search":
@@ -176,7 +234,7 @@ def assistant(a, report):
         rates=[.000003,.00001,.00002,.00003,.00005,.00008,.0001]
         report.pop("learning_rate")
         report["trials"]=[]
-        for i,seed in enumerate((1234,2026,7331)):
+        for i,seed in enumerate(SCREEN_SEEDS):
             for rate in rates[i:]+rates[:i]:
                 result,_=train(rate,seed,a.output/f"trial-{seed}-{rate}")
                 (parent/"assistant.model").unlink()
@@ -192,6 +250,8 @@ def assistant(a, report):
         report["best_tested"]=best["rate"]
         report["boundary"]=best["rate"] in (rates[0],rates[-1])
         print("Best tested peak",best["rate"],"boundary",report["boundary"],flush=True)
+        if a.confirm_seeds:
+            confirm(a,report,train,parent,data)
         capability.dashboard(a.output,"SFT learning rates · lower loss is better",report["results"])
         return
     result,elapsed=train(a.lr,a.seed,a.output/"training")
@@ -401,7 +461,14 @@ def main():
     for group in ("embedding","attention","ffn"):
         p.add_argument("--"+group+"-scale",type=float,default=1)
     p.add_argument("--plateau",type=int,default=0,help="SFT validation interval for plateau reduction")
+    p.add_argument("--confirm-seeds",type=int,nargs="+",help="2 to 32 fresh paired SFT seeds")
     a=p.parse_args()
+    if a.confirm_seeds:
+        used={a.seed} if a.mode=="curriculum" else set(SCREEN_SEEDS)
+        if (a.mode not in ("curriculum","rate-search") or not 2<=len(a.confirm_seeds)<=32 or
+            len(set(a.confirm_seeds))!=len(a.confirm_seeds) or used.intersection(a.confirm_seeds) or
+            any(not 1<=v<2**31 for v in a.confirm_seeds)):
+            p.error("Use 2 to 32 distinct fresh positive 31-bit seeds for curriculum or rate-search")
     if a.plateau and (a.mode!="assistant" or a.schedule!="constant" or not 1<=a.plateau<a.steps):
         p.error("Plateau control requires constant assistant tuning and an interval below the update count")
     if a.mode in ("capability","assistant","rate-search","curriculum") and not a.checkpoint_dir:
@@ -410,7 +477,7 @@ def main():
         not 0<=a.ema<=0.999999 or not all(.001<=v<=10 for v in (a.embedding_scale,a.attention_scale,a.ffn_scale))):
         p.error("Use AdamW, positive clipping, valid EMA and scales from 0.001 to 10")
     if a.lr is None:
-        a.lr=0.00003 if a.mode in ("assistant","curriculum") else 0.0003
+        a.lr=0.00003 if a.mode in ("assistant","curriculum","rate-search") else 0.0003
     if a.tune and a.backend!="auto":
         p.error("Tuning requires the auto backend")
     if not 0<=a.cache_cap_mib<=2147483647:

@@ -113,3 +113,23 @@ python tools/research_lab.py --mode curriculum --exe x64/Release/Minima.exe --ch
 Practice advances from recall to comparisons and two-link relationships. Each later file replays a quarter of each earlier stage. The comparison groups opening questions across all files before splitting. It draws equal update quotas per stage, giving remainder updates to earlier stages. Both candidates see the same examples with the same target counts in different orders. Compare the staged/checkpoints and shuffled/checkpoints folders with the paired scorecard. This is a small synthetic exercise. Generalization needs independent questions.
 
 The [pilot measurements](../evidence/learning-pilots.json) include the 21 tiny WSD trials and one matched curriculum run. No experiment automatically replaces the selected parent.
+
+### Verify on fresh seeds
+
+Use the command line from the project root. The portable build also supports these commands with `runtime/python.exe` in place of `python`. Choose a fresh output folder for each experiment.
+
+```sh
+python tools/six_hour.py --mode verify --screen-summary runs/research/screen/summary.json --exe x64/Release/Minima.exe --train data/books.txt --heldout data/verification.txt --threads 8 --output runs/research/verified
+python tools/research_lab.py --mode rate-search --exe x64/Release/Minima.exe --checkpoint-dir checkpoints --corpus data/dialogue.txt --steps 100 --lr 0.00003 --schedule wsd --confirm-seeds 41 42 43 44 45 46 --output runs/research/verified-rates
+python tools/research_lab.py --mode curriculum --exe x64/Release/Minima.exe --checkpoint-dir checkpoints --steps 150 --schedule wsd --corpus runs/research/practice/stage-1.txt runs/research/practice/stage-2.txt runs/research/practice/stage-3.txt --confirm-seeds 41 42 43 44 45 46 --output runs/research/verified-order
+```
+
+Pretraining verification inherits the fixed pilot or screen architecture, schedule and steps. Supply the same training files in order, engine and thread count, plus another independent held-out document. Reserve a fourth document for a later six-hour test. The tool compares the strongest non-control arm with the original control, even if the control won screening. It uses seeds 4243 through 4248 by default. Six seeds cost twelve training runs with separate checkpoints. Account for their disk usage before starting. The existing six-hour confirm command still runs one timed arm.
+
+For SFT, adding `--confirm-seeds` compares the screened rate with `--lr` (default 0.00003), or staged practice with shuffled practice. When the chosen rate equals the control, the report records that fact and skips duplicate runs. The split and parent stay fixed. Only example sampling and ordering vary across seeds. This checks sensitivity to sampling. Evaluate on independent material before adopting a change. Extra trial weights are discarded. The original curriculum pair stays available.
+
+Choose 2–32 distinct positive seeds outside the screening set. Run order alternates. Inspect `summary.json` for the paired differences, wins, losses, ties and two-sided exact sign test. SFT also writes `confirmation.csv` and `confirmation/report.html` when comparisons run. Negative differences favor the candidate. A preference requires p ≤ 0.05, an absolute mean change above 0.001 in the measured units (BPB or nats per target) and agreement between the mean and win direction. Ties drop out of the sign test. Fewer than six non-tied pairs cannot meet that threshold. These are exploratory results conditional on these inputs. No checkpoint or default is promoted automatically.
+
+### Inspect sustained CPU throughput
+
+Each new six-hour runner row includes phase timings and a sustained throughput summary. After startup, six complete logging intervals are required. The report compares median targets per second for the first and last thirds of complete intervals and flags declines above 10%. Partial final intervals are excluded. Validation, checkpoint I/O and competing applications can affect these measurements. A warning alone cannot identify thermal throttling.

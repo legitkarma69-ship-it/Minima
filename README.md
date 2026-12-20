@@ -4,7 +4,7 @@ A CPU-first model-training application and experimentation environment, written 
 
 [Run the recovery tests, reproduce the behavioral baseline, fine-tune a copy or start a six-hour benchmark](docs/experiments.md).
 
-The [learning experiments guide](docs/experiments.md#learning-rates-and-paired-english-probes) covers WSD, matched rate searches, SFT controls, paired scoring and curriculum replay.
+The [learning experiments guide](docs/experiments.md#learning-rates-and-paired-english-probes) covers WSD, matched rate searches, SFT controls, paired scoring and curriculum replay. [Verify a screen on fresh seeds](docs/experiments.md#verify-on-fresh-seeds) before adopting a new setting.
 
 ## The actual project goal: build excellent model-training software
 
@@ -271,7 +271,7 @@ Earlier model-size milestones remain useful experiment points, not final model t
 | F6 | Maintain explicit training state and step/token accounting. | [~] Global optimizer steps, segment throughput/token counts, clipping and LR logs exist. V8 persists committed target counts and exposure by source. Active-hour validation loss drop implemented. Comparable best checkpoints implemented. Microsteps remain. Legacy unknown counters must remain unknown rather than fabricated |
 
 | F7 | Overnight training mode and safe wall-clock stop. | [~] Direct fresh and resumed runs support independent step and time limits. Windows CI 50183234341 covered a timeout during pause, byte-identical continuation, manual stop and JSON reports. Open work includes save-failure injection, simultaneous stop/deadline tests and optional Windows sleep prevention. |
-| F8 | Multi-stage and curriculum training. | [ ] Version stage datasets, objective/optimizer transitions, accepted checkpoint ancestry, exposure budgets and independent evaluations; support explicit stage forks and measured source-weight experiments. Build the control infrastructure before committing to a full curriculum. |
+| F8 | Multi-stage and curriculum training. | [~] Matched staged and shuffled SFT trials support replay and fresh-seed verification. Next, version stage datasets, transitions, ancestry and exposure budgets. Add stage forks, independent evaluations and source-weight experiments. |
 
 ## Experiment, artifact and diagnostics management (active software work)
 

@@ -1,11 +1,14 @@
 """Fresh CPU trials. Screening uses validation documents, confirmation uses unseen test text."""
 import argparse
+import csv
 import json
+import hashlib
 import math
 import mmap
 import platform
 import statistics
 from pathlib import Path
+from paired_trials import paired_summary
 from benchmark_training import invoke, record, sha256
 
 ARMS = {"control":(0.0002,1), "lr":(0.0003,1), "clip":(0.0002,0.5),
@@ -28,8 +31,38 @@ def freeze(train, held):
     return {"training":ids, "heldout":sha256(held)}
 
 
+def sustained(metrics,interval):
+    """Compare complete intervals after excluding startup and the partial final row."""
+    rates=[]
+    last=None
+    with metrics.open(encoding="utf-8-sig",newline="") as f:
+        for row in csv.DictReader(f):
+            step=int(row["step"])
+            if step%interval:
+                continue
+            elapsed=float(row["elapsed_seconds"])
+            targets=int(row["segment_targets"])
+            if not math.isfinite(elapsed) or elapsed<0:
+                raise ValueError("Invalid elapsed time")
+            if last:
+                if step==last[0] and targets==last[2]:
+                    continue
+                if step-last[0]!=interval or targets<=last[2] or elapsed<=last[1]:
+                    raise ValueError("Invalid throughput interval")
+                rates.append((targets-last[2])/(elapsed-last[1]))
+            last=step,elapsed,targets
+    out=dict(full_intervals=len(rates),steps_per_interval=interval)
+    if len(rates)>=6:
+        n=len(rates)//3
+        early=statistics.median(rates[:n])
+        late=statistics.median(rates[-n:])
+        out.update(early_targets_per_second=early,late_targets_per_second=late,
+                   change_percent=100*(late/early-1),slowdown_warning=late<.9*early)
+    return out
+
+
 def trial(a, folder, seed, arm, manifest):
-    pilot = a.mode=="pilot"
+    pilot = a.mode=="pilot" or (a.mode=="verify" and a.source_mode=="pilot")
     vocab, dim, layers, heads, ffn, context, seq, batch = (
         (300,32,1,4,64,128,16,2) if pilot else (4096,128,4,4,512,512,128,4))
     seconds = 21600 if a.mode=="confirm" else a.seconds
@@ -63,7 +96,11 @@ def trial(a, folder, seed, arm, manifest):
     if (not math.isfinite(score["bpb"]) or score["bytes"]!=a.heldout.stat().st_size or
         freeze(a.train,a.heldout)!=manifest):
         raise ValueError("Score or input identity changed")
-    return dict(arm=arm,seed=seed,lr=lr,clip=clip,steps=count,bpb=score["bpb"],
+    trend=sustained(folder/"metrics.csv",interval)
+    if trend.get("slowdown_warning"):
+        print("Sustained throughput fell by more than 10%",trend,flush=True)
+    phases={k:perf[k+"_seconds"] for k in ("sampling","forward","loss","backward","optimizer","validation","checkpoint")}
+    return dict(sustained=trend,phase_seconds=phases,arm=arm,seed=seed,lr=lr,clip=clip,steps=count,bpb=score["bpb"],
                 targets=perf["target_tokens"],wall=perf["segment_wall_seconds"],
                 targets_per_second=perf["target_tokens"]/perf["segment_wall_seconds"],
                 process_seconds=elapsed,managed_peak=mem["managed_peak_bytes"],
@@ -71,22 +108,64 @@ def trial(a, folder, seed, arm, manifest):
                 hardware=meta["hardware"],validation_loss=perf["final_validation_loss"])
 
 
+def verification(a,screen,manifest,binary):
+    if (screen["mode"] not in ("screen","pilot") or screen["status"]!="completed"
+        or screen["inputs"]["training"]!=manifest["training"] or screen["seconds_per_run"]
+        or screen["inputs"]["heldout"]==manifest["heldout"] or screen["exe_sha256"]!=binary
+        or screen["threads"]!=a.threads):
+        raise ValueError("Use a completed fixed-step screen, matching inputs and new held-out text")
+    a.source_mode=screen["mode"]
+    a.range_test=screen["range_test"]
+    a.schedule=screen["schedule"]
+    arms=list(map(str,RATES)) if a.range_test else list(ARMS)
+    if a.schedule not in (("constant","wsd","cosine") if a.range_test else ("constant",)):
+        raise ValueError("Invalid screen schedule")
+    rows=screen["rows"]
+    steps={r["steps"] for r in rows}
+    if (len(steps)!=1 or not 1<=next(iter(steps))<=100000 or
+        len(rows)!=len(arms)*len(SEEDS) or
+        {(r["seed"],r["arm"]) for r in rows}!={(s,k) for s in SEEDS for k in arms}
+        or len({r["tokenizer_sha256"] for r in rows})!=1 or
+        not all(math.isfinite(r["bpb"]) for r in rows)):
+        raise ValueError("Incomplete or inconsistent screen")
+    a.steps=steps.pop()
+    a.tokenizer=rows[0]["tokenizer_sha256"]
+    ordered=sorted(arms,key=lambda arm:statistics.mean(r["bpb"] for r in rows if r["arm"]==arm))
+    if ordered[0]!=screen["lowest_mean"]:
+        raise ValueError("Screen ranking mismatch")
+    baseline="0.0002" if a.range_test else "control"
+    return [baseline,next(k for k in ordered if k!=baseline)]
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--mode",required=True,choices=["screen","confirm","pilot"])
+    p.add_argument("--mode",required=True,choices=["screen","confirm","pilot","verify"])
     p.add_argument("--exe",type=Path,required=True)
     p.add_argument("--train",nargs="+",type=Path,required=True)
     p.add_argument("--heldout",type=Path,required=True)
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--arm",choices=ARMS,default="control")
-    p.add_argument("--steps",type=int,default=100)
+    p.add_argument("--steps",type=int)
     p.add_argument("--seconds",type=int,default=0,help="Pilot timer test only")
     p.add_argument("--threads",type=int,default=8)
     p.add_argument("--screen-summary",type=Path,help="Confirm the winning arm on new text")
     p.add_argument("--revision",default="unrecorded")
     p.add_argument("--range-test",action="store_true",help="Compare seven rates over three matched seeds")
     p.add_argument("--schedule",choices=("constant","cosine","wsd"),default="constant")
+    p.add_argument("--confirm-seeds",type=int,nargs="+")
     a=p.parse_args()
+    if a.mode=="verify" and a.steps is not None:
+        p.error("Verification inherits the screen update count. Omit --steps")
+    if a.steps is None:
+        a.steps=100
+    if a.mode=="verify":
+        seeds=a.confirm_seeds or [4243,4244,4245,4246,4247,4248]
+        if (not a.screen_summary or a.range_test or a.schedule!="constant" or a.seconds or
+            not 2<=len(seeds)<=32 or len(set(seeds))!=len(seeds) or
+            any(s in SEEDS or not 1<=s<2**31 for s in seeds)):
+            p.error("Verify needs a screen summary and 2 to 32 distinct fresh seeds. It inherits the schedule.")
+    elif a.confirm_seeds:
+        p.error("Use --confirm-seeds with --mode verify")
     if (a.range_test and (a.mode=="confirm" or a.seconds)) or (a.schedule!="constant" and not a.range_test):
         p.error("Schedule experiments require a fixed-step pilot or screen with --range-test")
     if not 1<=a.steps<=100000 or not 1<=a.threads<=256 or a.seconds<0 or (a.seconds and a.mode!="pilot"):
@@ -95,8 +174,11 @@ def main():
     a.exe,a.heldout,a.output=(x.resolve() for x in (a.exe,a.heldout,a.output))
     manifest=freeze(a.train,a.heldout)
     binary=sha256(a.exe)
-    if a.screen_summary:
-        screen=json.loads(a.screen_summary.read_bytes())
+    screen_bytes=a.screen_summary.read_bytes() if a.screen_summary else None
+    if a.mode=="verify":
+        selected=verification(a,json.loads(screen_bytes),manifest,binary)
+    elif a.screen_summary:
+        screen=json.loads(screen_bytes)
         if (a.mode!="confirm" or screen["mode"]!="screen" or screen["status"]!="completed"
             or screen["inputs"]["training"]!=manifest["training"]
             or screen["inputs"]["heldout"]==manifest["heldout"]
@@ -107,7 +189,7 @@ def main():
     a.output.mkdir(parents=True,exist_ok=False)
     rows=[]
     result=dict(schema_version=1,mode=a.mode,inputs=manifest,exe_sha256=binary,
-                screen_sha256=sha256(a.screen_summary) if a.screen_summary else None,
+                screen_sha256=hashlib.sha256(screen_bytes).hexdigest() if screen_bytes else None,
                 seconds_per_run=21600 if a.mode=="confirm" else a.seconds,
                 revision=a.revision,schedule=a.schedule,range_test=a.range_test,threads=a.threads,host=platform.platform(),rows=rows,status="running")
     def save():
@@ -119,11 +201,19 @@ def main():
         arms=[a.arm] if a.mode=="confirm" or a.seconds else list(ARMS)
         if a.range_test:
             arms=[str(rate) for rate in RATES]
-        for i,seed in enumerate((4242,) if len(arms)==1 else SEEDS):
-            for arm in arms[i:]+arms[:i]:
+        if a.mode=="verify":
+            arms=selected
+            result.update(source_mode=a.source_mode,control=arms[0],candidate=arms[1],seeds=seeds)
+        else:
+            seeds=(4242,) if len(arms)==1 else SEEDS
+        for i,seed in enumerate(seeds):
+            offset=i%len(arms)
+            for arm in arms[offset:]+arms[:offset]:
                 row=trial(a,a.output/f"{seed}-{arm}",seed,arm,manifest)
                 if sha256(a.exe)!=binary:
                     raise ValueError("Engine changed during benchmark")
+                if a.mode=="verify" and row["tokenizer_sha256"]!=a.tokenizer:
+                    raise ValueError("Tokenizer differs from screening")
                 if rows and row["tokenizer_sha256"]!=rows[0]["tokenizer_sha256"]:
                     raise ValueError("Tokenizer mismatch")
                 rows.append(row)
@@ -135,6 +225,11 @@ def main():
             result["stdev_bpb"]={k:statistics.stdev(r["bpb"] for r in rows if r["arm"]==k) for k in arms}
             result.update(lowest_mean=min(means,key=means.get),
                           delta_vs_control={k:v-means["0.0002" if a.range_test else "control"] for k,v in means.items()})
+        if a.mode=="verify":
+            values={(r["seed"],r["arm"]):r["bpb"] for r in rows}
+            pairs=[dict(seed=s,control_loss=values[s,arms[0]],candidate_loss=values[s,arms[1]]) for s in seeds]
+            result.update(confirmation_pairs=pairs,confirmation=paired_summary(pairs),units="bits per byte")
+            print("Paired BPB",result["confirmation"],flush=True)
     except Exception as e:
         result.update(status="failed",error=str(e))
         raise
