@@ -95,18 +95,26 @@ def results(folder, log, clip, args, percent=None, base_lr=None, continued_from=
     return match, row
 
 
+def policy_key(row):
+    return "adaptive" if row.get("policy")=="adaptive-p90-v1" else row["clip"]
+
+
+def grid_columns(report):
+    return sorted(report["thresholds"])+(["adaptive"] if report.get("adaptive_grid") else [])
+
+
 def rank_rates(report):
     rows = report["results"]
     joint = report.get("experiment") == "cosine_clip_grid"
     if joint:
         original = report["control_clip"]
-        cells = {(r["peak_percent"],r["clip"]):r["final_loss"] for r in rows}
-        expected = {(p,c) for p in report["percentages"] for c in report["thresholds"]}
+        cells = {(r["peak_percent"],policy_key(r)):r["final_loss"] for r in rows}
+        expected = {(p,c) for p in report["percentages"] for c in grid_columns(report)}
         if len(cells) != len(rows) or set(cells) != expected:
             raise ValueError("Incomplete or duplicate comparison cells")
         control = cells[10,original]
         for r in rows:
-            p,c = r["peak_percent"],r["clip"]
+            p,c = r["peak_percent"],policy_key(r)
             r["loss_vs_original_clip"] = r["final_loss"]-cells[p,original]
             r["loss_vs_same_clip_10pct"] = r["final_loss"]-cells[10,c]
             r["interaction"] = r["loss_vs_original_clip"]-(cells[10,c]-control)
@@ -117,7 +125,7 @@ def rank_rates(report):
         r["loss_vs_control"] = r["final_loss"]-control
         r["rank"] = 1+sum(other["final_loss"] < r["final_loss"] for other in rows)
     if joint:
-        report["lowest_loss_pairs"] = [dict(peak_percent=r["peak_percent"],clip=r["clip"],trial=r["trial"])
+        report["lowest_loss_pairs"] = [dict(peak_percent=r["peak_percent"],clip=r["clip"],trial=r["trial"],policy=r.get("policy","fixed"))
                                        for r in rows if r["rank"]==1]
     else:
         report["lowest_loss_percentages"] = [r["peak_percent"] for r in rows if r["rank"]==1]
@@ -126,9 +134,9 @@ def rank_rates(report):
 
 
 def grid_html(report):
-    cells = {(r["peak_percent"],r["clip"]):r for r in report["results"]}
-    clips = sorted(report["thresholds"])
-    header = "".join(f"<th>Clip {c:g}</th>" for c in clips)
+    cells = {(r["peak_percent"],policy_key(r)):r for r in report["results"]}
+    clips = grid_columns(report)
+    header = "".join(" <th>Adaptive p90</th>" if c=="adaptive" else f"<th>Clip {c:g}</th>" for c in clips)
     lines = []
     for p in sorted(report["percentages"]):
         line = f"<tr><th>{p}%</th>"
@@ -149,7 +157,7 @@ def write_rates(out, report):
     title = "Learning rate and gradient clipping" if joint else "Learning-rate comparison"
     extra = "<th>Clip</th><th>Clip Δ</th>" if joint else ""
     def clip_cells(r):
-        return f'<td>{r["clip"]:g}</td><td>{r["loss_vs_original_clip"]:+.7f}</td>' if joint else ""
+        return f'<td>{policy_key(r)}</td><td>{r["loss_vs_original_clip"]:+.7f}</td>' if joint else ""
     baseline = report["matched_inputs"]["baseline"]
     table = "".join(
         f'<tr id="trial-{r["trial"]}"><td>{r["rank"]}</td><td>{r["trial"]}</td>{clip_cells(r)}<td><a href="trial-{r["trial"]}/metrics.csv">{r["peak_percent"]}%</a></td>'
@@ -187,6 +195,7 @@ def make_parser():
     for key in ("exe", "checkpoint-dir", "output"):
         p.add_argument("--"+key, type=Path, required=True)
     p.add_argument("--corpus", type=Path, nargs="+", required=True)
+    p.add_argument("--adaptive-grid",action="store_true",help="Add a rolling p90 arm at each combined peak")
     p.add_argument("--combined", action="store_true", help="Cross cosine peaks with gradient clipping")
     p.add_argument("--policy-search",action="store_true",help="Compare fixed thresholds and rolling p90 on matched checkpoint copies")
     p.add_argument("--adaptive-pair",action="store_true",help="Compare fixed and adaptive p90 clipping")
@@ -210,6 +219,9 @@ def make_parser():
 
 def run(a, p):
     search=getattr(a,"policy_search",False)
+    grid=getattr(a,"adaptive_grid",False)
+    if grid and (not a.combined or getattr(a,"staged",False) or a.original_clip<=0 or a.steps<9):
+        p.error("Adaptive grid needs --combined, a positive parent threshold and 9+ steps outside staged search")
     if search and (a.adaptive_pair or a.lr_trials or a.combined or a.original_clip<=0 or a.steps<9):
         p.error("Policy search needs a positive original clip, 9+ updates and no other sweep")
     if a.adaptive_pair and (a.lr_trials or a.combined or a.original_clip<=0 or a.steps<9):
@@ -249,7 +261,7 @@ def run(a, p):
             p.error("Extension horizon must cover the trial and fit the global step limit")
     clips = a.clips or list(dict.fromkeys([a.original_clip, 1., 2., 4., 8.]))
     if search:
-        clips=list(dict.fromkeys([a.original_clip,1.,2.,3.,4.]))+[a.original_clip]
+        clips=list(dict.fromkeys([a.original_clip,1.,2.,4.,8.]))+[a.original_clip]
     if a.adaptive_pair:
         clips=[a.original_clip,a.original_clip]
     if a.combined:
@@ -257,7 +269,7 @@ def run(a, p):
                 or not all(0 <= c <= 1000 for c in clips)
                 or len({struct.pack("<f",abs(c)) for c in clips}) != len(clips)):
             p.error("Choose 2-8 distinct clips in 0-1000 including the original")
-        print(f"{len(rates)*len(clips)} isolated trials, {len(rates)*len(clips)*a.steps} updates total", flush=True)
+        print(f"{len(rates)*(len(clips)+int(grid))} isolated trials, {len(rates)*(len(clips)+int(grid))*a.steps} updates total", flush=True)
     inputs = [exe, model, tokenizer, *files]
     hashes = {str(path): sha256(path) for path in inputs}
     journal = getattr(a, "journal", None)
@@ -271,7 +283,7 @@ def run(a, p):
         report.update(experiment="cosine_peaks", base_lr=base_lr, horizon=a.horizon,
                       percentages=rates, control_percent=10)
         if a.combined:
-            report.update(experiment="cosine_clip_grid", thresholds=clips, control_clip=a.original_clip)
+            report.update(experiment="cosine_clip_grid", thresholds=clips, control_clip=a.original_clip, adaptive_grid=grid)
     else:
         report["thresholds"] = clips
     save(out/"summary.json", report)
@@ -287,6 +299,7 @@ def run(a, p):
         common.extend(("--"+key.replace("_","-"), str(value)))
     if search:
         report.update(experiment="gradient_policy",minimum_gain=0.001)
+    if search or grid:
         cache=out/"token-cache"
         cache.mkdir()
         common.extend(("--token-cache-dir",str(cache)))
@@ -297,6 +310,9 @@ def run(a, p):
     try:
         candidates = [(p,c) for p in (rates if a.lr_trials else [None])
                       for c in (clips if a.combined or not a.lr_trials else [a.original_clip])]
+        fixed_count=len(candidates)
+        if grid:
+            candidates.extend((p,a.original_clip) for p in rates)
         identities = {}
         for i, (percent,clip) in enumerate(candidates):
             if a.lr_trials:
@@ -308,7 +324,7 @@ def run(a, p):
             if a.combined or not a.lr_trials:
                 flags.extend(["--trial-clip",str(clip)])
                 label += f", clip {clip:g}"
-            adaptive=(a.adaptive_pair or search) and i==len(candidates)-1
+            adaptive=i>=fixed_count or ((a.adaptive_pair or search) and i==len(candidates)-1)
             if adaptive:
                 flags.append("--adaptive-clip")
                 label += " adaptive p90"
@@ -328,13 +344,13 @@ def run(a, p):
                         raise ValueError("Source checkpoint or tokenizer changed during staging")
                 log, _ = invoke(common+flags+list(map(str, files)), folder)
             match, row = results(folder, log, clip, a, percent, base_lr)
-            if a.adaptive_pair or search:
+            if a.adaptive_pair or search or grid:
                 row["policy"]="adaptive-p90-v1" if adaptive else "fixed"
                 actual=json.loads((folder/"metrics.csv.meta.json").read_text(encoding="utf-8"))
                 if actual.get("gradient_policy")!=row["policy"]:
                     raise ValueError("Unexpected gradient policy")
             if a.combined:
-                if identities.setdefault(clip,row["training_identity"]) != row["training_identity"]:
+                if identities.setdefault(policy_key(row),row["training_identity"]) != row["training_identity"]:
                     raise ValueError("Training identity changed within one clip threshold")
                 if len(set(identities.values())) != len(identities):
                     raise ValueError("Different clips produced the same training identity")
@@ -367,6 +383,14 @@ def run(a, p):
                   f"validation {winner['final_loss']:.6f}. Confirm on independent windows before adoption.",flush=True)
         if a.lr_trials:
             rank_rates(report)
+            if grid:
+                control=next(r for r in rows if r["peak_percent"]==10 and policy_key(r)==a.original_clip)
+                gain=control["final_loss"]-rows[0]["final_loss"]
+                candidate=rows[0] if gain>0.001 else control
+                report.update(recommended=candidate,minimum_gain=0.001,best_gain=gain,
+                              improves_parent=candidate["loss_drop"]>0)
+                print(f"Screen choice {candidate['peak_percent']}% peak, clip {policy_key(candidate)}. "
+                      f"Loss drop from parent {candidate['loss_drop']:.6f}. Verify independently.",flush=True)
             write_rates(out, report)
         with (out/"comparison.csv").open("w" if journal else "x", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=list(rows[0]))
@@ -376,7 +400,7 @@ def run(a, p):
         save(out/"summary.json", report)
         if a.lr_trials:
             for row in rows:
-                print(f"Rank {row['rank']} | {row['peak_percent']}% | clip {row['clip']:g} | loss {row['final_loss']:.7f} "
+                print(f"Rank {row['rank']} | {row['peak_percent']}% | clip {policy_key(row)} | loss {row['final_loss']:.7f} "
                       f"| vs control {row['loss_vs_control']:+.7f}")
             print(f"Lowest loss vs starting checkpoint: {report['outcome']}. See {out/'report.html'}")
         print(f"Comparison saved to {out/'comparison.csv'}. Negative loss_vs_control is better. "

@@ -2295,6 +2295,9 @@ static void library_action(int id) {
         if(!append_argument(command,_countof(command),args[i])) goto invalid;
     if(label[0] && (!append_argument(command,_countof(command),L"--name") ||
         !append_argument(command,_countof(command),label))) goto invalid;
+    if(action==9 && !g_gui_self_test && (GetKeyState(VK_SHIFT)&0x8000) &&
+       (!append_argument(command,_countof(command),L"--expand-context") ||
+        !append_argument(command,_countof(command),L"next"))) goto invalid;
     if(action==5 && !append_argument(command,_countof(command),L"--open")) goto invalid;
     if(g_gui_self_test) { wcscpy_s(g_test_command,_countof(g_test_command),command); return; }
     library_pending[0]=0;
@@ -2595,6 +2598,8 @@ static void start_g6_utility(int action) {
            !append_combo_option(command,_countof(command),L"--corpus-mix",g_corpus_mix)) goto invalid;
         if(action==IDC_BENCHMARK_RUN && !g_gui_self_test && (GetKeyState(VK_SHIFT)&0x8000) &&
            !append_argument(command,_countof(command),L"--lhm")) goto invalid;
+        if(action==IDC_JOINT_LAB && SendDlgItemMessageW(g_window,IDC_ADAPTIVE,BM_GETCHECK,0,0)==BST_CHECKED &&
+           !append_argument(command,_countof(command),L"--adaptive-grid")) goto invalid;
         if(action==1219 && !append_argument(command,_countof(command),L"--policy-search")) goto invalid;
         if (action==IDC_CLIP_LAB && SendDlgItemMessageW(g_window,IDC_ADAPTIVE,BM_GETCHECK,0,0)==BST_CHECKED &&
             !append_argument(command,_countof(command),L"--adaptive-pair")) goto invalid;
@@ -3310,7 +3315,7 @@ static void create_controls(HWND hwnd) {
         L"Name for new entry",L"",L"",L"Choose model...",
         L"Compare models",L"New run",L"Verify",L"Save snapshot",L"Fork and select",
         L"Recover copy",L"Export ZIP",L"Import ZIP...",L"Use model",L"Open library",
-        L"New run selects an empty folder. Use model loads a primary file for Chat or evaluation. Fork a protected snapshot before training. Recover copy checks older archives and selects a separate run. Import saves a protected snapshot. The library keeps snapshots outside training rotation. Bundles include optimizer state and may contain local paths in reports."};
+        L"New run selects an empty folder. Use model loads a primary file for Chat or evaluation. Shift + Fork doubles context on a copy (512 minimum, 2048 maximum). Recover copy checks older archives and selects a separate run. Import saves a protected snapshot. The library keeps snapshots outside training rotation. Bundles include optimizer state and may contain local paths in reports."};
     for(int i=0;i<(int)_countof(library_controls);i++) {
         BOOL edit=i==2 || i==3,button=i>=4 && i<=14;
         HWND control=CreateWindowExW(edit?WS_EX_CLIENTEDGE:0,edit?L"EDIT":button?L"BUTTON":L"STATIC",library_controls[i],
@@ -3522,7 +3527,7 @@ static void create_controls(HWND hwnd) {
         add_tooltip(GetDlgItem(hwnd,IDC_DRAW_ID),L"Blank draws a new group. Enter the draw ID from Logs or summary.json to repeat it.");
         add_tooltip(GetDlgItem(hwnd,IDC_SEED_SCREEN),L"Train fresh models with the selected minima.bpe. Keep up to four lowest validation losses under runs/seed_screen.");
         add_tooltip(GetDlgItem(hwnd,IDC_STAGED_SEARCH),L"Screen 16-20 LR and clipping pairs. Continue four to 5x Trial steps (capped by LR trial horizon), then compare expanded validation with the original. Reports in staged_search.");
-        add_tooltip(GetDlgItem(hwnd,IDC_JOINT_LAB),L"Test 4 peaks with clips 1, 2, 4, 8 and the original threshold. Runs 16-20 separate checkpoint copies using Trial steps and LR trial horizon. Reports in joint_lab.");
+        add_tooltip(GetDlgItem(hwnd,IDC_JOINT_LAB),L"Test 4 peaks with clips 1, 2, 4, 8 and the original threshold. Check adaptive clipping to add four p90 trials (9+ steps each). Reports in joint_lab.");
         add_tooltip(GetDlgItem(hwnd,IDC_LR_LAB),L"Run Trial steps at 5%, 10%, 20% and 40% of the saved base rate on separate copies of a completed cosine checkpoint. Open experiment reports, then lr_lab.");
         add_tooltip(GetDlgItem(hwnd,IDC_LR_HORIZON),L"Full cosine extension length for each comparison. Only Trial steps are run. This field does not change training.");
         add_tooltip(GetDlgItem(hwnd,IDC_CLIP_LAB),L"Runs Trial steps per threshold on copies of the selected checkpoint. Uses the original batch, accumulation, sequence, clip and corpus settings. Fixed LR = 10% of saved base LR.");

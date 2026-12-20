@@ -14,6 +14,16 @@ The long-term objective is to build the best practical model-training software w
 
 **ProjectMinima's training software remains the engineering priority.** The 2,115,264-parameter Release experiment completed 100,000 optimizer steps with Batch 4, Accum 1 and Seq 128. It processed 51.2 million targets, with final sampled validation loss 4.6138 and perplexity 100.86. The earlier 819,840-parameter Debug experiment used a different architecture. Preserve the completed checkpoint and its tokenizer together. Run [accumulation comparisons](#gradient-accumulation-b10) in separate directories on fresh schedules or matching checkpoints with steps remaining. Substantive successor-model development remains subject to the readiness gate.
 
+### After a training segment
+
+The engine prints continuation advice and writes `continuation` and `source_progress` in the metrics report JSON. It compares the median of the previous three fresh validation losses with the latest three. A change within ±0.001 nats counts as a possible plateau. Fewer than six fresh readings gives insufficient evidence. Cached rows and the optional pre-training baseline are excluded. The report shows remaining updates and flags clipping on at least 90% of updates for comparison. These heuristics never stop a run, extend a schedule or change settings.
+
+Each source uses its first and last measured loss and the training targets between them. Progress per million targets describes observed improvement, including transfer from other sources. Zero exposure leaves the normalized value empty. Sources with insufficient coverage need expanded validation.
+
+* For a V8 parent, use `tools/clip_lab.py --policy-search` to screen the original threshold, 1, 2, 4, 8 and rolling p90. For an exhausted cosine schedule, add `--adaptive-grid` to `--combined` for one p90 arm per peak. Both screens need a positive parent clip and at least nine steps. Only gains above 0.001 nats displace the control. Check gain against the parent too. Validate on independent windows before adopting a setting.
+* For V8/V9, use `tools/model_library.py fork --expand-context 512` with the usual source, root and executable flags. The library verifies the parent copy, increases RoPE capacity on the private copy, updates its checksum and verifies again before publication. The fork keeps weights, moments, RNG, schedule and training window. Test longer windows separately. Capacity alone gives no evidence of learned long-range behavior.
+* Run G5 on two different checkpoints in sibling output folders. The newest compatible completed report supplies the baseline. Matching requires identical executable, tokenizer, model dimensions, dataset, decoding, actual prompts and reply budgets. The comparison counts paired usable objective cases only. Review open answers in `checkpoint_comparison.jsonl`.
+
 ### Current scope boundaries
 
 - **Model language:** English only. Do not add multilingual training or language-specific expansion work.

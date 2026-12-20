@@ -209,6 +209,41 @@ tr:nth-child(even){background:#e5f5f5}tr:hover{background:#ffe8ad}</style>
         webbrowser.open(page.as_uri())
 
 
+def expand_context(exe, work, info, requested):
+    # Only touch an engine-verified private staging copy. V8/V9 use RoPE
+    # without learned position tensors. Their serialized shapes are unchanged.
+    old=info["model"]["max_seq"]
+    new=max(512,min(2048,2*old)) if requested=="next" else int(requested)
+    if info["version"] not in (8,9) or not old<new<=2048 or new<512:
+        raise ValueError("Expansion requires V8/V9 and a larger context from 512 to 2048")
+    path=work/MODEL
+    with path.open("r+b") as stream:
+        stream.seek(32)
+        stream.write(struct.pack("<I",new))
+        remaining=stream.seek(0,2)-8
+        stream.seek(0)
+        checksum=14695981039346656037
+        while remaining:
+            data=stream.read(min(MIB,remaining))
+            if not data:
+                raise ValueError("Truncated staged model")
+            for byte in data:
+                checksum=((checksum^byte)*1099511628211)&0xffffffffffffffff
+            remaining-=len(data)
+        stream.write(struct.pack("<Q",checksum))
+    updated=verify(exe,work)
+    if (updated["model"]!=dict(info["model"],max_seq=new)
+            or any(updated[k]!=info[k] for k in ("version","step","parameters"))
+            or updated["sha256"][BPE]!=info["sha256"][BPE]):
+        raise ValueError("Context fork verification failed")
+    info["context_experiment"]=dict(previous=old,requested=new,parent_sha256=info["sha256"][MODEL])
+    info.pop("report",None)
+    if "settings" in info:
+        info["settings"]["model"]=updated["model"]
+    info.update(updated)
+    print(f"Verified context fork {old} -> {new}. Training window unchanged. Test long prompts separately.",flush=True)
+
+
 def run(a):
     a.root.mkdir(parents=True,exist_ok=True)
     if a.action=="catalog":
@@ -246,6 +281,8 @@ def run(a):
             if a.action=="verify":
                 print("Verified",json.dumps(info["sha256"]),info["step"])
                 return
+        if a.expand_context:
+            expand_context(a.exe,work,info,a.expand_context)
         info.update(schema_version=1,id=target.name,name=a.name or target.name,
                     kind="snapshot" if protected else "run",operation=a.action,
                     created=datetime.now(timezone.utc).isoformat(),engine_sha256=sha256_file(a.exe))
@@ -292,9 +329,12 @@ if __name__=="__main__":
     p.add_argument("action",choices=("catalog","new","verify","snapshot","fork","recover","export","import"))
     for field in ("root","exe","source","metrics","output","bundle"):
         p.add_argument("--"+field,type=Path,required=field in ("root","exe"))
+    p.add_argument("--expand-context",help="Experimental fork only. Use next or a larger capacity in 512..2048")
     p.add_argument("--name",default="")
     p.add_argument("--open",action="store_true")
     a=p.parse_args()
+    if a.expand_context is not None and (a.action!="fork" or not a.expand_context):
+        p.error("--expand-context requires fork and a context value")
     for key,val in vars(a).items():
         if isinstance(val,Path):
             setattr(a,key,val.resolve())

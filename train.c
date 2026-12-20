@@ -236,6 +236,8 @@ typedef struct {
 typedef struct {
     bool measured;
     double seconds, loss;
+    uint64_t samples, counts[TRAIN_MAX_SOURCES], start_targets[TRAIN_MAX_SOURCES];
+    double recent[6], first[TRAIN_MAX_SOURCES], last[TRAIN_MAX_SOURCES];
 } ValidationClock;
 
 static bool validation_header(FILE* file, size_t sources) {
@@ -247,7 +249,7 @@ static bool validation_header(FILE* file, size_t sources) {
 }
 
 static bool validation_row(FILE* file, ValidationClock* clock_state,
-    const ValidationStats* stats, size_t sources, double seconds, double loss) {
+    const ValidationStats* stats, const TrainingAccounting* accounting, size_t sources, double seconds, double loss) {
     if(fprintf(file,",%.17g,",seconds)<0) return false;
     if(!stats) {
         if(fputs(",,,,,",file)==EOF) return false;
@@ -260,7 +262,21 @@ static bool validation_row(FILE* file, ValidationClock* clock_state,
         if(fprintf(file,"%.17g",rate)<0) return false;
         printf("Validation loss drop per active hour: %.6g\n",rate);
     }
-    *clock_state=(ValidationClock){true,seconds,loss};
+    clock_state->measured=true;
+    clock_state->seconds=seconds;
+    clock_state->loss=loss;
+    memmove(clock_state->recent,clock_state->recent+1,5*sizeof(double));
+    clock_state->recent[5]=loss;
+    for(size_t i=0;i<sources;i++) {
+        if(!clock_state->samples) {
+            clock_state->counts[i]=stats->count[i];
+            clock_state->start_targets[i]=accounting->source_targets[i];
+            if(stats->count[i]) clock_state->first[i]=stats->loss[i]/stats->count[i];
+        }
+        if(stats->count[i]!=clock_state->counts[i]) clock_state->counts[i]=0;
+        if(clock_state->counts[i]) clock_state->last[i]=stats->loss[i]/stats->count[i];
+    }
+    clock_state->samples++;
     const double n=(double)stats->targets;
     if(n<=0 || fprintf(file,",%.17g,%.17g,%.17g,%llu,",stats->hits1/n,stats->hits5/n,
         stats->hits10/n,(unsigned long long)stats->bytes)<0) return false;
@@ -474,7 +490,52 @@ static void update_best(ComparableBest* best, const Model* model, const Optim* o
     best->step=opt->step;
 }
 
-static void session_report(const TrainRunOptions* o, const char* reason, int64_t initial,
+static double median_loss(const double* a) {
+    return fmax(fmin(a[0],a[1]),fmin(fmax(a[0],a[1]),a[2]));
+}
+
+static bool training_advice(FILE* f, const ValidationClock* clock_state, const TrainRunOptions* o,
+    const Optim* opt, int64_t initial, int64_t clipped) {
+    const int64_t remaining=opt->schedule_total_steps-opt->step;
+    const double fraction=(double)clipped/(double)(opt->step-initial);
+    const bool enough=clock_state->samples>=6;
+    const double gain=median_loss(clock_state->recent)-median_loss(clock_state->recent+3);
+    const char* trend=!enough?"insufficient":gain>0.001?"improving":gain< -0.001?"worsening":"plateau";
+    const char* advice=enough && gain< -0.001?"Review best checkpoint and confirm on expanded validation":
+        enough && gain<=0.001?"Check expanded validation before spending more steps":
+        remaining>0?"Continue within the remaining schedule and recheck validation":
+        opt->schedule_type==0?"Screen a schedule extension on private copies":"Plan a new schedule before continuing";
+    printf("Validation trend: %s. %s. Schedule remaining: %lld updates.\n",trend,advice,(long long)remaining);
+    if(fraction>=0.9) printf("Clipping on %.2f%% of updates. Compare clipping policies before changing settings.\n",100*fraction);
+    if(fprintf(f,",\n  \"continuation\": {\"trend\":\"%s\",\"fresh_samples\":%llu,\"remaining_steps\":%lld,"
+        "\"advice\":\"%s\",\"clipped_fraction\":%.9g,\"review_clipping\":%s,\"median_loss_drop\":",
+        trend,(unsigned long long)clock_state->samples,(long long)remaining,advice,fraction,
+        fraction>=0.9?"true":"false")<0) return false;
+    if(enough ? fprintf(f,"%.9g",gain)<0 : fputs("null",f)==EOF) return false;
+    if(fputs("},\n  \"source_progress\": [",f)==EOF) return false;
+    for(size_t i=0;i<o->corpus_source_count;i++) {
+        const uint64_t n=clock_state->counts[i];
+        if(fprintf(f,"%s{\"source_index\":%zu,\"validation_targets_per_check\":%llu,\"progress\":",
+            i?",":"",i,(unsigned long long)n)<0) return false;
+        if(!n || clock_state->samples<2) {
+            if(fputs("null}",f)==EOF) return false;
+            continue;
+        }
+        const uint64_t exposure=opt->accounting.source_targets[i]-clock_state->start_targets[i];
+        const double drop=clock_state->first[i]-clock_state->last[i];
+        if(fprintf(f,"{\"initial_loss\":%.9g,\"final_loss\":%.9g,\"loss_drop\":%.9g,"
+            "\"training_targets\":%llu,\"drop_per_million_source_targets\":",
+            clock_state->first[i],clock_state->last[i],drop,(unsigned long long)exposure)<0) return false;
+        if(exposure ? fprintf(f,"%.9g",drop*1e6/(double)exposure)<0 : fputs("null",f)==EOF) return false;
+        if(fputs("}}",f)==EOF) return false;
+        printf("Validation source %zu: %.5f -> %.5f across %llu source targets (%s)\n",
+            i,clock_state->first[i],clock_state->last[i],(unsigned long long)exposure,
+            o->corpus_sources[i].name?o->corpus_sources[i].name:"corpus");
+    }
+    return fputc(']',f)!=EOF;
+}
+
+static void session_report(const ValidationClock* clock_state, const TrainRunOptions* o, const char* reason, int64_t initial,
     const Optim* opt, double wall, double paused, float train_loss, float valid_loss,
     float segment_loss, int64_t segment_step, const ComparableBest* best, int64_t clipped) {
     if(!o->report_path) return;
@@ -506,6 +567,7 @@ static void session_report(const TrainRunOptions* o, const char* reason, int64_t
     uint64_t fingerprint=checkpoint_fingerprint(o->checkpoint_path);
     if (fingerprint && fprintf(file,",\n  \"checkpoint\": \"%016llx\"", (unsigned long long)fingerprint)<0) ok=false;
     if (fprintf(file,",\n  \"clipped_updates\": %lld",(long long)clipped)<0) ok=false;
+    if(opt->step>initial && !training_advice(file,clock_state,o,opt,initial,clipped)) ok=false;
     if(fputs("\n}\n",file)==EOF) ok=false;
     if(fclose(file)!=0 || !ok) die("checkpoint saved but report write failed: %s",o->report_path);
     printf("Training report: %s\n",o->report_path);
@@ -747,7 +809,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             options.corpus_sources, options.corpus_source_count, options.corpus_mix,
             true, options.validation_batches, options.batch_size,
             options.sequence_length, &validation_accuracy,NULL,NULL);
-        validation_clock=(ValidationClock){true,0.0,validation_loss};
+        validation_clock.measured=true; validation_clock.loss=validation_loss;
         if (!isfinite(train_loss) || !isfinite(validation_loss) ||
             !isfinite(train_accuracy) || !isfinite(validation_accuracy))
             die("initial learning baseline evaluation failed");
@@ -992,7 +1054,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
                 (long long)last_validation_step,validation_due ? 1 : 0) < 0 ||
                 !write_accounting(metrics,&opt->accounting,initial_targets,eligible_tokens) ||
                 !validation_row(metrics,&validation_clock,validation_due?&validation_stats:NULL,
-                    options.corpus_source_count,active_seconds,validation_loss) ||
+                    &opt->accounting,options.corpus_source_count,active_seconds,validation_loss) ||
                 fflush(metrics) != 0)
                 die("could not write metrics CSV row");
             if(gradient_metrics && options.grad_clip_norm>0.0f &&
@@ -1086,7 +1148,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
             expf(report_train),expf(final_validation_loss),segment_wall_seconds,
             (long long)final_step) < 0 ||
             !write_accounting(metrics,&opt->accounting,initial_targets,eligible_tokens) ||
-            !validation_row(metrics,&validation_clock,&validation_stats,options.corpus_source_count,
+            !validation_row(metrics,&validation_clock,&validation_stats,&opt->accounting,options.corpus_source_count,
                 fmax(0.0,segment_wall_seconds-segment_pause_seconds),final_validation_loss) ||
             fflush(metrics) != 0)
             die("could not write final metrics CSV row");
@@ -1151,7 +1213,7 @@ void train_run(Model* model, Optim* opt, Gradients* grads, Arena* temp,
     if(!options.diagnostics_only) {
         if(best.available) printf("Comparable best: %.6g at step %lld (%s)\n",
             best.loss,(long long)best.step,options.comparable_best_path);
-        session_report(&options,reason,initial_step,opt,segment_wall_seconds,segment_pause_seconds,
+        session_report(&validation_clock,&options,reason,initial_step,opt,segment_wall_seconds,segment_pause_seconds,
             final_train_loss,final_validation_loss,best_validation_loss,best_validation_step,&best,segment_clipped_steps);
     }
     if (options.profile_kernels)

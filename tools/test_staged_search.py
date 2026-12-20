@@ -93,6 +93,41 @@ def main():
         image=json.loads((snap/"snapshot.json").read_bytes())
         assert image["step"]==3 and image["report"]["final_step"]==3 and image["settings"]["training"]["accumulation_steps"]==2
         run(base+["--checkpoint-dir",str(snap),"--resume","--steps","1",str(corpus)],"Protected model snapshot")
+        expanded=manage("fork","expanded512",snap,["--expand-context","512"])
+        metadata=json.loads((expanded/"run.json").read_bytes())
+        assert metadata["model"]["max_seq"]==512 and "report" not in metadata
+        original=(snap/"minima.model").read_bytes()
+        copied=(expanded/"minima.model").read_bytes()
+        assert original[:32]==copied[:32] and original[36:-8]==copied[36:-8]
+        manage("fork","invalid-context",snap,["--expand-context","128"],"larger context")
+        assert not (library/"invalid-context").exists()
+        def behavior(folder,name):
+            run([sys.executable,str(Path(__file__).with_name("behavior_lab.py").resolve()),
+                 "--exe",str(exe),"--checkpoint-dir",str(folder),"--output",str(root/"paired"/name),
+                 "--threads","1","--objective-only","--max-new-tokens","8"])
+            return json.loads((root/"paired"/name/"summary.json").read_bytes())["comparison"]
+        assert behavior(expanded,"before") is None
+        resumed=base.copy()
+        resumed[resumed.index("--max-seq")+1]="512"
+        run(resumed+["--checkpoint-dir",str(expanded),"--resume","--extend-schedule","12",
+                     "--extension-percent","10","--steps","12","--validation-interval","2",
+                     "--log-interval","1","--metrics","expanded.csv",str(corpus)])
+        report=json.loads((root/"expanded.csv.report.json").read_bytes())
+        assert report["continuation"]["remaining_steps"]==0
+        assert report["continuation"]["fresh_samples"]==7
+        assert report["source_progress"][0]["progress"]["training_targets"]==11*16
+        comparison=behavior(expanded,"after")
+        assert comparison["paired_usable"]==24 and not comparison["excluded"]
+        assert (root/"paired/after/checkpoint_comparison.jsonl").is_file()
+        run([sys.executable,str(Path(__file__).with_name("clip_lab.py").resolve()),
+             "--combined","--adaptive-grid","--exe",str(exe),"--checkpoint-dir",str(source),
+             "--corpus",str(corpus),"--output","adaptive-grid","--batch","1","--sequence","8",
+             "--accumulation-steps","2","--validation-batches","2","--threads","1",
+             "--steps","10","--percentages","10","20","--clips","1","8"])
+        grid=json.loads((root/"adaptive-grid/summary.json").read_bytes())
+        assert len(grid["results"])==6 and grid["recommended"] in grid["results"]
+        assert sum(r["policy"]=="adaptive-p90-v1" for r in grid["results"])==2
+        assert inventory()==initial
         manage("verify","verify",snap)
         bundle=manage("export","portable.zip",snap)
         restored=manage("import","restored",extra=["--bundle",str(bundle)])
@@ -233,6 +268,7 @@ def main():
         policies=json.loads((root/"policies/summary.json").read_bytes())
         assert len(policies["results"])==5 and policies["recommended"] in policies["results"]
         assert policies["results"][-1]["policy"]=="adaptive-p90-v1" and inventory()==initial
+        assert [r["clip"] for r in policies["results"][:-1]]==[1,2,4,8]
         tuned = base.copy()
         tuned[2] = "2"
         tuned[tuned.index("--sequence-length")+1] = "32"

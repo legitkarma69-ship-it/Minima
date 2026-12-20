@@ -1,5 +1,12 @@
 # ProjectMinima Win32 desktop frontend
 
+## Reviewing a completed run
+
+1. Check the training log for validation trends, clipping and remaining steps. The metrics report JSON includes per-source loss changes and progress per million source targets. A plateau warning compares two groups of three fresh readings with a 0.001 nat tolerance.
+2. For a fixed-clip V8 checkpoint with a completed cosine schedule, check **Adaptive clipping** and select **LR + clipping**. This adds one rolling p90 trial per peak. Use at least nine trial steps and keep the original training inputs. Clear the checkbox before an ordinary fixed-policy resume.
+3. To test a larger context, hold Shift while clicking **Models → Fork and select**. The verified V8/V9 copy doubles capacity within 512–2048 tokens. Ordinary Fork preserves capacity. The original schedule and training window stay unchanged.
+4. Run G5 with matching settings on two checkpoints of the same dimensions. The second compatible report includes gains and losses on paired objective questions and a side-by-side answer file for manual review.
+
 ## CPU tuning and benchmarks
 
 After applying a preset, select **auto** and check **Tune CPU for training** on Tools. Threads sets the maximum. Zero lets the runtime choose the ceiling. Start training to calibrate or reuse a matching profile in `runs/cpu-profiles`. Hold Shift when starting to recalibrate after a power or cooling change.
@@ -32,7 +39,7 @@ After completion, Fine-tune displays the decision. **View latest charts** opens 
 5. In **Model Lab**, enter minutes, pilot steps per configuration and optional limits. For a six-hour segment of a 100,000-step schedule, try 360 minutes and 10,000 target steps. A positive target must fit. Zero lets the advisor estimate the maximum. Optional batch comparison tests one other batch and accumulation combination with equal targets per update. Leave it off when no other combination fits. The limit is 16 trials overall.
 6. Click **Advise on budget**. The advisor discounts the slower of measured pilot throughput and compatible historical median by 15%. It checks estimated memory, free space, optional disk and parameter limits. Minutes cover the training segment. Allow extra time for pilots, startup and finalization. The fastest plan favors throughput, quality favors the lowest pilot bits per byte and balanced minimizes the sum of relative penalties for both. A single short seed cannot predict final quality or sustained laptop speed.
 7. Select **Models → New run**, then **Model Lab → Apply plan** and choose `fastest.ini`, `balanced.ini` or `quality.ini`. Confirm to populate controls. This selects fresh cosine training with fixed clipping, resets custom source weights and disables tokenizer reuse. Review the corpus, warmup, total schedule and resource limits before starting. **Check prediction** compares a plan with the selected metrics at the completed target count. Verify the corpus and hardware separately.
-8. For a compatible V8 checkpoint, use **Data → Compare gradient policies** with the original training settings and at least nine **Tools → Trial steps**. Copies compare the original threshold, 1, 2, 3, 4 and adaptive p90 at 10% of the saved base learning rate. Duplicate fixed thresholds run once. The control stays preferred unless the final validation loss improves by more than 0.001 nats. Confirm with separate validation windows before adopting a policy. The parent stays unchanged.
+8. For a compatible V8 checkpoint, use **Data → Compare gradient policies** with the original training settings and at least nine **Tools → Trial steps**. Copies compare the original threshold, 1, 2, 4, 8 and adaptive p90 at 10% of the saved base learning rate. Duplicate fixed thresholds run once. The control stays preferred unless the final validation loss improves by more than 0.001 nats. Confirm with separate validation windows before adopting a policy. The parent stays unchanged.
 9. Enable **Data → Add 240 English checks to G5** before **Chat → Run G5 evaluation** for 264 objective checks and 25 human-scored questions. Review context failures and individual answers. Keep evaluation prompts and experiment folders out of the training corpus.
 
 

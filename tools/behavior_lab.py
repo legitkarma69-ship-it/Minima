@@ -147,6 +147,53 @@ def summarize(cases, rows):
                          "dataset_sha256", "executable_sha256", "model", "decoding")}}, objective
 
 
+def compare_previous(output, cases, rows, summary, objective):
+    """Pair only identical prompts and budgets from a different checkpoint."""
+    def key(info):
+        return {k:v for k,v in info["identity"].items() if k!="checkpoint_sha256"}
+    def prompts(items):
+        return {r["id"]:(r["sent_prompt"],r["reply_budget"]) for r in items}
+    latest=None
+    for path in output.parent.glob("*/summary.json"):
+        if path.parent==output or path.is_symlink():
+            continue
+        try:
+            stamp=path.stat()
+            if stamp.st_size>4*1024**2 or (latest and stamp.st_mtime_ns<=latest[0]):
+                continue
+            prior=json.loads(path.read_bytes())
+            if (prior["status"]!="completed" or key(prior)!=key(summary)
+                    or prior["identity"]["checkpoint_sha256"]==summary["identity"]["checkpoint_sha256"]):
+                continue
+            answers=path.with_name("answers.jsonl")
+            if answers.is_symlink() or answers.stat().st_size>32*1024**2:
+                continue
+            old=[json.loads(line) for line in answers.read_bytes().splitlines()]
+            verified, scores=summarize(cases,old)
+            if verified["identity"]!=prior["identity"] or prompts(old)!=prompts(rows):
+                continue
+            latest=(stamp.st_mtime_ns,path,verified,scores,old)
+        except (KeyError,TypeError,ValueError,AttributeError,OSError,IndexError,OverflowError):
+            continue
+    if not latest:
+        return None
+    _,path,prior,scores,old=latest
+    before={r["id"]:r for r in scores}
+    paired=[r for r in objective if r["usable"] and before[r["id"]]["usable"]]
+    wins=[r["id"] for r in paired if r["correct"] and not before[r["id"]]["correct"]]
+    losses=[r["id"] for r in paired if not r["correct"] and before[r["id"]]["correct"]]
+    previous={r["id"]:r for r in old}
+    with (output/"checkpoint_comparison.jsonl").open("x",encoding="utf8") as f:
+        for r in rows:
+            parent=previous[r["id"]]
+            f.write(json.dumps(dict(id=r["id"],prompt=r["sent_prompt"],before=parent["generated_answer"],
+                after=r["generated_answer"],before_status=parent["status"],after_status=r["status"]))+"\n")
+    print(f"G5 compared with {path}: {len(paired)} paired usable objective cases, "
+          f"{len(wins)} newly correct, {len(losses)} newly incorrect. Open answers need human review.",flush=True)
+    return dict(baseline=str(path),checkpoint_sha256=prior["identity"]["checkpoint_sha256"],
+                paired_usable=len(paired),excluded=len(objective)-len(paired),gained=wins,lost=losses)
+
+
 # Alternate wording, used only after an explicit context failure.
 SHORT_CORE = """Nerals are vesks. Vesks are torins. Are all nerals torins?
 Sparrows are birds. No bird is a mammal. Can a sparrow be one?
@@ -239,6 +286,7 @@ def main():
             for c,r in zip(cases,rows):
                 if "pair" not in c:
                     writer.writerow([c["id"],c["category"],r["status"],"","","","",""])
+        summary["comparison"]=compare_previous(output,cases,rows,summary,objective)
         save(summary)
         o = summary["objective"]
         print(f"Behavior evaluation completed: {o['correct']}/{o['total']} exact; "
