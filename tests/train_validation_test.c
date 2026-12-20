@@ -149,7 +149,13 @@ int main(void) {
     temp.used = 0;
 
     Optim bad_opt = opt;
-    bad_opt.schedule_type = 2;
+    bad_opt.schedule_type = 2; /* Warmup-stable-decay */
+    CHECK(train_run_validate_inputs(&model, &bad_opt, &grads, &temp,
+        token_ids, 64, 32, &rng, options, &reason));
+    CHECK(reason == NULL);
+    bad_opt.schedule_type = 3;
+    CHECK_INVALID(&model, &bad_opt, &grads, &temp, token_ids, 64, 32, &rng, options);
+    bad_opt.schedule_type = -1;
     CHECK_INVALID(&model, &bad_opt, &grads, &temp, token_ids, 64, 32, &rng, options);
     bad_opt = opt; bad_opt.schedule_total_steps = 0;
     CHECK_INVALID(&model, &bad_opt, &grads, &temp, token_ids, 64, 32, &rng, options);
@@ -199,3 +205,4 @@ int main(void) {
     puts("train_run boundary validation tests passed.");
     return 0;
 }
+

@@ -576,5 +576,258 @@
     "threads": 1,
     "delta_vs_shuffled": -0.00038472000000044915,
     "note": "Practice seed 1234, parent from the 1234 control of literature-pilot.json, GCC -O2 Linux. One seed only."
-  }
+  },
+  "replication": {
+    "revision": "12f5106",
+    "build": "Linux GCC -O2 -fopenmp -std=c11 -D_GNU_SOURCE",
+    "exe_sha256": "9bfeaec407b7d4663387aa54c59e4a4fdcf04b4cee39540623479b57a6dec97d",
+    "wsd_checkpoints_matched": 21,
+    "constant_mean_bpb": {
+      "0.0001": 5.881378961103334,
+      "0.0002": 5.516893316413333,
+      "0.0003": 5.239008456086666,
+      "0.0005": 4.828772278533333,
+      "0.0008": 4.504632115096666,
+      "0.001": 4.425127421386667,
+      "0.002": 4.402371489806667
+    },
+    "constant_rows": [
+      {
+        "seed": 1234,
+        "lr": 0.0001,
+        "bpb": 5.87740696902,
+        "targets": 3200,
+        "model_sha256": "aa377e8aa358443f78a394fdd7b17d28928e365f519e9f2da66dbd34c83df1cf"
+      },
+      {
+        "seed": 1234,
+        "lr": 0.0002,
+        "bpb": 5.49725116543,
+        "targets": 3200,
+        "model_sha256": "34a0f237c027faf05dc5034a8917211c9a448f10070b8fd57f245a476a32f464"
+      },
+      {
+        "seed": 1234,
+        "lr": 0.0003,
+        "bpb": 5.21502125322,
+        "targets": 3200,
+        "model_sha256": "022ef662c019da52ca50d62d745680343c775445e2e9bf548ea5bb754cfa1b4e"
+      },
+      {
+        "seed": 1234,
+        "lr": 0.0005,
+        "bpb": 4.80781403474,
+        "targets": 3200,
+        "model_sha256": "4f17cad27614f472078d3c57c9c4b74608373e2e106b8d3bf4e55e0de0accbab"
+      },
+      {
+        "seed": 1234,
+        "lr": 0.0008,
+        "bpb": 4.48522322705,
+        "targets": 3200,
+        "model_sha256": "4d84ba570b4566ac6d03e1c11c513a2e05165ff1e1d706f3e6f804f8ec32cfce"
+      },
+      {
+        "seed": 1234,
+        "lr": 0.001,
+        "bpb": 4.40862645017,
+        "targets": 3200,
+        "model_sha256": "537b196761e898621cc4ca10143032a11c7d781cf8c80dd27449e7c8aaa1a17a"
+      },
+      {
+        "seed": 1234,
+        "lr": 0.002,
+        "bpb": 4.38132593758,
+        "targets": 3200,
+        "model_sha256": "18d528e9175756a8eea34432aedb9745da3b37a20e507cdd05ba16a23e84e842"
+      },
+      {
+        "seed": 2026,
+        "lr": 0.0002,
+        "bpb": 5.4992267135,
+        "targets": 3200,
+        "model_sha256": "1f10e9eaffb5ead7cf8656483a72bf597c9e86a7b54b31e2111b09101cfb993c"
+      },
+      {
+        "seed": 2026,
+        "lr": 0.0003,
+        "bpb": 5.22943862055,
+        "targets": 3200,
+        "model_sha256": "6fff3af05b80f073a8e940382b0f39b1d2747c2ff79ed12d61357b111dc34e1c"
+      },
+      {
+        "seed": 2026,
+        "lr": 0.0005,
+        "bpb": 4.82294025741,
+        "targets": 3200,
+        "model_sha256": "5315add4fa9bfabc2f292d4cfef8eb45d9548ba46639d561dedca8b325316a87"
+      },
+      {
+        "seed": 2026,
+        "lr": 0.0008,
+        "bpb": 4.50960422601,
+        "targets": 3200,
+        "model_sha256": "8c2d34ee28ae3cf2f6531ae802a12d55b1fc8bd311eefa965230b43cf2d7f42e"
+      },
+      {
+        "seed": 2026,
+        "lr": 0.001,
+        "bpb": 4.43291862263,
+        "targets": 3200,
+        "model_sha256": "f6465013bacb6870785b2c5549855c445d5a99db1b03823aa7845da060962906"
+      },
+      {
+        "seed": 2026,
+        "lr": 0.002,
+        "bpb": 4.422471071,
+        "targets": 3200,
+        "model_sha256": "6fd9705b8348e9594016b9d66f4cf245a8344ce8d5ca452920fdd2497586ae67"
+      },
+      {
+        "seed": 2026,
+        "lr": 0.0001,
+        "bpb": 5.86040215114,
+        "targets": 3200,
+        "model_sha256": "c0049b06e2b82c7162a08b4ba8423d0c68b66cad07b8cf6fe2f7e57f4a7a5542"
+      },
+      {
+        "seed": 7331,
+        "lr": 0.0003,
+        "bpb": 5.27256549449,
+        "targets": 3200,
+        "model_sha256": "e33a902e71bf83f96300c519609c2d1b3bebbbfc897941501a440a43f8e38576"
+      },
+      {
+        "seed": 7331,
+        "lr": 0.0005,
+        "bpb": 4.85556254345,
+        "targets": 3200,
+        "model_sha256": "f17b69462ed20257a3af76cb0fafc873dc4f41ff16e0ca26fa689924be7aa649"
+      },
+      {
+        "seed": 7331,
+        "lr": 0.0008,
+        "bpb": 4.51906889223,
+        "targets": 3200,
+        "model_sha256": "8793edaab721324fabd04b3bb129b2819e5c3b68964f1c83c81273972c72cf16"
+      },
+      {
+        "seed": 7331,
+        "lr": 0.001,
+        "bpb": 4.43383719136,
+        "targets": 3200,
+        "model_sha256": "877dfa10e709271fea980d54cbdedb9851d6832b491b55efcc7561c576eb24db"
+      },
+      {
+        "seed": 7331,
+        "lr": 0.002,
+        "bpb": 4.40331746084,
+        "targets": 3200,
+        "model_sha256": "0a53b86092ce2e334dbaffb828aa317041d41a0c3ccadfef656b438200dff1c6"
+      },
+      {
+        "seed": 7331,
+        "lr": 0.0001,
+        "bpb": 5.90632776315,
+        "targets": 3200,
+        "model_sha256": "6940d30fc1d5354500a341b6d7827141d6c6e0124b8716c8d70de4f7df0f9c10"
+      },
+      {
+        "seed": 7331,
+        "lr": 0.0002,
+        "bpb": 5.55420207031,
+        "targets": 3200,
+        "model_sha256": "9e575a4e0ba4e9c7cef82a9474d851dc9c17776eb32199a8818778ea37af4b82"
+      }
+    ]
+  },
+  "order_replication": [
+    {
+      "seed": 1234,
+      "parent": "3ecada3f19ba5acf8ec317f458aa46336846ef6f68d4163219b0e192f239891a",
+      "delta": -0.00038472000000044915,
+      "staged": {
+        "category": "Overall",
+        "cases": 48,
+        "accuracy": 0.5,
+        "ties": 0,
+        "both_correct": 0,
+        "pairs": 24,
+        "mean_probability": 0.49987913329249933,
+        "mean_margin": -0.00037177404375010603,
+        "accuracy_delta": 0.0,
+        "probability_delta": -0.00010170388350394521
+      },
+      "shuffled": {
+        "category": "Overall",
+        "cases": 48,
+        "accuracy": 0.5,
+        "ties": 0,
+        "both_correct": 0,
+        "pairs": 24,
+        "mean_probability": 0.4998851524503133,
+        "mean_margin": -0.0003499388604168985,
+        "accuracy_delta": 0.0,
+        "probability_delta": -9.568472568999287e-05
+      }
+    },
+    {
+      "seed": 2026,
+      "parent": "77fe756b8511c541b8672a62f715288f69ce2ab5200dd694c081774e78911095",
+      "delta": 3.8700000000169155e-05,
+      "staged": {
+        "category": "Overall",
+        "cases": 48,
+        "accuracy": 0.5,
+        "ties": 0,
+        "both_correct": 0,
+        "pairs": 24,
+        "mean_probability": 0.5000148451865694,
+        "mean_margin": 0.00015348196250042356,
+        "accuracy_delta": 0.0,
+        "probability_delta": -3.056109493893011e-05
+      },
+      "shuffled": {
+        "category": "Overall",
+        "cases": 48,
+        "accuracy": 0.5,
+        "ties": 0,
+        "both_correct": 0,
+        "pairs": 24,
+        "mean_probability": 0.5000111273940453,
+        "mean_margin": 0.0001271069166669155,
+        "accuracy_delta": 0.0,
+        "probability_delta": -3.427888746299068e-05
+      }
+    },
+    {
+      "seed": 7331,
+      "parent": "74436f943272a27bbd1e6bb04ead4b2420891ec77fec9ec57c975559125de56b",
+      "delta": -0.0007006299999998689,
+      "staged": {
+        "category": "Overall",
+        "cases": 48,
+        "accuracy": 0.5,
+        "ties": 0,
+        "both_correct": 0,
+        "pairs": 24,
+        "mean_probability": 0.5000753311093022,
+        "mean_margin": 7.905561874999023e-05,
+        "accuracy_delta": 0.0,
+        "probability_delta": -7.447372113922324e-05
+      },
+      "shuffled": {
+        "category": "Overall",
+        "cases": 48,
+        "accuracy": 0.5,
+        "ties": 0,
+        "both_correct": 0,
+        "pairs": 24,
+        "mean_probability": 0.5000896529543101,
+        "mean_margin": 0.00011237462499943025,
+        "accuracy_delta": 0.0,
+        "probability_delta": -6.015187613139794e-05
+      }
+    }
+  ]
 }
