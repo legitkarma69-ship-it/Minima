@@ -281,7 +281,7 @@ def run(a):
             if a.action=="verify":
                 print("Verified",json.dumps(info["sha256"]),info["step"])
                 return
-        if a.expand_context:
+        if a.action=="fork" and getattr(a,"expand_context",None):
             expand_context(a.exe,work,info,a.expand_context)
         info.update(schema_version=1,id=target.name,name=a.name or target.name,
                     kind="snapshot" if protected else "run",operation=a.action,
