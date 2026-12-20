@@ -103,9 +103,9 @@ def main():
         assert not (library/"invalid-context").exists()
         def behavior(folder,name):
             run([sys.executable,str(Path(__file__).with_name("behavior_lab.py").resolve()),
-                 "--exe",str(exe),"--checkpoint-dir",str(folder),"--output",str(root/"paired"/name),
+                 "--exe",str(exe),"--checkpoint-dir",str(folder),"--output",str(root/"behavior-pair"/name),
                  "--threads","1","--objective-only","--max-new-tokens","8"])
-            return json.loads((root/"paired"/name/"summary.json").read_bytes())["comparison"]
+            return json.loads((root/"behavior-pair"/name/"summary.json").read_bytes())["comparison"]
         assert behavior(expanded,"before") is None
         resumed=base.copy()
         resumed[resumed.index("--max-seq")+1]="512"
@@ -118,7 +118,7 @@ def main():
         assert report["source_progress"][0]["progress"]["training_targets"]==11*16
         comparison=behavior(expanded,"after")
         assert comparison["paired_usable"]==24 and not comparison["excluded"]
-        assert (root/"paired/after/checkpoint_comparison.jsonl").is_file()
+        assert (root/"behavior-pair/after/checkpoint_comparison.jsonl").is_file()
         run([sys.executable,str(Path(__file__).with_name("clip_lab.py").resolve()),
              "--combined","--adaptive-grid","--exe",str(exe),"--checkpoint-dir",str(source),
              "--corpus",str(corpus),"--output","adaptive-grid","--batch","1","--sequence","8",
