@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <wchar.h>
 #include "settings.h"
+#include "../config.h"
 
 #ifndef _countof
 #define _countof(array) (sizeof(array) / sizeof((array)[0]))
@@ -151,8 +152,11 @@ void minima_settings_load(const MinimaSettingsContext* context) {
        the user's selected corpus list while applying the full 4,096 preset. */
     if (GetPrivateProfileIntW(L"UI", L"training_defaults_version", 0,
         context->path) < 1) {
+        long capacity=0;
+        const BOOL keep_context=read_positive_edit_value(context->edit_controls[6],&capacity) &&
+            capacity>=MODEL_MAX_SEQ && capacity<=MODEL_MAX_SEQ_LIMIT;
         for (int i = 0; i < 44; ++i)
-            SetWindowTextW(context->edit_controls[i], g_edit_defaults[i]);
+            if(i!=6 || !keep_context) SetWindowTextW(context->edit_controls[i], g_edit_defaults[i]);
         for (int i = 0; i < 5; ++i) {
             LRESULT index = SendMessageW(context->combo_controls[i],
                 CB_FINDSTRINGEXACT, (WPARAM)-1, (LPARAM)g_combo_defaults[i]);

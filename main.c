@@ -91,7 +91,7 @@ typedef struct {
     const char* lr_schedule;
     CorpusMixMode corpus_mix;
     OptimizerType optimizer;
-    bool optimizer_explicit;
+    bool optimizer_explicit, context_explicit;
     bool learning_rate_explicit;
     bool weight_decay_explicit;
     bool beta1_explicit, beta2_explicit, epsilon_explicit;
@@ -546,7 +546,7 @@ static void default_options(TrainOptions* o) {
     o->repetition_penalty=1.1f; o->max_new_tokens=32; o->chat_mode=false; o->evaluation_protocol=false;
     o->lr_schedule="cosine"; o->tokenizer_spread=true;
     o->corpus_mix=CORPUS_MIX_SQRT;
-    o->optimizer=OPTIMIZER_ADAMW; o->optimizer_explicit=false;
+    o->optimizer=OPTIMIZER_ADAMW; o->optimizer_explicit=false; o->context_explicit=false;
     o->learning_rate_explicit=false;
     o->total_steps=DEFAULT_TOTAL_STEPS; o->total_steps_explicit=false;
     o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false; o->allow_training_change=false; o->learning_baseline=false; o->profile_kernels=false; o->time_limit_seconds=0; o->gradient_diagnostics=false; o->cpu_backend=NULL; o->cpu_tune=false; o->retune=false; o->adaptive_clip=false;
@@ -671,10 +671,10 @@ static bool parse_numeric_option(int argc, char** argv, int* index, TrainOptions
         if (strcmp(opt,"--layers")==0) { lo=1; hi=16; }
         if (strcmp(opt,"--heads")==0) { lo=1; hi=32; }
         if (strcmp(opt,"--ffn-dim")==0) { lo=1; hi=1024; }
-        if (strcmp(opt,"--max-seq")==0) { lo=32; hi=512; }
+        if (strcmp(opt,"--max-seq")==0) { lo=MODEL_MIN_SEQ; hi=MODEL_MAX_SEQ_LIMIT; }
         if (strcmp(opt,"--accumulation-steps")==0) { lo=1; hi=64; }
         if (strcmp(opt,"--batch-size")==0) { lo=1; hi=16; }
-        if (strcmp(opt,"--sequence-length")==0) { lo=8; hi=512; }
+        if (strcmp(opt,"--sequence-length")==0) { lo=8; hi=MODEL_MAX_SEQ_LIMIT; }
         long v=parse_long_value(opt,argv[i],lo,hi);
         if (strcmp(opt,"--steps")==0) *steps=(int)v;
         else if (strcmp(opt,"--total-steps")==0) { o->total_steps=(int)v; o->total_steps_explicit=true; }
@@ -690,7 +690,7 @@ static bool parse_numeric_option(int argc, char** argv, int* index, TrainOptions
         else if (strcmp(opt,"--layers")==0) o->model.n_layers=(int)v;
         else if (strcmp(opt,"--heads")==0) o->model.n_heads=(int)v;
         else if (strcmp(opt,"--ffn-dim")==0) o->model.ffn_dim=(int)v;
-        else if (strcmp(opt,"--max-seq")==0) o->model.max_seq=(int)v;
+        else if (strcmp(opt,"--max-seq")==0) { o->model.max_seq=(int)v; o->context_explicit=true; }
         else if (strcmp(opt,"--accumulation-steps")==0) o->accumulation_steps=(int)v;
         else if (strcmp(opt,"--batch-size")==0) o->batch_size=(int)v;
         else if (strcmp(opt,"--sequence-length")==0) o->sequence_length=(int)v;
@@ -1659,6 +1659,16 @@ int main(int argc, char** argv) {
 #endif
     printf("CPU backward matrix backend: %s\n", minima_cpu_backend_name());
     printf("CPU forward matrix backend: %s\n", minima_cpu_forward_backend_name());
+    if(resume && !options.context_explicit) {
+        int stored=0;
+        if(!checkpoint_read_context(resume_from_previous?previous_model_path:model_path,&stored) &&
+           !checkpoint_read_context(previous_model_path,&stored))
+            die("Cannot determine checkpoint context. Check the selected model.");
+        options.model.max_seq=stored;
+    }
+    printf("Maximum context: %d tokens (%s) | Sequence length: %d tokens\n",
+        options.model.max_seq,resume&&!options.context_explicit?"checkpoint":options.context_explicit?"selected":"default",
+        options.sequence_length);
     if(options.sequence_length>options.model.max_seq)
         die("sequence length cannot exceed model context length");
     const size_t training_tokens=(size_t)options.batch_size*(size_t)options.sequence_length;

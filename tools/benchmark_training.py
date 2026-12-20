@@ -416,7 +416,7 @@ def main() -> int:
     base = [str(exe), "--vocab-size", str(a.vocab), "--dim", str(a.dim),
             "--layers", str(a.layers), "--heads", str(a.heads),
             "--ffn-dim", str(a.ffn), "--sequence-length", str(a.sequence),
-            "--max-seq", str(a.context if a.context is not None else max(32, a.sequence)), "--batch-size", str(a.batch),
+            "--max-seq", str(a.context if a.context is not None else max(512, a.sequence)), "--batch-size", str(a.batch),
             "--accumulation-steps", str(a.accumulation_steps),
             "--tokenizer-sample-bytes", str(a.sample_bytes),
             "--memory-budget-gb", str(a.memory_budget_gb),

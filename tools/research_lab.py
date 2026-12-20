@@ -484,7 +484,7 @@ def main():
         p.error("Invalid cache cap")
     if a.mode=="cache" and (not a.cache or (a.prune_mib is not None and a.prune_mib<0)):
         p.error("Provide a cache directory and a nonnegative size limit")
-    if not (32<=a.context<=512 and a.sequence<=a.context and 1<=a.accumulation<=64 and
+    if not (32<=a.context<=2048 and a.sequence<=a.context and 1<=a.accumulation<=64 and
             0<=a.clip<=1000 and 1e-7<=a.lr<=1 and min(a.goal_steps,a.goal_tokens,a.disk_mib,a.max_params)>=0):
         p.error("Invalid context, accumulation, clipping, LR or budget")
     a.corpus=[path.resolve() for path in a.corpus]
@@ -493,7 +493,7 @@ def main():
         p.error("Select 1-32 distinct nonempty text files")
     if not (1<=a.steps<=100000 and 1<=a.minutes<=525600 and 4096<=a.sample_bytes<=4194304 and
             1<=a.heads<=32 and 0<=a.threads<=256 and 0<=a.memory<=64 and
-            8<=a.sequence<=512 and 1<=a.batch<=16 and 0<=a.seed<2**31):
+            8<=a.sequence<=2048 and 1<=a.batch<=16 and 0<=a.seed<2**31):
         p.error("Invalid steps, budget, sample size or training settings")
     a.exe=a.exe.resolve()
     a.output=a.output.resolve()

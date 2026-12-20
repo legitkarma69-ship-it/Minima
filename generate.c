@@ -12,7 +12,7 @@
 
 bool kvcache_init(KVCache* cache, Arena* arena, const Model* model, int max_seq) {
     if (!cache || !arena || !model || !model_validate(model) || max_seq <= 0 ||
-        max_seq > model->max_seq || max_seq > 512 ||
+        max_seq > model->max_seq || max_seq > MODEL_MAX_SEQ_LIMIT ||
         model->n_layers <= 0 || model->dim <= 0 ||
         model->dim > 512 || model->ffn_dim <= 0 ||
         model->ffn_dim > 1024 || model->vocab_size <= 0 ||
@@ -125,7 +125,7 @@ static void forward_one(Model* model, KVCache* cache,
         for (int h = 0; h < n_heads; h++) {
             const int kv_head = h / (n_heads / model->n_kv_heads);
             const float* q = qkv + h * head_dim;
-            float scores[512];
+            float scores[MODEL_MAX_SEQ_LIMIT];
             float max_score = -1e30f;
 
             for (int kj = 0; kj <= pos; kj++) {
@@ -204,7 +204,7 @@ bool generation_check_kv_cache(Model* model, KVCache* cache, Arena* temp_arena,
 
     if (!model || !model_validate(model) || !cache || !temp_arena || !tokens || seq <= 0 ||
         seq > model->max_seq || seq > cache->max_seq ||
-        seq > 512 || !isfinite(tolerance) || tolerance <= 0.0f ||
+        seq > MODEL_MAX_SEQ_LIMIT || !isfinite(tolerance) || tolerance <= 0.0f ||
         model->dim <= 0 || model->dim > 512 ||
         model->ffn_dim <= 0 || model->ffn_dim > 1024 ||
         model->vocab_size <= 0 || model->vocab_size > TOK_MAX_VOCAB ||
@@ -575,7 +575,7 @@ int generate_with_options(Model* model, Tokenizer* tok, KVCache* cache,
         cache->n_heads != model->n_heads || cache->n_kv_heads != model->n_kv_heads ||
         cache->head_dim != model->head_dim || cache->kv_dim != model->kv_dim ||
         !cache->k_cache || !cache->v_cache || cache->max_seq <= 0 ||
-        cache->max_seq > 512 || tok->vocab_size != model->vocab_size)
+        cache->max_seq > MODEL_MAX_SEQ_LIMIT || tok->vocab_size != model->vocab_size)
         return 0;
 
     if (prompt_len > out_cap || prompt_len > cache->max_seq) return 0;

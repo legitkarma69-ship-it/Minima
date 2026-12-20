@@ -112,7 +112,7 @@ bool gradient_check(Model* model, Gradients* grads, Arena* temp_arena,
     const uint16_t* tokens, const uint16_t* targets, int batch, int seq) {
 
     if (!model || !grads || !temp_arena || !tokens || !targets ||
-        batch <= 0 || seq <= 0 || seq > model->max_seq || seq > 512)
+        batch <= 0 || seq <= 0 || seq > model->max_seq || seq > MODEL_MAX_SEQ_LIMIT)
         return false;
 
     arena_reset(temp_arena);

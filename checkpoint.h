@@ -48,6 +48,8 @@ typedef bool (*CheckpointVisitor)(Model* staged, int64_t step, uint64_t identity
 bool checkpoint_visit(const char* path, Model* model, Optim* opt, uint64_t tokenizer_hash,
     CheckpointVisitor visitor, void* context);
 
+bool checkpoint_read_context(const char* path, int* context);
+
 // Read the optimizer type from a checkpoint header before allocating state.
 bool checkpoint_read_optimizer_type(const char* path, OptimizerType* type_out);
 /* Header lookup only; checkpoint_load still validates the complete payload. */

@@ -11,7 +11,7 @@
 #define MODEL_MAX_HEADS 32
 #define MODEL_MAX_FFN_DIM 1024
 #define MODEL_MIN_SEQ 32
-#define MODEL_MAX_SEQ_LIMIT 512
+#define MODEL_MAX_SEQ_LIMIT 2048
 
 /* Conservative defaults. Runtime configurations are validated in model.c. */
 #define MODEL_VOCAB_SIZE      30000
@@ -19,7 +19,7 @@
 #define MODEL_N_LAYERS        8
 #define MODEL_N_HEADS         4
 #define MODEL_FFN_DIM         512
-#define MODEL_MAX_SEQ         128
+#define MODEL_MAX_SEQ         512
 #define MODEL_HEAD_DIM        (MODEL_DIM / MODEL_N_HEADS)
 
 typedef struct {

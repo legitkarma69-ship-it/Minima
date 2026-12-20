@@ -356,6 +356,20 @@ bool checkpoint_read_tokenizer_hash(const char* path, uint64_t* hash_out) {
     return ok;
 }
 
+// Read only the allocation hint. The regular loader still validates the whole checkpoint.
+bool checkpoint_read_context(const char* path, int* context) {
+    if (!path || !context) return false;
+    FILE* f = fopen(path,"rb");
+    if (!f) return false;
+    uint32_t header[9];
+    bool ok = read_bytes(f,header,sizeof(*header),9) &&
+        !memcmp(header,"MINIMA0",7) && header[2]>=4 && header[2]<=9 &&
+        header[8]>=MODEL_MIN_SEQ && header[8]<=MODEL_MAX_SEQ_LIMIT;
+    fclose(f);
+    if (ok) *context=(int)header[8];
+    return ok;
+}
+
 bool checkpoint_read_optimizer_type(const char* path, OptimizerType* type_out) {
     if (!path || !type_out) return false;
     FILE* f = fopen(path, "rb");

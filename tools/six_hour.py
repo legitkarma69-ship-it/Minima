@@ -65,13 +65,13 @@ def sustained(metrics,interval):
 
 def trial(a, folder, seed, arm, manifest):
     pilot = a.mode=="pilot" or (a.mode=="verify" and a.source_mode=="pilot")
-    vocab, dim, layers, heads, ffn, context, seq, batch = (
-        (300,32,1,4,64,128,16,2) if pilot else (4096,128,4,4,512,512,128,4))
+    vocab, dim, layers, heads, ffn, seq, batch = (
+        (300,32,1,4,64,16,2) if pilot else (4096,128,4,4,512,128,4))
     seconds = 21600 if a.mode=="confirm" else a.seconds
     steps = 100000000 if seconds else a.steps
     lr, clip = (float(arm),1) if a.range_test else ARMS[arm]
     shape = ["--vocab-size",vocab,"--dim",dim,"--layers",layers,"--heads",heads,
-             "--ffn-dim",ffn,"--max-seq",context,"--memory-budget-gb",8,"--threads",a.threads]
+             "--ffn-dim",ffn,"--max-seq",a.context,"--memory-budget-gb",8,"--threads",a.threads]
     interval = min(steps, 1000)
     args = [a.exe,*shape,"--seed",seed,"--sequence-length",seq,"--batch-size",batch,
             "--steps",steps,"--total-steps",steps,"--warmup",max(1,steps//10) if a.range_test else 1,"--lr-schedule",a.schedule,
@@ -152,6 +152,7 @@ def main(argv=None):
     p.add_argument("--threads",type=int,default=8)
     p.add_argument("--screen-summary",type=Path,help="Confirm the winning arm on new text")
     p.add_argument("--revision",default="unrecorded")
+    p.add_argument("--context",type=int,help="Screen capacity in tokens. Follow-up runs inherit it.")
     p.add_argument("--range-test",action="store_true",help="Compare seven rates over three matched seeds")
     p.add_argument("--schedule",choices=("constant","cosine","wsd"),default="constant")
     p.add_argument("--confirm-seeds",type=int,nargs="+")
@@ -197,9 +198,19 @@ def main(argv=None):
             or screen["lowest_mean"] not in ARMS):
             raise ValueError("Confirmation needs matched screen settings and a fresh held-out document")
         a.arm=screen["lowest_mean"]
+    if screen_bytes:
+        capacity=json.loads(screen_bytes).get("context",128 if a.mode=="verify" and a.source_mode=="pilot" else 512)
+        if a.context is not None and a.context!=capacity:
+            p.error("Context differs from the screen")
+        a.context=capacity
+    elif a.context is None:
+        a.context=128 if a.mode=="pilot" else 512
+    pilot=a.mode=="pilot" or (a.mode=="verify" and a.source_mode=="pilot")
+    if type(a.context)!=int or not (32 if pilot else 512)<=a.context<=2048:
+        p.error("Invalid benchmark context")
     a.output.mkdir(parents=True,exist_ok=False)
     rows=[]
-    result=dict(schema_version=1,mode=a.mode,inputs=manifest,exe_sha256=binary,
+    result=dict(schema_version=1,mode=a.mode,context=a.context,inputs=manifest,exe_sha256=binary,
                 screen_sha256=hashlib.sha256(screen_bytes).hexdigest() if screen_bytes else None,
                 seconds_per_run=21600 if a.mode=="confirm" else a.seconds,
                 revision=a.revision,schedule=a.schedule,range_test=a.range_test,threads=a.threads,host=platform.platform(),rows=rows,status="running")

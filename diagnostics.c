@@ -283,7 +283,7 @@ static bool frequency_loss_report(Model* model, Arena* temp,
 
     double loss_sum[2][DIAG_BUCKETS] = {{0}};
     uint64_t target_count[2][DIAG_BUCKETS] = {{0}};
-    uint16_t input[512];
+    uint16_t input[MODEL_MAX_SEQ_LIMIT];
     /* Bound cost to max(16, source_count) windows per split while covering
        every source. These are source-balanced diagnostic samples, not the
        configured training mixture's fixed-window validation metric. */

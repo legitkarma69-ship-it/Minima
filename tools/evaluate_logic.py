@@ -145,7 +145,7 @@ def parse_chat_responses(stdout: str) -> list[str]:
         raise ValueError("Minima output ended before CHAT_READY after a BOT response")
     return responses
 
-def parse_eval_frame(line: str) -> dict:
+def parse_eval_frame(line: str, context: int = 512) -> dict:
     parts = line.split(" ")
     if len(parts) != 6 or parts[0] != "CHAT_EVAL:":
         raise ValueError("malformed evaluation frame")
@@ -153,7 +153,7 @@ def parse_eval_frame(line: str) -> dict:
     if status not in ("ok", "ended", "context_limit", "invalid_prompt", "generation_error", "decode_error"):
         raise ValueError("unknown evaluation status")
     prompt, generated, seconds = int(prompt), int(generated), float(seconds)
-    if not 0 <= prompt <= 512 or not 0 <= generated <= 512 or prompt + generated > 512 or not math.isfinite(seconds) or seconds < 0:
+    if not 0 <= prompt <= context or not 0 <= generated <= 512 or prompt + generated > context or not math.isfinite(seconds) or seconds < 0:
         raise ValueError("invalid evaluation frame counts")
     raw = b"" if payload == "-" else bytes.fromhex(payload)
     if len(raw) > 32768 or (status != "ok" and raw):
@@ -326,7 +326,7 @@ def run_staged(args, executable, dataset, workdir, output, model_path, tokenizer
                 reader.expect("CHAT_READY")
                 process.stdin.write(case["prompt"] + "\n")
                 process.stdin.flush()
-                frame = parse_eval_frame(reader.get())
+                frame = parse_eval_frame(reader.get(),dimensions["max_seq"])
                 reader.expect("CHAT_READY")
                 compact=frame["status"]=="context_limit" and "short_prompt" in case
                 sent=case["short_prompt"] if compact else case["prompt"]
@@ -336,7 +336,7 @@ def run_staged(args, executable, dataset, workdir, output, model_path, tokenizer
                     reader.expect("CHAT_READY")
                     process.stdin.write(sent+"\n")
                     process.stdin.flush()
-                    frame=parse_eval_frame(reader.get())
+                    frame=parse_eval_frame(reader.get(),dimensions["max_seq"])
                     reader.expect("CHAT_READY")
                 if frame["status"] in ("generation_error", "decode_error", "invalid_prompt"):
                     raise RuntimeError(f"{case['id']}: {frame['status']}")
@@ -467,7 +467,7 @@ def parse_args() -> argparse.Namespace:
         parser.error("--sampling-seed must be between 0 and 2^63-1")
     bounds = {
         "vocab_size": (260, 32768), "dim": (1, 512), "layers": (1, 16),
-        "heads": (1, 32), "ffn_dim": (1, 1024), "max_seq": (32, 512),
+        "heads": (1, 32), "ffn_dim": (1, 1024), "max_seq": (32, 2048),
     }
     for name, (minimum, maximum) in bounds.items():
         value = getattr(args, name)

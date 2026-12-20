@@ -12,6 +12,7 @@
 #include <math.h>
 #include <psapi.h>
 #include <tlhelp32.h>
+#include "../config.h"
 #include "gui_protocol.h"
 #include "gui_chat_state.h"
 #include "graph.h"
@@ -529,9 +530,19 @@ static void update_resource_monitor(void) {
     update_status_bar(cpu_percent, private_bytes, have_memory);
 }
 
+static void normalize_fresh_context(void) {
+    DWORD n=0;
+    if(read_bounded_integer(g_max_seq,MODEL_MAX_SEQ_LIMIT,&n) && n>=MODEL_MIN_SEQ && n<MODEL_MAX_SEQ) {
+        SetWindowTextW(g_max_seq,L"512");
+        append_log(L"Fresh model context raised to 512 tokens. Training sequence length is unchanged.\r\n");
+    }
+}
+
 static void update_fresh_only_controls(void) {
     BOOL fresh=SendMessageW(g_resume,BM_GETCHECK,0,0)!=BST_CHECKED;
     BOOL enabled=!InterlockedCompareExchange(&g_running,0,0) && fresh;
+    if(enabled) normalize_fresh_context();
+    EnableWindow(g_max_seq,enabled);
     EnableWindow(g_seed,enabled);
     EnableWindow(g_tokenizer_bytes,enabled);
     EnableWindow(g_tokenizer_sampling,enabled);
@@ -1460,12 +1471,12 @@ static BOOL validate_launch_fields(BOOL chat, BOOL tokenizer_only, BOOL resume) 
         !read_bounded_integer(g_heads,32,&heads) || !heads || dim%heads || dim/heads<2 ||
         !read_bounded_integer(g_layers,16,&layers) || !layers ||
         !read_bounded_integer(g_ffn,1024,&ffn) || !ffn ||
-        !read_bounded_integer(g_max_seq,512,&context) || context<32 ||
+        !read_bounded_integer(g_max_seq,MODEL_MAX_SEQ_LIMIT,&context) || context<32 ||
         !read_bounded_integer(g_seed,2147483647u,&value)) goto invalid;
     if (chat) return TRUE;
     if (!read_bounded_integer(g_batch_size,16,&batch) || !batch ||
         !read_bounded_integer(g_accumulation_steps,64,&value) || !value ||
-        !read_bounded_integer(g_sequence_length,512,&seq) || seq<8 || seq>context ||
+        !read_bounded_integer(g_sequence_length,MODEL_MAX_SEQ_LIMIT,&seq) || seq<8 || seq>context ||
         !read_bounded_integer(g_steps,2147483647u,&steps) || !steps ||
         !read_bounded_integer(g_log_interval,2147483647u,&value) || !value ||
         !read_bounded_integer(g_validation_interval,2147483647u,&value) || !value ||
@@ -1520,7 +1531,7 @@ static void budget_plan(BOOL audit) {
     HWND fields[]={g_vocab,g_dim,g_layers,g_heads,g_ffn,g_max_seq,g_batch_size,g_sequence_length,
         g_accumulation_steps,g_threads,g_steps,g_seed,GetDlgItem(g_window,IDC_LIMIT_MINUTES),g_lr,g_grad_clip};
     double lo[]={260,1,1,1,1,32,1,8,1,1,1,0,1,1e-7,0};
-    double hi[]={32768,512,16,32,1024,512,16,512,64,256,INT_MAX,INT_MAX,525600,1,1000};
+    double hi[]={32768,512,16,32,1024,MODEL_MAX_SEQ_LIMIT,16,MODEL_MAX_SEQ_LIMIT,64,256,INT_MAX,INT_MAX,525600,1,1000};
     wchar_t values[15][48],message[1024],choice[48];
     double nums[15];
     if(GetPrivateProfileIntW(L"plan",L"version",0,path)!=1) goto invalid;
@@ -1589,6 +1600,14 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
         (!resume && checkpoint_artifact_exists(L"run.json") && checkpoint_artifact_exists(L"minima.model")))) {
         MessageBoxW(g_window,L"Use Models to fork a protected snapshot or create a new run. Existing runs require Resume.",L"Model protection",MB_ICONWARNING);
         return;
+    }
+    if(!chat_mode && !resume && !tokenizer_only) {
+        normalize_fresh_context();
+        DWORD requested=0;
+        if(!read_bounded_integer(g_max_seq,MODEL_MAX_SEQ_LIMIT,&requested) || requested<MODEL_MAX_SEQ) {
+            if(!g_gui_self_test) MessageBoxW(g_window,L"Set Context to 512 through 2048 tokens.",L"Model context",MB_ICONWARNING);
+            return;
+        }
     }
     if (!validate_launch_fields(chat_mode,tokenizer_only,resume)) return;
     BOOL managed_metrics=FALSE;
@@ -1677,8 +1696,7 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
            !append_option(command,_countof(command),L"--dim",g_dim) ||
            !append_option(command,_countof(command),L"--layers",g_layers) ||
            !append_option(command,_countof(command),L"--heads",g_heads) ||
-           !append_option(command,_countof(command),L"--ffn-dim",g_ffn) ||
-                 !append_option(command,_countof(command),L"--max-seq",g_max_seq)){
+           !append_option(command,_countof(command),L"--ffn-dim",g_ffn)){
             MessageBoxW(g_window,L"Check the generation settings.",L"ProjectMinima",MB_ICONWARNING);return;
         }
         if (GetWindowTextLengthW(g_stop_sequence) > 0 &&
@@ -1759,7 +1777,7 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
         !append_option(command,_countof(command),L"--layers",g_layers) ||
         !append_option(command,_countof(command),L"--heads",g_heads) ||
         !append_option(command,_countof(command),L"--ffn-dim",g_ffn) ||
-        !append_option(command,_countof(command),L"--max-seq",g_max_seq) ||
+        (!resume && !append_option(command,_countof(command),L"--max-seq",g_max_seq)) ||
            !append_option(command,_countof(command),L"--batch-size",g_batch_size) ||
            !append_option(command,_countof(command),L"--accumulation-steps",g_accumulation_steps) ||
            !append_option(command,_countof(command),L"--sequence-length",g_sequence_length) ||
@@ -2198,7 +2216,7 @@ static void select_library_run(void) {
             SetWindowTextW(shape[i],field);
         }
         DWORD sequence=0;
-        if(!read_bounded_integer(g_sequence_length,512,&sequence) || sequence<8 || sequence>header[8])
+        if(!read_bounded_integer(g_sequence_length,MODEL_MAX_SEQ_LIMIT,&sequence) || sequence<8 || sequence>header[8])
             SetWindowTextW(g_sequence_length,field);
         SendDlgItemMessageW(g_window,IDC_ADAPTIVE,BM_SETCHECK,header[2]==9?BST_CHECKED:BST_UNCHECKED,0);
         if(_snwprintf_s(path,_countof(path),_TRUNCATE,L"%s\\resume.ini",library_pending)>=0 &&
@@ -2358,6 +2376,7 @@ static void start_research(int id) {
             MessageBoxW(g_window,L"No research folder available yet.",L"Research",MB_ICONINFORMATION);
         return;
     }
+    if(id==1227 || id==1228 || id==1208 || id==1212) normalize_fresh_context();
     if(id==1259) {
         wchar_t file[MAX_PATH+32];
         swprintf_s(file,_countof(file),L"%s\\charts.html",last_chart);
@@ -2407,7 +2426,9 @@ static void start_research(int id) {
             if(!append_argument(command,_countof(command),L"--screen-summary") ||
                !append_argument(command,_countof(command),extra)) goto invalid;
         } else {
-            if(!append_option(command,_countof(command),L"--steps",GetDlgItem(g_window,1242))) goto invalid;
+            normalize_fresh_context();
+            if(!append_option(command,_countof(command),L"--context",g_max_seq) ||
+               !append_option(command,_countof(command),L"--steps",GetDlgItem(g_window,1242))) goto invalid;
             if(wsd && (!append_argument(command,_countof(command),L"--range-test") ||
                 !append_argument(command,_countof(command),L"--schedule") ||
                 !append_argument(command,_countof(command),L"wsd"))) goto invalid;
@@ -2719,6 +2740,7 @@ static void start_queue_utility(int operation) {
             if(!g_gui_self_test) MessageBoxW(g_window,L"Uncheck Resume before queuing a fresh experiment.",L"G7 queue",MB_ICONWARNING);
             return;
         }
+        normalize_fresh_context();
         DWORD threads=0,arena=0;
         if(count<1 || count>32 || !validate_launch_fields(FALSE,FALSE,FALSE) ||
            !read_bounded_integer(g_threads,256,&threads) || !threads ||
@@ -3141,12 +3163,15 @@ static const int preset_checks[] = {
     1214,1218,1239,1253,1254,1256,IDC_GRADIENT_DIAGNOSTICS, IDC_PROFILE_KERNELS, IDC_CPU_TUNE, IDC_ADAPTIVE, IDC_TOURNAMENT
 };
 
-static void apply_preset_settings(HWND hwnd, const ModelPreset* p) {
+static void apply_preset_settings(HWND hwnd, const ModelPreset* p, DWORD context) {
     g_applying_resource_profile=TRUE;
     minima_settings_reset_defaults(&g_settings_context);
     SetWindowTextW(g_vocab,p->vocab); SetWindowTextW(g_dim,p->dim);
     SetWindowTextW(g_layers,p->layers); SetWindowTextW(g_heads,p->heads);
-    SetWindowTextW(g_ffn,p->ffn); SetWindowTextW(g_max_seq,L"512");
+    SetWindowTextW(g_ffn,p->ffn);
+    wchar_t context_text[16];
+    swprintf_s(context_text,_countof(context_text),L"%lu",context);
+    SetWindowTextW(g_max_seq,context_text);
     SetWindowTextW(g_batch_size,p->batch); SetWindowTextW(g_sequence_length,p->sequence);
     SetWindowTextW(g_steps,p->steps); SetWindowTextW(g_log_interval,p->log_interval);
     SetWindowTextW(g_validation_interval,p->interval); SetWindowTextW(g_checkpoint_interval,p->interval);
@@ -3442,6 +3467,7 @@ static void create_controls(HWND hwnd) {
         add_tooltip(g_log_interval, L"Optimizer steps between progress summaries. Long runs default to 1,000 steps; you can change this value at any time before training.");
         add_tooltip(g_batch_size, L"Sequences in each microbatch. Validation uses this batch size too.");
         add_tooltip(g_accumulation_steps, L"Microbatches per optimizer update (1-64). Targets per update = Batch x Seq x Accum. Higher values increase time per step.");
+        add_tooltip(g_max_seq, L"Fresh model capacity, 512 to 2048 tokens. Resume and chat use the saved context. Set Sequence length separately to train on longer windows.");
         add_tooltip(g_sequence_length, L"Number of tokens processed per sequence. Must not exceed model context length.");
         add_tooltip(g_lr, L"Base learning rate. The cosine or constant schedule is applied to this value.");
         add_tooltip(g_warmup, L"Number of initial optimizer steps used for linear learning-rate warmup.");
@@ -3593,21 +3619,24 @@ static void action_basic_defaults(HWND hwnd) {
         return;
     }
     const ModelPreset* p=&model_presets[selection-1];
+    DWORD context=0;
+    if(!read_bounded_integer(g_max_seq,MODEL_MAX_SEQ_LIMIT,&context) || context<MODEL_MAX_SEQ)
+        context=MODEL_MAX_SEQ;
     wchar_t prompt[1024];
     _snwprintf_s(prompt,_countof(prompt),_TRUNCATE,
         L"Apply %s (%s parameters)?\r\n\r\n"
         L"Vocabulary %s, width %s, layers %s, heads %s, FFN %s.\r\n"
-        L"Context 512. Batch %s x sequence %s. Start with %s of 100,000 updates.\r\n"
+        L"Context %lu. Batch %s x sequence %s. Start with %s of 100,000 updates.\r\n"
         L"Log every %s, validate and save every %s.\r\n%s\r\n\r\n"
         L"Reset training, tokenizer, generation, resource and Tools settings, including the time limit. "
         L"Resume and tokenizer reuse will be off. Corpus, prompts and paths stay unchanged. "
         L"Choose separate output paths before training a new model.",
-        p->name,p->params,p->vocab,p->dim,p->layers,p->heads,p->ffn,p->batch,p->sequence,
+        p->name,p->params,p->vocab,p->dim,p->layers,p->heads,p->ffn,context,p->batch,p->sequence,
         p->steps,p->log_interval,p->interval,p->measured ?
         L"Previous 128-context 5700U reference: 4,568 targets/s over the last 50,000 updates." :
         L"Estimated starting configuration. Measure throughput before a long run.");
     if (!g_gui_self_test && MessageBoxW(hwnd,prompt,L"Apply model preset",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES) return;
-    apply_preset_settings(hwnd,p);
+    apply_preset_settings(hwnd,p,context);
     append_log(L"Applied model preset: "); append_log(p->name);
     append_log(L". Corpus and artifact paths preserved; Resume disabled. Benchmark before long training.\r\n");
 }
@@ -4100,7 +4129,7 @@ static int gui_self_test(HWND hwnd) {
     test_click(hwnd,1251);
     REQUIRE_GUI(test_option(L"--confirm-seeds",L"41"));
     test_click(hwnd,1257);
-    REQUIRE_GUI(test_option(L"--mode",L"screen") && test_option(L"--train",NULL) &&
+    REQUIRE_GUI(test_option(L"--mode",L"screen") && test_option(L"--context",L"512") && test_option(L"--train",NULL) &&
         test_option(L"--verify-heldout",NULL) && !test_option(L"--corpus",NULL) && !test_option(L"--range-test",NULL));
     SendDlgItemMessageW(hwnd,1253,BM_SETCHECK,BST_CHECKED,0);
     test_click(hwnd,1257);
@@ -4134,8 +4163,16 @@ static int gui_self_test(HWND hwnd) {
         SendMessageW(hwnd,WM_COMMAND,MAKEWPARAM(IDC_RESOURCE_PROFILE,CBN_SELCHANGE),(LPARAM)g_resource_profile);
         REQUIRE_GUI(test_field_equals(g_cpu_limit,cpu[i]) && test_field_equals(g_threads,threads[i]));
     }
+    SetWindowTextW(g_max_seq,L"128");
+    g_test_command[0]=0;
+    test_click(hwnd,IDC_START);
+    REQUIRE_GUI(test_option(L"--max-seq",L"512") && test_field_equals(g_max_seq,L"512"));
+    SetWindowTextW(g_max_seq,L"1024");
+    test_preset(hwnd,3);
+    REQUIRE_GUI(test_field_equals(g_max_seq,L"1024"));
     SetWindowTextW(g_accumulation_steps,L"3");
     minima_settings_save(&g_settings_context);
+    SetWindowTextW(g_max_seq,L"128");
     SetWindowTextW(g_accumulation_steps,L"1");
     minima_settings_load(&g_settings_context);
     minima_settings_load(&g_settings_context);
@@ -4143,6 +4180,14 @@ static int gui_self_test(HWND hwnd) {
     g_test_command[0]=0;
     test_click(hwnd,IDC_START);
     REQUIRE_GUI(test_option(L"--accumulation-steps",L"3"));
+    REQUIRE_GUI(test_option(L"--max-seq",L"1024") && test_option(L"--sequence-length",L"128"));
+    SetWindowTextW(g_max_seq,L"2048");
+    SetWindowTextW(g_sequence_length,L"768");
+    g_test_command[0]=0;
+    test_click(hwnd,IDC_PREFLIGHT);
+    REQUIRE_GUI(test_option(L"--max-seq",L"2048") && test_option(L"--sequence-length",L"768"));
+    SetWindowTextW(g_max_seq,L"512");
+    SetWindowTextW(g_sequence_length,L"128");
     REQUIRE_GUI(SendMessageW(g_corpus,LB_GETCOUNT,0,0)==1);
     test_preset(hwnd,3);
     for(int page=0;page<10;++page) {

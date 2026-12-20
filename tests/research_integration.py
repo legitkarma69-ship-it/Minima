@@ -52,10 +52,11 @@ def run(exe, work):
     assert verified["confirmation"]["pairs"]==3 and verified["control"]=="control"
     assert len(verified["rows"])==6 and all(r["steps"]==8 for r in verified["rows"])
     assert verified["rows"][0]["arm"]==verified["rows"][3]["arm"]==verified["rows"][4]["arm"]
-    auto=command[:-1]+[work/"automatic","--steps","4","--verify-heldout",final,
+    auto=command[:-1]+[work/"automatic","--context","1024","--steps","4","--verify-heldout",final,
                       "--confirm-seeds","81","82","--range-test","--schedule","wsd"]
     subprocess.run(auto,check=True)
     check=json.loads((work/"automatic/verification/summary.json").read_bytes())
+    assert check["context"]==1024
     assert check["schedule"]=="wsd" and check["seeds"]==[81,82] and len(check["rows"])==4
     assert "Inconclusive" in (work/"automatic/decision.txt").read_text()
     assert "Candidate minus control" in (work/"automatic/charts.html").read_text(encoding="utf8")
@@ -137,6 +138,36 @@ def run(exe, work):
     again=lab("capability","replay","--compare",work/"original/summary.json")
     assert all(r["accuracy_delta"]==0 and r["probability_delta"]==0 for r in again["results"])
     assert model.read_bytes()==before
+
+    # Check persisted capacity separately from the actual training window.
+    from evaluate_logic import checkpoint_dimensions, parse_eval_frame
+    long_text=work/"long.txt"
+    long_text.write_bytes(train.read_bytes()*6)
+    for capacity,window in [(128,8),(512,128),(1024,640),(2048,8)]:
+        cp=work/f"ctx-{capacity}"
+        shape=[exe,"--checkpoint-dir",cp,"--threads","1","--vocab-size","300","--dim","32",
+               "--layers","1","--heads","4","--ffn-dim","64","--batch-size","1"]
+        train_args=shape+["--sequence-length",str(window),"--steps","1","--total-steps","3","--warmup","1",
+                          "--validation-batches","1","--tokenizer-sample-bytes","8192"]
+        for resume in (False,True):
+            metrics=work/f"ctx-{capacity}-{resume}.csv"
+            flags=["--resume"] if resume else ([] if capacity==512 else ["--max-seq",str(capacity)])
+            output=subprocess.run(train_args+flags+["--metrics",metrics,long_text],cwd=work,capture_output=True,timeout=120)
+            assert output.returncode==0,(output.stdout[-1400:],output.stderr)
+            info=json.loads(Path(str(metrics)+".meta.json").read_bytes())
+            assert info["model"]["max_seq"]==capacity and info["training"]["sequence_length"]==window
+            assert checkpoint_dimensions(cp/"minima.model")["max_seq"]==capacity
+        if capacity>=1024:
+            msg=b"Z"*(capacity-100)
+            chat=subprocess.run(shape+["--resume","--chat","--evaluation-protocol","--sequence-length","8",
+                "--max-new-tokens","2"],input=msg+b"\n/quit\n",cwd=work,capture_output=True,check=True,timeout=90)
+            frame=next(x for x in chat.stdout.decode().splitlines() if x.startswith("CHAT_EVAL: "))
+            parsed=parse_eval_frame(frame,capacity)
+            # The two-update byte model can emit arbitrary bytes. Check the engine
+            # frame and prompt retention independently of UTF-8 decoding quality.
+            assert frame.split()[1] in ("ok","ended") and len(msg)<=parsed["prompt_tokens"]<capacity,parsed
+            assert parsed["prompt_tokens"]+parsed["generated_tokens"]<=capacity
+    assert subprocess.run(shape+["--max-seq","2049","--preflight-only",long_text],cwd=work,capture_output=True).returncode
 
     # Reuse the exact pilot command in fresh workspaces across a WSD split.
     args=json.loads((parent.parent/"command.json").read_bytes())

@@ -190,7 +190,7 @@ static void eval_frame(const char* status, int prompt_tokens, int generated_toke
 
 int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
     const ChatOptions* options) {
-    uint16_t prompt[512], output[512];
+    uint16_t prompt[MODEL_MAX_SEQ_LIMIT], output[MODEL_MAX_SEQ_LIMIT];
     char line[8192], decoded[512 * TOK_MAX_TOKEN_LEN + 1];
     char history[CHAT_HISTORY_BYTES] = "";
     char prompt_text[CHAT_PROMPT_BYTES];
@@ -372,7 +372,7 @@ int chat_run_console(Model* model, Tokenizer* tok, KVCache* cache,
         };
         const clock_t generation_started = clock();
         int total = generate_with_options(model, tok, cache, prompt, prompt_len,
-            output, 512, &generation_options, &rng);
+            output, MODEL_MAX_SEQ_LIMIT, &generation_options, &rng);
         const double generation_seconds =
             (double)(clock() - generation_started) / (double)CLOCKS_PER_SEC;
 

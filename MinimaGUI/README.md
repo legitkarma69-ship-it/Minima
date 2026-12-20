@@ -1,5 +1,11 @@
 # ProjectMinima Win32 desktop frontend
 
+## Set maximum context
+
+For a new model select **Models → New run**. On Training set **Context** to 512–2,048. Check **Maximum context** at startup and **max_seq** in the model summary. **Sequence length** sets the tokens per training window. Start at 128 if preserving update cost, or increase it to train on longer spans. Use Preflight to check memory and reduce batch size when needed. Chat replies still have a separate 512-token generation limit.
+
+Existing models retain the capacity recorded in the checkpoint. Chat and Resume read it automatically. The pretraining screen uses Context with a fixed 128-token training window. Verification and the six-hour run inherit the screen capacity.
+
 ## Verification and charts
 
 Use **Fine-tune** for the following experiments. Set the number of updates per trial and select your input files on Training. Keep evaluation documents outside the corpus.
@@ -57,7 +63,7 @@ The engine working directory is the executable directory. Training corpora and o
 - Configure tokenizer sample byte limit (4 MiB maximum) and either evenly spread sampling or prefix sampling.
 - Start training, request a graceful stop, or request an immediate checkpoint save.
 
-Runtime model limits are validated by the engine: vocabulary 260-32768, dimension 1-512, layers 1-16, heads 1-32 (dimension must divide evenly by heads), FFN dimension 1-1024, and context length 32-512. Batch size is 1-16 and training sequence length is 8-512 and cannot exceed context length. The default 4,096-vocabulary preset uses dimension 128, 2 layers, 4 attention heads, FFN 256, context 512, batch 4, and sequence length 128 (about 819,840 parameters). The default training schedule is 100,000 optimizer steps, beginning with a 2,000-step segment; continue with an 8,000-step segment to reach 10,000 cumulative steps. On first launch after this defaults migration, the GUI preserves the selected corpus list, applies the full 4,096 preset, and disables Resume, and configures the tokenizer controls for a fresh rebuild using the 4 MiB spread sample. Rebuilding creates a fresh-training candidate; older checkpoints can still use a matching fingerprinted snapshot. Train a fresh model to use the new vocabulary. The engine also rejects excessively large logits scratch configurations.
+Runtime model limits are validated by the engine: vocabulary 260-32768, dimension 1-512, layers 1-16, heads 1-32 (dimension must divide evenly by heads), FFN dimension 1-1024, and context length 32-2048. Batch size is 1-16 and training sequence length is 8-2048 and cannot exceed context length. The default 4,096-vocabulary preset uses dimension 128, 2 layers, 4 attention heads, FFN 256, context 512, batch 4, and sequence length 128 (about 819,840 parameters). The default training schedule is 100,000 optimizer steps, beginning with a 2,000-step segment; continue with an 8,000-step segment to reach 10,000 cumulative steps. On first launch after this defaults migration, the GUI preserves the selected corpus list, applies the full 4,096 preset, and disables Resume, and configures the tokenizer controls for a fresh rebuild using the 4 MiB spread sample. Rebuilding creates a fresh-training candidate; older checkpoints can still use a matching fingerprinted snapshot. Train a fresh model to use the new vocabulary. The engine also rejects excessively large logits scratch configurations.
 
 Changing vocabulary or model architecture makes an existing checkpoint incompatible. Resume and chat must use the same model configuration and tokenizer as the checkpoint. V7 and V8 training resume also check encoded data, source weights/mix, batch, accumulation, sequence and gradient clipping. For an intentional change, select **Tools → Allow intentional training input change on next resume** or pass `--allow-training-change`. V8 preserves the counted target total across a change and restarts per-source exposure. Earlier checkpoints remain readable, with prior uncounted steps identified explicitly.
 
@@ -260,7 +266,7 @@ Training → choose a model preset → **Apply preset**. Selection alone has no 
 | Expert | 10,533,440 | 4096 | 320 × 10 | 10 | 640 | 2 × 256 | 2,000 | 100 / 500 / 500 | 30 |
 | Expert+ | 17,507,712 | 4096 | 384 × 12 | 12 | 768 | 1 × 512 | 1,000 | 50 / 250 / 250 | 20 |
 
-All ten presets configure a 512-token context. Training sequence length remains independent. **Advanced+** keeps the parameter count and update size of the completed 100,000-update experiment. On the Ryzen 7 5700U, the final 50,000 updates averaged 4,568 targets/s with eight workers, about 112 ms per update. The final sampled validation loss was 4.6138. All 50,000 updates in that segment were clipped. The presets retain clip 1.0 for comparability. Use Clip Lab to test alternatives.
+All ten presets use at least 512 tokens and retain larger settings up to 2,048. Training sequence length remains independent. **Advanced+** keeps the parameter count and update size of the completed 100,000-update experiment. On the Ryzen 7 5700U, the final 50,000 updates averaged 4,568 targets/s with eight workers, about 112 ms per update. The final sampled validation loss was 4.6138. All 50,000 updates in that segment were clipped. The presets retain clip 1.0 for comparability. Use Clip Lab to test alternatives.
 
 All tiers use the Training resource profile (eight threads, 85% CPU cap, 10 GiB commit cap, 8 GiB managed budget), AdamW, cosine decay from a 0.0003 peak, 500 warmup steps, a 100,000-step horizon, accumulation 1, seed 1234, square-root source weighting and a 4 MiB spread tokenizer sample. Validation uses eight batches except Minimum (four). Generation retains the per-tier reply cap. Minimum is a short smoke test. Basic retains the 2,000-step opening segment.
 
