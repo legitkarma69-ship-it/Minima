@@ -35,9 +35,14 @@ def practice(folder, seed):
             if x==y:
                 continue
             z=rng.choice([v for v in names if v not in (x,y)])
-            stages[0].append((f"Name the singer. {x} sings and {y} reads.",x))
-            stages[1].append((f"Who is younger? {x} is older than {y}.",y))
-            stages[2].append((f"{x} is above {z}. {y} is below {z}. Which is highest?",x))
+            clauses=[f"{x} sings",f"{y} reads"]
+            rng.shuffle(clauses)
+            stages[0].append((f"Name the singer. {clauses[0]} and {clauses[1]}.",x))
+            older=rng.choice([True,False])
+            relation="older" if older else "younger"
+            stages[1].append((f"Who is younger? {x} is {relation} than {y}.",y if older else x))
+            direction=rng.choice(["highest","lowest"])
+            stages[2].append((f"{x} is above {z}. {y} is below {z}. Which is {direction}?",x if direction=="highest" else y))
     for i,stage in enumerate(stages):
         rows=stage[:]
         for earlier in stages[:i]:

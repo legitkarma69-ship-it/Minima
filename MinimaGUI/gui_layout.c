@@ -131,7 +131,7 @@ void gui_layout_layout_controls(HWND hwnd) {
     if (client.right<=0 || client.bottom<=0) return;
     arranging=TRUE;
     // A smaller laptop work area can still reach every control at high scaling.
-    static const int page_heights[]={688,550,310,330,240,704,590,610,430,490};
+    static const int page_heights[]={688,550,310,330,240,704,590,610,470,490};
     const int min_width=scale_px(952), min_height=scale_px(page_heights[g_active_page]);
     for (int pass=0;pass<3;++pass) {
         offset_x=scroll_range(hwnd,SB_HORZ,min_width,client.right,offset_x);
@@ -179,7 +179,8 @@ void gui_layout_layout_controls(HWND hwnd) {
                 x=24+285*(i-7); y=250; w=270; h=36;
             } else if(i==10) { y=303; h=64; }
             else if(i>10 && g_active_page==8) {
-                x=24+285*((i-11)%2); y=i<=12?380:430; w=270; h=36;
+                x=i==15?594:24+285*((i-11)%2);
+                y=(i==13 || i==14)?194:380; w=270; h=36;
             } else if(i>10 && g_active_page==6) {
                 h=32;
                 if(i<=13) { x=24+285*(i-11); y=380; w=270; }

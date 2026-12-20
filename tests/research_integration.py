@@ -80,6 +80,10 @@ def run(exe, work):
               "--attention-scale","0.8","--embedding-scale","0.5","--ffn-scale","1.2",
               "--corpus",work/"materials/stage-1.txt")
     assert tuned["results"][0]["ema_validation"]>0
+    stages=lab("curriculum","order","--steps","9","--corpus",*sorted((work/"materials").glob("stage-*.txt")))
+    assert len(stages["results"])==2 and stages["results"][0]["targets"]==stages["results"][1]["targets"]
+    plateau=lab("assistant","plateau","--steps","8","--plateau","1","--lr","0.0000001","--corpus",messages)
+    assert 0<plateau["results"][0]["plateau"]["reductions"]<=3
     first=lab("capability","original")
     assert first["results"][0]["pairs"]==24
     again=lab("capability","replay","--compare",work/"original/summary.json")

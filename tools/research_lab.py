@@ -110,7 +110,13 @@ def assistant(a, report):
     model, tok = resolve_checkpoint_pair(a.checkpoint_dir,a.checkpoint_dir)
     from messages import prepare
     data = a.output/"examples.sft"
-    training,valid = prepare(a.corpus,data)
+    if a.mode=="curriculum":
+        from messages import curriculum
+        training,valid=curriculum(a.corpus,a.output,a.steps,a.seed)
+        data=a.output/"staged.sft"
+        report["control_sha256"]=sha256(a.output/"shuffled.sft")
+    else:
+        training,valid = prepare(a.corpus,data)
     report.update(message_version=1,records_sha256=sha256(data))
     parent = a.output/"parent"
     parent.mkdir()
@@ -124,21 +130,47 @@ def assistant(a, report):
     warmup=max(1,a.steps//10)
     report.update(engine_sha256=sha256(a.exe),schedule=a.schedule,ema=a.ema,steps=a.steps,
                   scales=[a.embedding_scale,a.attention_scale,a.ffn_scale],clip=a.clip,threads=a.threads)
-    def train(rate,seed,folder):
-        cmd = command(a,parent/"minima.model")+["--assistant-sft",str(data),"--steps",str(a.steps),
+    def train(rate,seed,folder,records=data):
+        cmd = command(a,parent/"minima.model")+["--assistant-sft",str(records),"--steps",str(a.steps),
                 "--lr",str(rate),"--seed",str(seed),"--grad-clip",str(a.clip),
                 "--lr-schedule",a.schedule,"--warmup",str(warmup),"--ema",str(a.ema),
                 "--embedding-scale",str(a.embedding_scale),"--attention-scale",str(a.attention_scale),
                 "--ffn-scale",str(a.ffn_scale)]
+        if a.mode=="curriculum":
+            cmd.append("--ordered-sft")
+        if a.plateau:
+            cmd.extend(["--sft-plateau",str(a.plateau)])
         log, elapsed = invoke(cmd,folder,timeout=86400)
         result = record(log,"ASSISTANT_JSON ")
         if result["updates"]!=a.steps or not result["masked"] or not result["targets"]:
             raise ValueError("Incomplete assistant update accounting")
+        if a.plateau:
+            result.update(plateau_interval=a.plateau,plateau=record(log,"PLATEAU_JSON "))
         if a.ema:
             result["ema_validation"]=record(log,"EMA_JSON ")["validation"]
         result.update(rate=rate,seed=seed,seconds=elapsed)
         return result,elapsed
 
+    if a.mode=="curriculum":
+        for order in ("shuffled","staged"):
+            folder=a.output/order
+            result,_=train(a.lr,a.seed,folder,a.output/(order+".sft"))
+            dest=folder/"checkpoints"
+            dest.mkdir()
+            (parent/"assistant.model").rename(dest/"minima.model")
+            shutil.copyfile(parent/"minima.bpe",dest/"minima.bpe")
+            resolve_checkpoint_pair(dest,dest)
+            result.update(order=order,checkpoint_sha256=sha256(dest/"minima.model"))
+            report["results"].append(result)
+            print(order,"held-out loss",result["validation_after"],flush=True)
+            save(a,report)
+        control,staged=report["results"]
+        for field in ("targets","masked","validation_before"):
+            if control[field]!=staged[field]:
+                raise ValueError("Curriculum comparison mismatch")
+        report["delta_vs_shuffled"]=staged["validation_after"]-control["validation_after"]
+        capability.dashboard(a.output,"Matched curriculum · lower validation loss is better",report["results"])
+        return
     if a.mode=="rate-search":
         # SFT peaks are smaller than the fresh pretraining grid.
         rates=[.000003,.00001,.00002,.00003,.00005,.00008,.0001]
@@ -341,7 +373,7 @@ def pilot(a,report):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--mode",required=True,choices=("corpus","tokenizer","architecture","advisor","assistant","mixture","prepare","cache","capability","practice","rate-search"))
+    p.add_argument("--mode",required=True,choices=("corpus","tokenizer","architecture","advisor","assistant","mixture","prepare","cache","capability","practice","rate-search","curriculum"))
     p.add_argument("--exe",type=Path,required=True)
     p.add_argument("--corpus",nargs="+",type=Path,default=[])
     p.add_argument("--output",type=Path,required=True)
@@ -368,14 +400,17 @@ def main():
     p.add_argument("--ema",type=float,default=0)
     for group in ("embedding","attention","ffn"):
         p.add_argument("--"+group+"-scale",type=float,default=1)
+    p.add_argument("--plateau",type=int,default=0,help="SFT validation interval for plateau reduction")
     a=p.parse_args()
-    if a.mode in ("capability","assistant","rate-search") and not a.checkpoint_dir:
+    if a.plateau and (a.mode!="assistant" or a.schedule!="constant" or not 1<=a.plateau<a.steps):
+        p.error("Plateau control requires constant assistant tuning and an interval below the update count")
+    if a.mode in ("capability","assistant","rate-search","curriculum") and not a.checkpoint_dir:
         p.error("Select a checkpoint directory")
-    if a.mode in ("assistant","rate-search") and (a.clip<=0 or a.optimizer!="adamw" or
+    if a.mode in ("assistant","rate-search","curriculum") and (a.clip<=0 or a.optimizer!="adamw" or
         not 0<=a.ema<=0.999999 or not all(.001<=v<=10 for v in (a.embedding_scale,a.attention_scale,a.ffn_scale))):
         p.error("Use AdamW, positive clipping, valid EMA and scales from 0.001 to 10")
     if a.lr is None:
-        a.lr=0.00003 if a.mode=="assistant" else 0.0003
+        a.lr=0.00003 if a.mode in ("assistant","curriculum") else 0.0003
     if a.tune and a.backend!="auto":
         p.error("Tuning requires the auto backend")
     if not 0<=a.cache_cap_mib<=2147483647:
@@ -411,7 +446,7 @@ def main():
             data_workspace.manage_cache(a,report)
         elif a.mode=="corpus":
             analyze(a,report)
-        elif a.mode in ("assistant","rate-search"):
+        elif a.mode in ("assistant","rate-search","curriculum"):
             assistant(a,report)
         else:
             pilot(a,report)

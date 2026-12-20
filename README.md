@@ -4,6 +4,8 @@ A CPU-first model-training application and experimentation environment, written 
 
 [Run the recovery tests, reproduce the behavioral baseline, fine-tune a copy or start a six-hour benchmark](docs/experiments.md).
 
+The [learning experiments guide](docs/experiments.md#learning-rates-and-paired-english-probes) covers WSD, matched rate searches, SFT controls, paired scoring and curriculum replay.
+
 ## The actual project goal: build excellent model-training software
 
 ProjectMinima is the primary engineering goal. Minima is the model we intend to create with it, not the project itself.

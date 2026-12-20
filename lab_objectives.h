@@ -83,7 +83,7 @@ static void average_weights(Model* dst,const Model* m,float decay) {
 
 static void lab_assistant(Model* m,Tokenizer* tok,Arena* arena,Arena* temp,
     const char* path,const char* directory,int steps,float lr,float clip,uint64_t seed,uint64_t tokenizer_hash,
-    bool score_only,RateScales scales,float ema,const char* schedule,int warmup) {
+    bool score_only,RateScales scales,float ema,const char* schedule,int warmup,bool ordered,int plateau) {
     char output[4096];
     if(!score_only && (_snprintf_s(output,sizeof(output),_TRUNCATE,"%s/assistant.model",directory)<0 ||
        _access(output,0)==0 || steps<1 || steps>100000 || lr<=0 || clip<=0))
@@ -93,6 +93,7 @@ static void lab_assistant(Model* m,Tokenizer* tok,Arena* arena,Arena* temp,
     uint32_t header[3];
     if(fread(header,4,3,f)!=3 || header[0]!=0x31544653 || !header[1] || !header[2] ||
         header[1]>1000000 || header[2]>10000) die("Invalid SFT1 header");
+    if(ordered && header[1]!=(unsigned)steps) die("Ordered SFT needs one record per update");
     unsigned count=header[1]+header[2];
     AssistantPair* pairs=arena_alloc(arena,count*sizeof(*pairs));
     if(!pairs) die("Assistant record allocation failed");
@@ -143,10 +144,12 @@ static void lab_assistant(Model* m,Tokenizer* tok,Arena* arena,Arena* temp,
     rng_seed(&rng,seed);
     AssistantPair* valid=pairs+header[1];
     double before=assistant_validation(m,temp,valid,header[2]);
+    double best=before;
+    int stale=0,reductions=0;
     double sum=0;
     uint64_t masked=0;
     for(int i=0;i<steps;i++) {
-        AssistantPair pair=pairs[rng_int(&rng,0,(int)header[1]-1)];
+        AssistantPair pair=pairs[ordered?i:rng_int(&rng,0,(int)header[1]-1)];
         gradients_zero(&g,m);
         float loss=assistant_objective(m,temp,pair,&g);
         opt.lr=scheduled_rate(&opt,i+1);
@@ -158,10 +161,24 @@ static void lab_assistant(Model* m,Tokenizer* tok,Arena* arena,Arena* temp,
         sum+=loss*(double)targets;
         opt.accounting.counted_targets+=targets;
         opt.accounting.source_targets[0]+=targets;
+        if(plateau && (i+1)%plateau==0 && i+1<steps) {
+            double current=assistant_validation(m,temp,valid,header[2]);
+            if(current<best-1e-4) {
+                best=current;
+                stale=0;
+            } else if(++stale>=2 && reductions<3) {
+                opt.schedule_base_lr*=0.5f;
+                reductions++;
+                stale=0;
+            }
+            printf("SFT validation step %d loss %.8g next rate %.8g\n",i+1,current,opt.schedule_base_lr);
+        }
         if(i==0 || (i+1)%25==0 || i+1==steps)
             printf("Assistant step %d/%d | answer and EOS loss %.6g\n",i+1,steps,loss);
     }
     double after=assistant_validation(m,temp,valid,header[2]);
+    if(plateau)
+        printf("PLATEAU_JSON {\"schema_version\":1,\"reductions\":%d,\"last_rate\":%.9g}\n",reductions,opt.lr);
     if(ema>0)
         printf("EMA_JSON {\"schema_version\":1,\"validation\":%.9g}\n",assistant_validation(&shadow,temp,valid,header[2]));
     if(!checkpoint_save(output,m,&opt,&rng,tokenizer_hash) ||

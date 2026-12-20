@@ -91,3 +91,52 @@ def prepare(paths, output):
                 raise ValueError("Prompt or answer exceeds 8192 UTF-8 bytes")
             f.write(struct.pack("<II",len(x),len(y))+x+y)
     return len(train),len(valid)
+
+
+def curriculum(paths, folder, steps, seed):
+    """Share one split, including replayed questions, across both update orders."""
+    import random
+    if not 2<=len(paths)<=steps:
+        raise ValueError("Use at least two stage files and one update per stage")
+    groups={}
+    answers={}
+    stages=[]
+    for path in paths:
+        stage={}
+        for record in read_records(path):
+            pairs=list(examples(record))
+            opening=normalize(next(m["content"] for m in record["messages"] if m["role"]=="user"))
+            for prompt,reply in pairs:
+                key=normalize(prompt)
+                if answers.setdefault(key,reply)!=reply:
+                    raise ValueError("Conflicting curriculum replies")
+                row=(prompt.encode(),reply.encode())
+                if max(map(len,row))>8192:
+                    raise ValueError("Example exceeds SFT1 limits")
+                groups.setdefault(opening,{})[key]=row
+                stage[key]=(opening,row)
+        stages.append(stage)
+    keys=sorted(groups,key=lambda k:hashlib.sha256(k.encode()).digest())
+    held=set(keys[:max(1,len(keys)//10)])
+    valid=[pair for k in keys if k in held for pair in groups[k].values()]
+    if not 1<=len(valid)<=10000:
+        raise ValueError("Invalid curriculum validation size")
+    rng=random.Random(seed)
+    train=[]
+    for i,stage in enumerate(stages):
+        pool=[row for k,row in stage.values() if k not in held]
+        if not pool:
+            raise ValueError("Each stage needs training prompts after the shared split")
+        count=steps//len(stages)+int(i<steps%len(stages))
+        while count:
+            draw=rng.sample(pool,min(len(pool),count))
+            train.extend(draw)
+            count-=len(draw)
+    for name in ("staged","shuffled"):
+        if name=="shuffled":
+            rng.shuffle(train)
+        with (folder/(name+".sft")).open("xb") as f:
+            f.write(struct.pack("<4sII",b"SFT1",steps,len(valid)))
+            for x,y in train+valid:
+                f.write(struct.pack("<II",len(x),len(y))+x+y)
+    return steps,len(valid)

@@ -2306,7 +2306,7 @@ static void start_research(int id) {
     }
     BOOL no_files=id==1248 || id==1252;
     BOOL cache_job=id==1213 || id==1217;
-    const wchar_t* mode=id==1248?L"capability":id==1251?L"rate-search":id==1252?L"practice":cache_job?L"cache":id==1211?L"prepare":id==1212?L"mixture":page==2?L"assistant":page==1?(id==base+7?L"architecture":L"advisor"):
+    const wchar_t* mode=id==1255?L"curriculum":id==1248?L"capability":id==1251?L"rate-search":id==1252?L"practice":cache_job?L"cache":id==1211?L"prepare":id==1212?L"mixture":page==2?L"assistant":page==1?(id==base+7?L"architecture":L"advisor"):
         (id==base+7?L"corpus":L"tokenizer");
     int count=(int)SendMessageW(g_corpus,LB_GETCOUNT,0,0);
     if((!no_files && !cache_job && count<1) || count>32 ||
@@ -2373,7 +2373,7 @@ static void start_research(int id) {
                 !append_argument(command,_countof(command),extra))) goto invalid;
         }
     }
-    if(id==1247 || id==1251) {
+    if(id==1247 || id==1251 || id==1255) {
         if(SendDlgItemMessageW(g_window,1253,BM_GETCHECK,0,0)==BST_CHECKED &&
             (!append_argument(command,_countof(command),L"--schedule") || !append_argument(command,_countof(command),L"wsd"))) goto invalid;
         if(SendDlgItemMessageW(g_window,1254,BM_GETCHECK,0,0)==BST_CHECKED &&
@@ -3197,14 +3197,14 @@ static void create_controls(HWND hwnd) {
         {L"Choose a parent on Training. Scoring needs no corpus. For tuning or rate search, select paired text or version 1 dialogues with at least two distinct prompts.",
          L"Updates",L"100",L"Learning rate",L"0.00003",NULL,NULL,
          L"Fine-tune a copy",L"Score capabilities",L"Open reports",
-         L"Rate search runs seven fixed peaks across three seeds using Updates per trial. The learning rate field applies only to Fine-tune a copy. Practice creates three text files for separate stages. Open reports for results.",
-         L"Search rates (21 runs)",L"Make practice sets",L"Warmup, stable, decay",L"Evaluate EMA (0.95)"}
+         L"Rate search runs seven fixed peaks across three seeds using Updates per trial. Practice creates three text files. Select them in stage order on Training to compare staged and shuffled updates. Open reports for results.",
+         L"Search rates (21 runs)",L"Make practice sets",L"Warmup, stable, decay",L"Evaluate EMA (0.95)",L"Compare stage order"}
     };
     for(int page=0;page<3;page++) for(int i=0;i<20;i++) {
         if(!research[page][i]) continue;
         BOOL edit=i==2 || i==4 || i==6 || (page==0 && i==16) || (page==1 && (i==12 || i==14 || i==16));
         BOOL check=(page==2 && (i==13 || i==14)) || (page==0 && (i==14 || i==18)) || (page==1 && i==19);
-        BOOL button=check || (page==2 && (i==11 || i==12)) || (i>=7 && i<=9) || (page==0 && i>=11 && i!=15 && i!=16) || (page==1 && (i==17 || i==18));
+        BOOL button=check || (page==2 && (i==11 || i==12 || i==15)) || (i>=7 && i<=9) || (page==0 && i>=11 && i!=15 && i!=16) || (page==1 && (i==17 || i==18));
         CreateWindowExW(edit?WS_EX_CLIENTEDGE:0,edit?L"EDIT":button?L"BUTTON":L"STATIC",research[page][i],
             WS_CHILD|(edit?(WS_TABSTOP|ES_AUTOHSCROLL):button?(WS_TABSTOP|(check?BS_AUTOCHECKBOX:0)):SS_LEFT),
             0,0,1,1,hwnd,(HMENU)(INT_PTR)(IDC_DATA_LAB+page*20+i),NULL,NULL);
@@ -3402,7 +3402,7 @@ static void create_controls(HWND hwnd) {
     HWND tab_controls[] = {
         GetDlgItem(hwnd,1211),GetDlgItem(hwnd,1212),GetDlgItem(hwnd,1213),GetDlgItem(hwnd,1214),GetDlgItem(hwnd,1216),GetDlgItem(hwnd,1217),GetDlgItem(hwnd,1218),GetDlgItem(hwnd,1219),GetDlgItem(hwnd,1232),GetDlgItem(hwnd,1234),GetDlgItem(hwnd,1236),GetDlgItem(hwnd,1237),GetDlgItem(hwnd,1238),GetDlgItem(hwnd,1239),
         GetDlgItem(hwnd,IDC_MODELS+2),GetDlgItem(hwnd,IDC_MODELS+3),GetDlgItem(hwnd,IDC_MODELS+4),GetDlgItem(hwnd,IDC_MODELS+5),GetDlgItem(hwnd,IDC_MODELS+6),GetDlgItem(hwnd,IDC_MODELS+7),GetDlgItem(hwnd,IDC_MODELS+8),GetDlgItem(hwnd,IDC_MODELS+9),GetDlgItem(hwnd,IDC_MODELS+10),GetDlgItem(hwnd,IDC_MODELS+11),GetDlgItem(hwnd,IDC_MODELS+12),GetDlgItem(hwnd,IDC_MODELS+13),GetDlgItem(hwnd,IDC_MODELS+14),
-        GetDlgItem(hwnd,1202),GetDlgItem(hwnd,1204),GetDlgItem(hwnd,1207),GetDlgItem(hwnd,1208),GetDlgItem(hwnd,1209),GetDlgItem(hwnd,1222),GetDlgItem(hwnd,1224),GetDlgItem(hwnd,1226),GetDlgItem(hwnd,1227),GetDlgItem(hwnd,1228),GetDlgItem(hwnd,1229),GetDlgItem(hwnd,1242),GetDlgItem(hwnd,1244),GetDlgItem(hwnd,1247),GetDlgItem(hwnd,1248),GetDlgItem(hwnd,1249),GetDlgItem(hwnd,1251),GetDlgItem(hwnd,1252),GetDlgItem(hwnd,1253),GetDlgItem(hwnd,1254),
+        GetDlgItem(hwnd,1202),GetDlgItem(hwnd,1204),GetDlgItem(hwnd,1207),GetDlgItem(hwnd,1208),GetDlgItem(hwnd,1209),GetDlgItem(hwnd,1222),GetDlgItem(hwnd,1224),GetDlgItem(hwnd,1226),GetDlgItem(hwnd,1227),GetDlgItem(hwnd,1228),GetDlgItem(hwnd,1229),GetDlgItem(hwnd,1242),GetDlgItem(hwnd,1244),GetDlgItem(hwnd,1247),GetDlgItem(hwnd,1248),GetDlgItem(hwnd,1249),GetDlgItem(hwnd,1251),GetDlgItem(hwnd,1252),GetDlgItem(hwnd,1253),GetDlgItem(hwnd,1254),GetDlgItem(hwnd,1255),
         g_corpus, GetDlgItem(hwnd,IDC_ADD), GetDlgItem(hwnd,IDC_REMOVE),
         GetDlgItem(hwnd,IDC_MODEL_PRESET),GetDlgItem(hwnd,IDC_BASIC_DEFAULTS),
         g_vocab,g_dim,g_layers,g_heads,g_ffn,g_max_seq,g_steps,g_resume,
@@ -3601,7 +3601,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             case 1237: case 1238: budget_plan(LOWORD(wp)==1238); return 0;
             case 1219: start_g6_utility(1219); return 0;
             case 1211: case 1212: case 1213: case 1217:
-            case 1207: case 1208: case 1209: case 1227: case 1228: case 1229: case 1247: case 1248: case 1249: case 1251: case 1252:
+            case 1207: case 1208: case 1209: case 1227: case 1228: case 1229: case 1247: case 1248: case 1249: case 1251: case 1252: case 1255:
                 start_research(LOWORD(wp)); return 0;
             case IDC_EXPANDED_VALIDATION: start_g6_utility(IDC_EXPANDED_VALIDATION); return 0;
             case IDC_RESUME_SEARCH: start_g6_utility(IDC_RESUME_SEARCH); return 0;
@@ -3986,6 +3986,8 @@ static int gui_self_test(HWND hwnd) {
     REQUIRE_GUI(test_option(L"--mode",L"capability") && test_option(L"--checkpoint-dir",NULL));
     test_click(hwnd,1251);
     REQUIRE_GUI(test_option(L"--mode",L"rate-search") && test_option(L"--corpus",NULL));
+    test_click(hwnd,1255);
+    REQUIRE_GUI(test_option(L"--mode",L"curriculum") && test_option(L"--corpus",NULL));
     test_click(hwnd,1252);
     REQUIRE_GUI(test_option(L"--mode",L"practice"));
     test_click(hwnd,1213);

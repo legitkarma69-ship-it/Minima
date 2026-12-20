@@ -70,3 +70,46 @@ A [12-run smoke test](../evidence/screen-smoke.json) also exercised the benchmar
 Confirmation trains one arm from scratch with seed 4242 for 21,600 training seconds, stopping at an update boundary. Periodic evaluation and saves consume this budget. Setup, final evaluation and external scoring add elapsed time. For a matched six-hour control replace --screen-summary and its argument with --arm control and choose a fresh output folder. Preselect comparisons before reading test results.
 
 Each held-out token is scored once, starting with a space prefix and using the previous token at block boundaries. Divide summed negative log likelihood by ln(2) and raw byte count. Lower is better. Read summary.json only with status completed. Compare BPB, updates, targets per second, elapsed time, managed peak and input, binary, tokenizer and checkpoint hashes. The managed cap excludes OS and runtime overhead.
+
+## Learning rates and paired English probes
+
+From **Fine-tune**, choose the parent on Training and use **Score capabilities** without selecting a corpus. The page also offers a 21-run SFT search, WSD scheduling, EMA evaluation, practice generation and a staged versus shuffled comparison. Results appear in a fresh runs/research folder. The CLI examples below work from the repository root.
+
+### Measure answer preference and retention
+
+```sh
+python tools/research_lab.py --mode capability --exe x64/Release/Minima.exe --checkpoint-dir checkpoints --output runs/research/before
+python tools/research_lab.py --mode capability --exe x64/Release/Minima.exe --checkpoint-dir runs/research/sft/checkpoints --compare runs/research/before/summary.json --output runs/research/after
+```
+
+Read report.html for recall, event order, inference, negation, grammar and retrieval. Each of 24 pairs reverses the intended answer across two prompts. The engine sums negative log likelihood over each reply including its leading space and EOS. The relative probability is the correct sequence likelihood divided by the sum for both alternatives. It depends on the alternatives and can favor shorter replies. A tie counts as a miss. Inspect both-correct pairs alongside accuracy. Always selecting the same reply within every pair yields 50% accuracy and zero complete pairs. Keep these diagnostic probes out of training. Continue to measure free generation separately with G5.
+
+### Compare learning rates
+
+```sh
+python tools/six_hour.py --mode pilot --range-test --schedule wsd --exe x64/Release/Minima.exe --train data/books.txt --heldout data/dev.txt --steps 100 --threads 8 --output runs/research/rates
+python tools/research_lab.py --mode rate-search --exe x64/Release/Minima.exe --checkpoint-dir checkpoints --corpus data/dialogue.txt --schedule wsd --steps 100 --output runs/research/sft-rates
+```
+
+Both searches rotate seven peaks across seeds 1234, 2026 and 7331. Fresh pretraining ranks development BPB and supports --mode screen for larger dimensions. The standard six-hour confirmation still uses the original four arms. SFT ranks target-weighted validation loss on the same parent and examples. Its fixed peaks span 0.000003 through 0.0001. It discards trial weights. Re-run a chosen setting with --mode assistant. Inspect variation across seeds and retest boundary winners before changing any defaults.
+
+Use --lr-schedule wsd on a fresh engine run with --warmup and --total-steps. The absolute step determines linear warmup, a stable peak and cosine decay to zero over the final fifth, shortened if warmup extends into that period. Resume restores the saved schedule. Older binaries may reject schedule code 2. Existing cosine extension remains cosine-only. Research jobs use --schedule wsd with 10% warmup, minimum one update, capped below the horizon.
+
+### Fine-tuning controls
+
+```sh
+python tools/research_lab.py --mode assistant --exe x64/Release/Minima.exe --checkpoint-dir checkpoints --corpus data/dialogue.txt --steps 200 --lr 0.00003 --embedding-scale 0.5 --attention-scale 1 --ffn-scale 1 --ema 0.95 --plateau 20 --output runs/research/scaled
+```
+
+Scales multiply the AdamW rate for tied embeddings, attention and FFN. Norm scales use the base rate. EMA starts at the parent and adds a weight-sized shadow for held-out evaluation only. The saved candidate retains the live weights and matching moments. Optional plateau control uses the constant SFT schedule. After two checks without a validation improvement greater than 0.0001 it halves the rate, at most three times. Reserve separate test data because this policy uses validation feedback.
+
+### Compare a curriculum with a shuffled control
+
+```sh
+python tools/research_lab.py --mode practice --exe x64/Release/Minima.exe --output runs/research/practice
+python tools/research_lab.py --mode curriculum --exe x64/Release/Minima.exe --checkpoint-dir checkpoints --steps 150 --schedule wsd --corpus runs/research/practice/stage-1.txt runs/research/practice/stage-2.txt runs/research/practice/stage-3.txt --output runs/research/order
+```
+
+Practice advances from recall to comparisons and two-link relationships. Each later file replays a quarter of each earlier stage. The comparison groups opening questions across all files before splitting. It draws equal update quotas per stage, giving remainder updates to earlier stages. Both candidates see the same examples with the same target counts in different orders. Compare the staged/checkpoints and shuffled/checkpoints folders with the paired scorecard. This is a small synthetic exercise. Generalization needs independent questions.
+
+The [pilot measurements](../evidence/learning-pilots.json) include the 21 tiny WSD trials and one matched curriculum run. No experiment automatically replaces the selected parent.

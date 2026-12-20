@@ -81,7 +81,8 @@ typedef struct {
     uint64_t sampling_seed;
     bool verify_checkpoint;
     const char *assistant_records, *score_bytes;
-    bool score_replies, schedule_explicit;
+    bool score_replies, schedule_explicit, ordered_sft;
+    int plateau_interval;
     RateScales rates;
     float ema;
     bool chat_mode;
@@ -528,7 +529,7 @@ static void default_options(TrainOptions* o) {
     o->expanded_windows=0; o->trial_seed=0; o->token_cache_dir=NULL; o->cache_limit=UINT64_MAX;
     o->extension_steps=0; o->extension_percent=0; o->prior_base_lr=0.0f;
     o->verify_checkpoint=false;
-    o->schedule_explicit=false; o->score_replies=false; o->ema=0;
+    o->ordered_sft=false; o->plateau_interval=0; o->schedule_explicit=false; o->score_replies=false; o->ema=0;
     o->rates.embedding=o->rates.attention=o->rates.ffn=1;
     o->assistant_records=NULL; o->score_bytes=NULL;
     o->parent_fingerprint=0; o->recovered=false;
@@ -553,7 +554,9 @@ static void default_options(TrainOptions* o) {
 
 static void validate_options(TrainOptions* o, bool* resume, bool* diagnostics_only,
     int* steps, int path_count) {
-        if ((!o->assistant_records || o->score_replies) && (o->ema || o->rates.embedding!=1 ||
+        if (o->plateau_interval && o->schedule_explicit && strcmp(o->lr_schedule,"constant"))
+            die("SFT plateau control requires a constant schedule");
+        if ((!o->assistant_records || o->score_replies) && (o->ordered_sft || o->plateau_interval || o->ema || o->rates.embedding!=1 ||
             o->rates.attention!=1 || o->rates.ffn!=1)) die("Rate scales and EMA require assistant training");
         if (o->verify_checkpoint && (o->assistant_records || o->score_bytes))
             die("--verify-checkpoint is read-only");
@@ -765,6 +768,11 @@ static int parse_arguments(int argc, char** argv, bool* resume,
             o->cpu_backend=argv[i];
         }
         else if (!strcmp(argv[i],"--verify-checkpoint")) o->verify_checkpoint=true;
+        else if (!strcmp(argv[i],"--ordered-sft")) o->ordered_sft=true;
+        else if (!strcmp(argv[i],"--sft-plateau")) {
+            if (++i>=argc) die("Expected SFT validation interval");
+            o->plateau_interval=(int)parse_long_value("--sft-plateau",argv[i],1,100000);
+        }
         else if (!strcmp(argv[i],"--embedding-scale") || !strcmp(argv[i],"--attention-scale") ||
                  !strcmp(argv[i],"--ffn-scale") || !strcmp(argv[i],"--ema")) {
             const char* key=argv[i];
@@ -2089,7 +2097,8 @@ int main(int argc, char** argv) {
             if(options.assistant_records)
                 lab_assistant(&model,&tok,&arena,&temp,options.assistant_records,options.checkpoint_dir,
                     steps_to_run,options.learning_rate,options.grad_clip_norm,options.seed,tokenizer_hash,
-                    options.score_replies,options.rates,options.ema,options.schedule_explicit?options.lr_schedule:"constant",options.warmup_steps);
+                    options.score_replies,options.rates,options.ema,options.schedule_explicit?options.lr_schedule:"constant",
+                    options.warmup_steps,options.ordered_sft,options.plateau_interval);
             else lab_score_bytes(&model,&tok,&arena,&temp,options.score_bytes);
             mapped_buffer_destroy(&token_ids_mapping);
             arena_free(&corpus_arena);arena_free(&temp);arena_free(&arena);
