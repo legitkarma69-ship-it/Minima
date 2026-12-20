@@ -517,6 +517,9 @@ def main():
             assistant(a,report)
         else:
             pilot(a,report)
+        if a.mode in ("rate-search","curriculum"):
+            import trial_charts
+            trial_charts.write(a.output,report)
         report["status"]="completed"
         rows=report["results"]
         columns=list(dict.fromkeys(k for row in rows for k in row))

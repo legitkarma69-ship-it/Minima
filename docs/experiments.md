@@ -116,6 +116,8 @@ The [pilot measurements](../evidence/learning-pilots.json) include the 21 tiny W
 
 ### Verify on fresh seeds
 
+The [Fine-tune workspace](../MinimaGUI/README.md#verification-and-charts) can launch the screen and verification together. From the CLI, add `--verify-heldout data/verification.txt` to a fixed-step pilot or screen. Optionally include `--confirm-seeds 41 42 43 44 45 46`. The verification has its own summary under `verification/`. Open the top-level `charts.html` for the combined result.
+
 Use the command line from the project root. The portable build also supports these commands with `runtime/python.exe` in place of `python`. Choose a fresh output folder for each experiment.
 
 ```sh

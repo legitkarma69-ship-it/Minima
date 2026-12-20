@@ -52,6 +52,14 @@ def run(exe, work):
     assert verified["confirmation"]["pairs"]==3 and verified["control"]=="control"
     assert len(verified["rows"])==6 and all(r["steps"]==8 for r in verified["rows"])
     assert verified["rows"][0]["arm"]==verified["rows"][3]["arm"]==verified["rows"][4]["arm"]
+    auto=command[:-1]+[work/"automatic","--steps","4","--verify-heldout",final,
+                      "--confirm-seeds","81","82","--range-test","--schedule","wsd"]
+    subprocess.run(auto,check=True)
+    check=json.loads((work/"automatic/verification/summary.json").read_bytes())
+    assert check["schedule"]=="wsd" and check["seeds"]==[81,82] and len(check["rows"])==4
+    assert "Inconclusive" in (work/"automatic/decision.txt").read_text()
+    assert "Candidate minus control" in (work/"automatic/charts.html").read_text(encoding="utf8")
+    assert (work/"automatic/verification/charts.html").is_file()
     parent=work/"trial/1234-control/checkpoints"
     model=parent/"minima.model"
     before=model.read_bytes()
@@ -110,6 +118,9 @@ def run(exe, work):
     assert (work/"order/confirmation/report.html").is_file()
     assert all(p["candidate_records"]!=p["control_records"] for p in stages["confirmation_pairs"])
     rates=lab("rate-search","rates","--steps","4","--lr","0.000015",*seeds,"--corpus",messages)
+    for name in ("order","rates"):
+        assert "candidate wins" in (work/name/"decision.txt").read_text()
+        assert "Targets per second" in (work/name/"charts.html").read_text(encoding="utf8")
     assert rates["control"]==.000015 and rates["candidate"]==rates["best_tested"]
     assert len(rates["trials"])==21 and rates["confirmation"]["pairs"]==3
     assert all(p["candidate_records"]==p["control_records"] for p in rates["confirmation_pairs"])

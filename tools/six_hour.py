@@ -34,6 +34,7 @@ def freeze(train, held):
 def sustained(metrics,interval):
     """Compare complete intervals after excluding startup and the partial final row."""
     rates=[]
+    samples=[]
     last=None
     with metrics.open(encoding="utf-8-sig",newline="") as f:
         for row in csv.DictReader(f):
@@ -50,8 +51,9 @@ def sustained(metrics,interval):
                 if step-last[0]!=interval or targets<=last[2] or elapsed<=last[1]:
                     raise ValueError("Invalid throughput interval")
                 rates.append((targets-last[2])/(elapsed-last[1]))
+                samples.append((step,rates[-1]))
             last=step,elapsed,targets
-    out=dict(full_intervals=len(rates),steps_per_interval=interval)
+    out=dict(interval_rates=samples,full_intervals=len(rates),steps_per_interval=interval)
     if len(rates)>=6:
         n=len(rates)//3
         early=statistics.median(rates[:n])
@@ -137,7 +139,7 @@ def verification(a,screen,manifest,binary):
     return [baseline,next(k for k in ordered if k!=baseline)]
 
 
-def main():
+def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--mode",required=True,choices=["screen","confirm","pilot","verify"])
     p.add_argument("--exe",type=Path,required=True)
@@ -153,14 +155,18 @@ def main():
     p.add_argument("--range-test",action="store_true",help="Compare seven rates over three matched seeds")
     p.add_argument("--schedule",choices=("constant","cosine","wsd"),default="constant")
     p.add_argument("--confirm-seeds",type=int,nargs="+")
-    a=p.parse_args()
+    p.add_argument("--verify-heldout",type=Path,help="Automatically verify this screen on a second independent document")
+    a=p.parse_args(argv)
+    if a.verify_heldout and (a.mode not in ("screen","pilot") or a.seconds):
+        p.error("Automatic verification requires a fixed-step screen or pilot")
     if a.mode=="verify" and a.steps is not None:
         p.error("Verification inherits the screen update count. Omit --steps")
     if a.steps is None:
         a.steps=100
-    if a.mode=="verify":
+    if a.mode=="verify" or a.verify_heldout:
         seeds=a.confirm_seeds or [4243,4244,4245,4246,4247,4248]
-        if (not a.screen_summary or a.range_test or a.schedule!="constant" or a.seconds or
+        verification_seeds=list(seeds)
+        if ((not a.verify_heldout and (not a.screen_summary or a.range_test or a.schedule!="constant" or a.seconds)) or
             not 2<=len(seeds)<=32 or len(set(seeds))!=len(seeds) or
             any(s in SEEDS or not 1<=s<2**31 for s in seeds)):
             p.error("Verify needs a screen summary and 2 to 32 distinct fresh seeds. It inherits the schedule.")
@@ -173,6 +179,11 @@ def main():
     a.train=[x.resolve() for x in a.train]
     a.exe,a.heldout,a.output=(x.resolve() for x in (a.exe,a.heldout,a.output))
     manifest=freeze(a.train,a.heldout)
+    if a.verify_heldout:
+        a.verify_heldout=a.verify_heldout.resolve()
+        verification_inputs=freeze(a.train,a.verify_heldout)
+        if verification_inputs["heldout"]==manifest["heldout"]:
+            raise ValueError("Select independent screening and verification text")
     binary=sha256(a.exe)
     screen_bytes=a.screen_summary.read_bytes() if a.screen_summary else None
     if a.mode=="verify":
@@ -181,7 +192,7 @@ def main():
         screen=json.loads(screen_bytes)
         if (a.mode!="confirm" or screen["mode"]!="screen" or screen["status"]!="completed"
             or screen["inputs"]["training"]!=manifest["training"]
-            or screen["inputs"]["heldout"]==manifest["heldout"]
+            or manifest["heldout"] in (screen["inputs"]["heldout"],screen.get("verification_heldout"))
             or screen["exe_sha256"]!=binary or screen["threads"]!=a.threads
             or screen["lowest_mean"] not in ARMS):
             raise ValueError("Confirmation needs matched screen settings and a fresh held-out document")
@@ -192,6 +203,8 @@ def main():
                 screen_sha256=hashlib.sha256(screen_bytes).hexdigest() if screen_bytes else None,
                 seconds_per_run=21600 if a.mode=="confirm" else a.seconds,
                 revision=a.revision,schedule=a.schedule,range_test=a.range_test,threads=a.threads,host=platform.platform(),rows=rows,status="running")
+    if a.verify_heldout:
+        result.update(verification_heldout=verification_inputs["heldout"],verification_seeds=verification_seeds)
     def save():
         tmp=a.output/"summary.tmp"
         tmp.write_text(json.dumps(result,indent=2,allow_nan=False),encoding="utf-8")
@@ -230,11 +243,21 @@ def main():
             pairs=[dict(seed=s,control_loss=values[s,arms[0]],candidate_loss=values[s,arms[1]]) for s in seeds]
             result.update(confirmation_pairs=pairs,confirmation=paired_summary(pairs),units="bits per byte")
             print("Paired BPB",result["confirmation"],flush=True)
+        import trial_charts
+        trial_charts.write(a.output,result)
     except Exception as e:
         result.update(status="failed",error=str(e))
         raise
     finally:
         save()
+    if a.verify_heldout:
+        if freeze(a.train,a.verify_heldout)!=verification_inputs:
+            raise ValueError("Verification input changed during screening")
+        verified=main(list(map(str,["--mode","verify","--screen-summary",a.output/"summary.json",
+            "--train",*a.train,"--heldout",a.verify_heldout,"--threads",a.threads,"--exe",a.exe,
+            "--revision",a.revision,"--output",a.output/"verification","--confirm-seeds",*verification_seeds])))
+        trial_charts.write(a.output,result,verified)
+    return result
 
 
 if __name__=="__main__":

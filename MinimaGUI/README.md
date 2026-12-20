@@ -1,5 +1,16 @@
 # ProjectMinima Win32 desktop frontend
 
+## Verification and charts
+
+Use **Fine-tune** for the following experiments. Set the number of updates per trial and select your input files on Training. Keep evaluation documents outside the corpus.
+
+- **Search rates** runs 21 fine-tuning trials from the selected parent. The learning rate field sets the control. **Compare stage order** uses the selected stage files in list order and compares staged practice against shuffled practice.
+- **Screen pretraining** trains fresh models from the Training files. Choose an independent screening document when prompted. The standard screen runs 12 trials. Selecting **Warmup, stable, decay** switches to a 21-trial rate search. Each trial keeps its checkpoints. Both use a fixed benchmark model and 8 GiB engine budget.
+- **Verify with seeds** adds up to two runs per seed to the above experiments. Enter 2–32 distinct positive seeds separated by spaces or commas. Pretraining asks for another independent verification document. Fine-tuning and stage order keep the original validation split. Inspect the extra work before confirming. Cancel from Tools.
+- **Six-hour benchmark** uses the original winner from a standard 12-trial screen. Select its root summary.json and an untouched final test document. Keep the same training files, engine and thread count. Review verification first. Launching the timed benchmark is a separate decision.
+
+After completion, Fine-tune displays the decision. **View latest charts** opens the last successful trial report in the default browser. The charts work offline. For older sessions, use **Open reports** and open the experiment's charts.html. Negative paired differences favor the candidate. A result of inconclusive means the evidence did not meet the [decision criteria](../docs/experiments.md#verify-on-fresh-seeds). No experiment replaces your active model.
+
 ## Planning a training run
 
 1. Choose your English text files on **Training**. For a document split, use **Data → Prepare documents** on UTF-8 originals. Put `[DOCUMENT]` or `[CONVERSATION]` on its own line between units. Supported Gutenberg envelopes also delimit books. Separate independent chats with a blank line after a complete exchange. Unmarked prose is one document per file.

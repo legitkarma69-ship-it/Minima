@@ -38,7 +38,7 @@ static HWND g_steps, g_resume, g_status;
 HWND g_main_tabs;
 static MinimaSettingsContext g_settings_context;
 int g_active_page;
-static HWND g_tab_controls[192];
+static HWND g_tab_controls[224];
 static int g_tab_control_count;
 static HWND g_lr, g_warmup, g_total_steps, g_log_interval, g_validation_batches;
 static HWND g_grad_clip;
@@ -2292,6 +2292,60 @@ invalid:
     MessageBoxW(g_window,L"Use short paths. Select a primary minima.model for direct use. Fork other versions first.",L"Model library",MB_ICONWARNING);
 }
 
+static wchar_t pending_chart[MAX_PATH], last_chart[MAX_PATH];
+
+static void finish_chart(BOOL success) {
+    wchar_t file[MAX_PATH+32], label[256]=L"Trial stopped or failed. See Tools.";
+    if(success) {
+        FILE* f=NULL;
+        wcscpy_s(label,_countof(label),L"Completed. Open reports for details.");
+        swprintf_s(file,_countof(file),L"%s\\decision.txt",pending_chart);
+        if(!_wfopen_s(&f,file,L"rt")) {
+            wchar_t line[220];
+            if(fgetws(line,_countof(line),f)) wcscpy_s(label,_countof(label),line);
+            fclose(f);
+        }
+        wcscpy_s(last_chart,_countof(last_chart),pending_chart);
+    }
+    SetDlgItemTextW(g_window,1245,label);
+    append_log(label); append_log(L"\r\n");
+    pending_chart[0]=0;
+}
+
+static BOOL trial_file(wchar_t* path, const wchar_t* title, BOOL json) {
+    if(g_gui_self_test) {
+        wcscpy_s(path,MAX_PATH,json?L"C:\\test data\\summary.json":L"C:\\test data\\held out.txt");
+        return TRUE;
+    }
+    OPENFILENAMEW dialog={0};
+    path[0]=0;
+    dialog.lStructSize=sizeof(dialog); dialog.hwndOwner=g_window;
+    dialog.lpstrTitle=title; dialog.lpstrFile=path; dialog.nMaxFile=MAX_PATH;
+    dialog.lpstrFilter=json?L"Screen summary\0*.json\0":L"Held-out text\0*.txt\0";
+    dialog.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST;
+    return GetOpenFileNameW(&dialog);
+}
+
+static int trial_seeds(wchar_t* command,size_t capacity,int id) {
+    wchar_t text[512],*context=NULL;
+    DWORD primary=0;
+    unsigned long used[32];
+    int n=0;
+    if(GetWindowTextLengthW(GetDlgItem(g_window,1246))>=511 ||
+       !GetDlgItemTextW(g_window,1246,text,_countof(text)) ||
+       (id==1255 && !read_bounded_integer(g_seed,INT_MAX,&primary)) ||
+       !append_argument(command,capacity,L"--confirm-seeds")) return 0;
+    for(wchar_t* token=wcstok_s(text,L", ",&context);token;token=wcstok_s(NULL,L", ",&context)) {
+        if(n>=32 || wcsspn(token,L"0123456789")!=wcslen(token)) return 0;
+        unsigned long v=wcstoul(token,NULL,10);
+        if(!v || v>2147483647UL || (id==1255?v==primary:(v==1234 || v==2026 || v==7331))) return 0;
+        for(int j=0;j<n;j++) if(used[j]==v) return 0;
+        used[n++]=v;
+        if(!append_argument(command,capacity,token)) return 0;
+    }
+    return n>=2?n:0;
+}
+
 static void start_research(int id) {
     if(InterlockedCompareExchange(&g_running,0,0)) return;
     const int page=(id-IDC_DATA_LAB)/20;
@@ -2304,13 +2358,25 @@ static void start_research(int id) {
             MessageBoxW(g_window,L"No research folder available yet.",L"Research",MB_ICONINFORMATION);
         return;
     }
+    if(id==1259) {
+        wchar_t file[MAX_PATH+32];
+        swprintf_s(file,_countof(file),L"%s\\charts.html",last_chart);
+        if(!last_chart[0] || GetFileAttributesW(file)==INVALID_FILE_ATTRIBUTES ||
+           (INT_PTR)ShellExecuteW(g_window,L"open",file,NULL,NULL,SW_SHOWNORMAL)<=32)
+            MessageBoxW(g_window,L"Run a search, stage comparison or benchmark first. Previous charts.html files are under Open reports.",L"Trial charts",MB_ICONINFORMATION);
+        return;
+    }
+    const BOOL pretrain=id==1257 || id==1258;
+    const BOOL chart=pretrain || id==1251 || id==1255;
+    const BOOL verify=chart && id!=1258 && SendDlgItemMessageW(g_window,1256,BM_GETCHECK,0,0)==BST_CHECKED;
+    const BOOL wsd=SendDlgItemMessageW(g_window,1253,BM_GETCHECK,0,0)==BST_CHECKED;
     BOOL no_files=id==1248 || id==1252;
     BOOL cache_job=id==1213 || id==1217;
-    const wchar_t* mode=id==1255?L"curriculum":id==1248?L"capability":id==1251?L"rate-search":id==1252?L"practice":cache_job?L"cache":id==1211?L"prepare":id==1212?L"mixture":page==2?L"assistant":page==1?(id==base+7?L"architecture":L"advisor"):
+    const wchar_t* mode=id==1257?L"screen":id==1258?L"confirm":id==1255?L"curriculum":id==1248?L"capability":id==1251?L"rate-search":id==1252?L"practice":cache_job?L"cache":id==1211?L"prepare":id==1212?L"mixture":page==2?L"assistant":page==1?(id==base+7?L"architecture":L"advisor"):
         (id==base+7?L"corpus":L"tokenizer");
     int count=(int)SendMessageW(g_corpus,LB_GETCOUNT,0,0);
     if((!no_files && !cache_job && count<1) || count>32 ||
-       _snwprintf_s(script,_countof(script),_TRUNCATE,L"%s\\tools\\research_lab.py",root)<0 ||
+       _snwprintf_s(script,_countof(script),_TRUNCATE,L"%s\\tools\\%s.py",root,pretrain?L"six_hour":L"research_lab")<0 ||
        _snwprintf_s(output,_countof(output),_TRUNCATE,L"%s\\runs\\research\\%s-%lu-%llu",root,mode,
             (unsigned long)GetCurrentProcessId(),(unsigned long long)GetTickCount64())<0 ||
        !python_command(root,command,_countof(command))) goto invalid;
@@ -2334,7 +2400,28 @@ static void start_research(int id) {
         !append_argument(command,_countof(command),extra) ||
         !append_option(command,_countof(command),L"--threads",g_threads) ||
         !append_option(command,_countof(command),L"--memory",g_arena_budget))) goto invalid;
-    if(!no_files && !cache_job && id!=1211 && id!=IDC_DATA_LAB+7) {
+    if(pretrain) {
+        if(!append_option(command,_countof(command),L"--threads",g_threads)) goto invalid;
+        if(id==1258) {
+            if(!trial_file(extra,L"Choose a standard four-arm screen summary.json",TRUE)) return;
+            if(!append_argument(command,_countof(command),L"--screen-summary") ||
+               !append_argument(command,_countof(command),extra)) goto invalid;
+        } else {
+            if(!append_option(command,_countof(command),L"--steps",GetDlgItem(g_window,1242))) goto invalid;
+            if(wsd && (!append_argument(command,_countof(command),L"--range-test") ||
+                !append_argument(command,_countof(command),L"--schedule") ||
+                !append_argument(command,_countof(command),L"wsd"))) goto invalid;
+        }
+        if(!trial_file(extra,id==1258?L"Choose untouched final test text":L"Choose screening text outside the training set",FALSE)) return;
+        if(!append_argument(command,_countof(command),L"--heldout") ||
+           !append_argument(command,_countof(command),extra)) goto invalid;
+        if(verify) {
+            if(!trial_file(extra,L"Choose separate verification text",FALSE)) return;
+            if(!append_argument(command,_countof(command),L"--verify-heldout") ||
+               !append_argument(command,_countof(command),extra)) goto invalid;
+        }
+    }
+    if(!pretrain && !no_files && !cache_job && id!=1211 && id!=IDC_DATA_LAB+7) {
         if(!append_option(command,_countof(command),L"--threads",g_threads) ||
            !append_option(command,_countof(command),L"--memory",g_arena_budget) ||
            !append_option(command,_countof(command),L"--seed",g_seed) ||
@@ -2379,7 +2466,13 @@ static void start_research(int id) {
         if(SendDlgItemMessageW(g_window,1254,BM_GETCHECK,0,0)==BST_CHECKED &&
             (!append_argument(command,_countof(command),L"--ema") || !append_argument(command,_countof(command),L"0.95"))) goto invalid;
     }
-    if(!no_files && !cache_job && !append_argument(command,_countof(command),L"--corpus")) goto invalid;
+    int pairs=0;
+    if(verify) pairs=trial_seeds(command,_countof(command),id);
+    if(verify && !pairs) {
+        if(!g_gui_self_test) MessageBoxW(g_window,L"Enter 2 to 32 distinct positive seeds up to 2147483647. Exclude the Training seed for stage order or 1234, 2026 and 7331 for rate and pretraining screens.",L"Verification seeds",MB_ICONWARNING);
+        return;
+    }
+    if(!no_files && !cache_job && !append_argument(command,_countof(command),pretrain?L"--train":L"--corpus")) goto invalid;
     for(int i=0;!no_files && !cache_job && i<count;i++) {
         wchar_t path[MAX_PATH*2];
         LRESULT len=SendMessageW(g_corpus,LB_GETTEXTLEN,i,0);
@@ -2387,8 +2480,20 @@ static void start_research(int id) {
            !append_argument(command,_countof(command),path)) goto invalid;
     }
     if(g_gui_self_test) { wcscpy_s(g_test_command,_countof(g_test_command),command); return; }
+    if(chart && (verify || pretrain)) {
+        wchar_t prompt[512];
+        if(id==1258) wcscpy_s(prompt,_countof(prompt),L"Start one six-hour CPU run with the original screen winner regardless of the verification result? Setup and scoring add time. This uses fresh weights and an 8 GiB engine budget.");
+        else swprintf_s(prompt,_countof(prompt),L"Start %d initial runs and up to %d extra verification runs?%s",
+            id==1255?2:id==1257 && !wsd?12:21,2*pairs,pretrain?L" Fresh models use an 8 GiB engine budget. Each run retains separate checkpoints.":L" Trial copies leave the parent unchanged.");
+        if(MessageBoxW(g_window,prompt,L"Training experiment",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES) return;
+    }
     append_log(L"Research folder: "); append_log(output); append_log(L"\r\n");
     start_python_experiment(command,_countof(command),root,12);
+    if(chart && g_research_mode) {
+        last_chart[0]=0;
+        wcscpy_s(pending_chart,_countof(pending_chart),output);
+        SetDlgItemTextW(g_window,1245,L"Experiment running. Follow progress in Tools.");
+    }
     return;
 invalid:
     if(!g_gui_self_test) MessageBoxW(g_window,L"Select 1 to 32 text files on Training and check the workspace fields and paths.",L"Research",MB_ICONWARNING);
@@ -3024,7 +3129,7 @@ typedef struct { int id; const wchar_t* value; } ToolDefault;
 static const ToolDefault preset_tools[] = {
     {1216,L"2048"},{1232,L"0"},{1234,L"0"},{1236,L"0"},
     {1202,L"100"},{1204,L"512,1024,2048,4096"},{1222,L"100"},{1224,L""},{1226,L"60"},
-    {1242,L"100"},{1244,L"0.00003"},
+    {1242,L"100"},{1244,L"0.00003"},{1246,L"41,42,43,44,45,46"},
     {IDC_EXTEND_STEPS,L"0"}, {IDC_EXTEND_PERCENT,L"10"}, {IDC_LIMIT_MINUTES,L"0"},
     {IDC_BENCHMARK_THREADS,L"1,2,4,8,16"}, {IDC_BENCHMARK_REPEATS,L"3"},
     {IDC_SOURCE_WINDOWS,L"64"}, {IDC_SEARCH_SEEDS,L"1"}, {IDC_SEARCH_BUDGET,L"0"},
@@ -3033,7 +3138,7 @@ static const ToolDefault preset_tools[] = {
 };
 static const int preset_checks[] = {
     IDC_ALLOW_CHANGE, IDC_REUSE_TOKENIZER, IDC_LEARNING_BASELINE,
-    1214,1218,1239,IDC_GRADIENT_DIAGNOSTICS, IDC_PROFILE_KERNELS, IDC_CPU_TUNE, IDC_ADAPTIVE, IDC_TOURNAMENT
+    1214,1218,1239,1253,1254,1256,IDC_GRADIENT_DIAGNOSTICS, IDC_PROFILE_KERNELS, IDC_CPU_TUNE, IDC_ADAPTIVE, IDC_TOURNAMENT
 };
 
 static void apply_preset_settings(HWND hwnd, const ModelPreset* p) {
@@ -3195,16 +3300,17 @@ static void create_controls(HWND hwnd) {
          L"Target steps",L"0",L"Max parameters",L"0",L"Disk budget (MiB)",L"0",L"Apply plan...",L"Check prediction...",
          L"Compare a second batch size at equal targets per update"},
         {L"Choose a parent on Training. Scoring needs no corpus. For tuning or rate search, select paired text or version 1 dialogues with at least two distinct prompts.",
-         L"Updates",L"100",L"Learning rate",L"0.00003",NULL,NULL,
+         L"Updates",L"100",L"Learning rate",L"0.00003",L"No trial results yet.",L"41,42,43,44,45,46",
          L"Fine-tune a copy",L"Score capabilities",L"Open reports",
-         L"Rate search runs seven fixed peaks across three seeds using Updates per trial. Practice creates three text files. Select them in stage order on Training to compare staged and shuffled updates. Open reports for results.",
-         L"Search rates (21 runs)",L"Make practice sets",L"Warmup, stable, decay",L"Evaluate EMA (0.95)",L"Compare stage order"}
+         L"For stage order, select practice files in order on Training. Pretraining uses fresh weights and 12 trials, or 21 with warmup, stable, decay. Six-hour runs require a standard 12-trial screen.",
+         L"Search rates (21 runs)",L"Make practice sets",L"Warmup, stable, decay",L"Evaluate EMA (0.95)",L"Compare stage order",
+         L"Verify with seeds",L"Screen pretraining",L"Six-hour benchmark",L"View latest charts"}
     };
     for(int page=0;page<3;page++) for(int i=0;i<20;i++) {
         if(!research[page][i]) continue;
         BOOL edit=i==2 || i==4 || i==6 || (page==0 && i==16) || (page==1 && (i==12 || i==14 || i==16));
-        BOOL check=(page==2 && (i==13 || i==14)) || (page==0 && (i==14 || i==18)) || (page==1 && i==19);
-        BOOL button=check || (page==2 && (i==11 || i==12 || i==15)) || (i>=7 && i<=9) || (page==0 && i>=11 && i!=15 && i!=16) || (page==1 && (i==17 || i==18));
+        BOOL check=(page==2 && (i==13 || i==14 || i==16)) || (page==0 && (i==14 || i==18)) || (page==1 && i==19);
+        BOOL button=check || (page==2 && (i==11 || i==12 || i==15 || i>=17)) || (i>=7 && i<=9) || (page==0 && i>=11 && i!=15 && i!=16) || (page==1 && (i==17 || i==18));
         CreateWindowExW(edit?WS_EX_CLIENTEDGE:0,edit?L"EDIT":button?L"BUTTON":L"STATIC",research[page][i],
             WS_CHILD|(edit?(WS_TABSTOP|ES_AUTOHSCROLL):button?(WS_TABSTOP|(check?BS_AUTOCHECKBOX:0)):SS_LEFT),
             0,0,1,1,hwnd,(HMENU)(INT_PTR)(IDC_DATA_LAB+page*20+i),NULL,NULL);
@@ -3402,7 +3508,7 @@ static void create_controls(HWND hwnd) {
     HWND tab_controls[] = {
         GetDlgItem(hwnd,1211),GetDlgItem(hwnd,1212),GetDlgItem(hwnd,1213),GetDlgItem(hwnd,1214),GetDlgItem(hwnd,1216),GetDlgItem(hwnd,1217),GetDlgItem(hwnd,1218),GetDlgItem(hwnd,1219),GetDlgItem(hwnd,1232),GetDlgItem(hwnd,1234),GetDlgItem(hwnd,1236),GetDlgItem(hwnd,1237),GetDlgItem(hwnd,1238),GetDlgItem(hwnd,1239),
         GetDlgItem(hwnd,IDC_MODELS+2),GetDlgItem(hwnd,IDC_MODELS+3),GetDlgItem(hwnd,IDC_MODELS+4),GetDlgItem(hwnd,IDC_MODELS+5),GetDlgItem(hwnd,IDC_MODELS+6),GetDlgItem(hwnd,IDC_MODELS+7),GetDlgItem(hwnd,IDC_MODELS+8),GetDlgItem(hwnd,IDC_MODELS+9),GetDlgItem(hwnd,IDC_MODELS+10),GetDlgItem(hwnd,IDC_MODELS+11),GetDlgItem(hwnd,IDC_MODELS+12),GetDlgItem(hwnd,IDC_MODELS+13),GetDlgItem(hwnd,IDC_MODELS+14),
-        GetDlgItem(hwnd,1202),GetDlgItem(hwnd,1204),GetDlgItem(hwnd,1207),GetDlgItem(hwnd,1208),GetDlgItem(hwnd,1209),GetDlgItem(hwnd,1222),GetDlgItem(hwnd,1224),GetDlgItem(hwnd,1226),GetDlgItem(hwnd,1227),GetDlgItem(hwnd,1228),GetDlgItem(hwnd,1229),GetDlgItem(hwnd,1242),GetDlgItem(hwnd,1244),GetDlgItem(hwnd,1247),GetDlgItem(hwnd,1248),GetDlgItem(hwnd,1249),GetDlgItem(hwnd,1251),GetDlgItem(hwnd,1252),GetDlgItem(hwnd,1253),GetDlgItem(hwnd,1254),GetDlgItem(hwnd,1255),
+        GetDlgItem(hwnd,1202),GetDlgItem(hwnd,1204),GetDlgItem(hwnd,1207),GetDlgItem(hwnd,1208),GetDlgItem(hwnd,1209),GetDlgItem(hwnd,1222),GetDlgItem(hwnd,1224),GetDlgItem(hwnd,1226),GetDlgItem(hwnd,1227),GetDlgItem(hwnd,1228),GetDlgItem(hwnd,1229),GetDlgItem(hwnd,1242),GetDlgItem(hwnd,1244),GetDlgItem(hwnd,1247),GetDlgItem(hwnd,1248),GetDlgItem(hwnd,1249),GetDlgItem(hwnd,1251),GetDlgItem(hwnd,1252),GetDlgItem(hwnd,1253),GetDlgItem(hwnd,1254),GetDlgItem(hwnd,1255),GetDlgItem(hwnd,1256),GetDlgItem(hwnd,1246),GetDlgItem(hwnd,1257),GetDlgItem(hwnd,1258),GetDlgItem(hwnd,1259),
         g_corpus, GetDlgItem(hwnd,IDC_ADD), GetDlgItem(hwnd,IDC_REMOVE),
         GetDlgItem(hwnd,IDC_MODEL_PRESET),GetDlgItem(hwnd,IDC_BASIC_DEFAULTS),
         g_vocab,g_dim,g_layers,g_heads,g_ffn,g_max_seq,g_steps,g_resume,
@@ -3601,7 +3707,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             case 1237: case 1238: budget_plan(LOWORD(wp)==1238); return 0;
             case 1219: start_g6_utility(1219); return 0;
             case 1211: case 1212: case 1213: case 1217:
-            case 1207: case 1208: case 1209: case 1227: case 1228: case 1229: case 1247: case 1248: case 1249: case 1251: case 1252: case 1255:
+            case 1207: case 1208: case 1209: case 1227: case 1228: case 1229: case 1247: case 1248: case 1249: case 1251: case 1252: case 1255: case 1257: case 1258: case 1259:
                 start_research(LOWORD(wp)); return 0;
             case IDC_EXPANDED_VALIDATION: start_g6_utility(IDC_EXPANDED_VALIDATION); return 0;
             case IDC_RESUME_SEARCH: start_g6_utility(IDC_RESUME_SEARCH); return 0;
@@ -3738,6 +3844,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         g_chat_send_when_ready=FALSE;
         g_chat_mode=FALSE;
         set_running(FALSE);
+        if(was_research && pending_chart[0]) finish_chart(wp==0);
         if(was_research && library_pending[0]) {
             if(wp==0) select_library_run();
             library_pending[0]=0;
@@ -3988,6 +4095,25 @@ static int gui_self_test(HWND hwnd) {
     REQUIRE_GUI(test_option(L"--mode",L"rate-search") && test_option(L"--corpus",NULL));
     test_click(hwnd,1255);
     REQUIRE_GUI(test_option(L"--mode",L"curriculum") && test_option(L"--corpus",NULL));
+    REQUIRE_GUI(!test_option(L"--confirm-seeds",NULL));
+    SendDlgItemMessageW(hwnd,1256,BM_SETCHECK,BST_CHECKED,0);
+    test_click(hwnd,1251);
+    REQUIRE_GUI(test_option(L"--confirm-seeds",L"41"));
+    test_click(hwnd,1257);
+    REQUIRE_GUI(test_option(L"--mode",L"screen") && test_option(L"--train",NULL) &&
+        test_option(L"--verify-heldout",NULL) && !test_option(L"--corpus",NULL) && !test_option(L"--range-test",NULL));
+    SendDlgItemMessageW(hwnd,1253,BM_SETCHECK,BST_CHECKED,0);
+    test_click(hwnd,1257);
+    REQUIRE_GUI(test_option(L"--range-test",NULL) && test_option(L"--schedule",L"wsd"));
+    test_click(hwnd,1258);
+    REQUIRE_GUI(test_option(L"--mode",L"confirm") && test_option(L"--screen-summary",NULL) &&
+        !test_option(L"--steps",NULL) && !test_option(L"--confirm-seeds",NULL));
+    SetDlgItemTextW(hwnd,1246,L"41,41");
+    g_test_command[0]=0;
+    test_click(hwnd,1251);
+    REQUIRE_GUI(!g_test_command[0]);
+    SendDlgItemMessageW(hwnd,1256,BM_SETCHECK,BST_UNCHECKED,0);
+    SendDlgItemMessageW(hwnd,1253,BM_SETCHECK,BST_UNCHECKED,0);
     test_click(hwnd,1252);
     REQUIRE_GUI(test_option(L"--mode",L"practice"));
     test_click(hwnd,1213);
