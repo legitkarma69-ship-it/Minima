@@ -157,6 +157,40 @@ def run(exe, work):
             info=json.loads(Path(str(metrics)+".meta.json").read_bytes())
             assert info["model"]["max_seq"]==capacity and info["training"]["sequence_length"]==window
             assert checkpoint_dimensions(cp/"minima.model")["max_seq"]==capacity
+        if capacity==512:
+            parent_bytes=(cp/"minima.model").read_bytes()
+            tool=[sys.executable,ROOT/"tools/short_answers.py"]
+            common=["--exe",exe,"--threads","1","--checkpoint-dir",cp]
+            export=work/"ask"/"review.json"
+            subprocess.run(tool+["ask",*common,"--output",export.parent],check=True,cwd=work,timeout=180)
+            review=json.loads(export.read_bytes())
+            assert len(review["items"])==100 and all(item["correction"]=="" for item in review["items"])
+            raw=(export.parent/"original/answers.jsonl").read_text(encoding="utf8").splitlines()
+            assert len(raw)==100 and all(json.loads(line)["generated_tokens"]<=24 for line in raw)
+            def reject(name,source=cp):
+                path=work/(name+".json")
+                path.write_text(json.dumps(review),encoding="utf8")
+                proc=subprocess.run(tool+["fix","--exe",exe,"--checkpoint-dir",source,
+                    "--review",path,"--output",work/name],cwd=work,capture_output=True,timeout=60)
+                assert proc.returncode!=0 and not (work/name/"checkpoints").exists()
+            reject("blank-review")
+            review["items"][0]["correction"]="Loud."
+            review["items"][1]["correction"]="It breaks easily."
+            reject("wrong-parent",work/"ctx-128")
+            review["items"][0]["question"]+="?"
+            reject("changed-prompt")
+            review["items"][0]["question"]=review["items"][0]["question"][:-1]
+            returned=work/"corrected answers.json"
+            returned.write_text(json.dumps(review),encoding="utf8")
+            dest=work/"fixed"
+            subprocess.run(tool+["fix",*common,"--output",dest,"--review",returned,"--passes","2"],
+                           check=True,cwd=work,timeout=180)
+            outcome=json.loads((dest/"summary.json").read_bytes())
+            assert outcome["corrections"]==2 and outcome["training"]["updates"]==4
+            assert outcome["training"]["masked"]>0 and outcome["training"]["targets"]>0
+            assert len(json.loads((dest/"comparison.json").read_bytes()))==100
+            assert (dest/"checkpoints/minima.model").read_bytes()!=parent_bytes==(cp/"minima.model").read_bytes()
+            assert (dest/"checkpoints/minima.bpe").read_bytes()==(cp/"minima.bpe").read_bytes()
         if capacity>=1024:
             msg=b"Z"*(capacity-100)
             chat=subprocess.run(shape+["--resume","--chat","--evaluation-protocol","--sequence-length","8",

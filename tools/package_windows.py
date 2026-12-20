@@ -11,7 +11,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-TOOLS = ("cpu_observer", "trial_charts", "paired_trials", "budget_advisor", "data_workspace", "messages", "capability", "six_hour", "model_library", "research_lab", "behavior_lab", "evaluate_logic", "compare_runs", "benchmark_training",
+TOOLS = ("short_answers", "cpu_observer", "trial_charts", "paired_trials", "budget_advisor", "data_workspace", "messages", "capability", "six_hour", "model_library", "research_lab", "behavior_lab", "evaluate_logic", "compare_runs", "benchmark_training",
          "learning_lab", "experiment_report", "experiment_queue", "clip_lab", "expanded_validation", "staged_search")
 
 
@@ -30,6 +30,8 @@ def stage(destination):
     dataset = Path("data/evaluation/logic.jsonl")
     (destination / dataset.parent).mkdir(parents=True)
     shutil.copyfile(ROOT / dataset, destination / dataset)
+    bank = Path("data/evaluation/short_answers.txt")
+    shutil.copyfile(ROOT / bank, destination / bank)
     runtime = destination / "runtime"
     runtime.mkdir()
     base = Path(sys.base_prefix)
@@ -81,6 +83,7 @@ def smoke(destination, checkpoints):
             subprocess.run(cmd, cwd=root, env=env, check=True, timeout=180)
 
         run(python, "-c", "import " + ",".join(TOOLS))
+        run(python, "-c", "import short_answers; assert len(short_answers.questions())==100")
         run(release / "MinimaGUI.exe", "--self-test")
         history = root/"offline history"
         history.mkdir()

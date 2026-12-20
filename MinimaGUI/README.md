@@ -1,5 +1,14 @@
 # ProjectMinima Win32 desktop frontend
 
+## Ask 100 and fix short answers
+
+1. Choose the model on Training or use **Models → Use model**. Save a snapshot if you plan to keep training while someone reviews the answers.
+2. On **Fine-tune**, click **Ask 100**. Each prompt starts with an empty chat history and has a 24-token reply limit. The results folder opens when the run finishes. **Open practice folder** shows all sessions.
+3. Share only `review.json` with the reviewer. Ask them to edit only the `correction` strings and return the whole UTF-8 JSON file. Use a concise, single-line ideal answer, up to 512 UTF-8 bytes. Leave the field blank to skip a question. To reinforce a good answer, copy it into that field. Questions and answers must fit the saved context.
+4. With the same checkpoint selected, start with **Fix passes** set to 1 and **Learning rate** set to 0.00003. Click **Fix answers...** and select the returned JSON. Each pass applies one update per nonblank correction. The general Updates field does not apply. No training corpus is required.
+5. Read `comparison.json` for all 100 before and after responses. In `summary.json`, practice matches ignore capitalization and whitespace. They measure recall of the corrections. The separate ten-question loss is a small diagnostic. Run G5 on both models to assess transfer.
+6. To try the new model, choose the fix folder's `checkpoints/minima.model` in **Models → Choose model → Use model**. The parent is unchanged and remains selected until you switch. The candidate has its own fine-tuning optimizer and step counter. Keep the parent for resuming pretraining.
+
 ## Reviewing a completed run
 
 1. Check the training log for validation trends, clipping and remaining steps. The metrics report JSON includes per-source loss changes and progress per million source targets. A plateau warning compares two groups of three fresh readings with a 0.001 nat tolerance.

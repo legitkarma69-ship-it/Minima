@@ -14,6 +14,19 @@ The long-term objective is to build the best practical model-training software w
 
 **ProjectMinima's training software remains the engineering priority.** The 2,115,264-parameter Release experiment completed 100,000 optimizer steps with Batch 4, Accum 1 and Seq 128. It processed 51.2 million targets, with final sampled validation loss 4.6138 and perplexity 100.86. The earlier 819,840-parameter Debug experiment used a different architecture. Preserve the completed checkpoint and its tokenizer together. Run [accumulation comparisons](#gradient-accumulation-b10) in separate directories on fresh schedules or matching checkpoints with steps remaining. Substantive successor-model development remains subject to the readiness gate.
 
+### Short-answer practice
+
+[Ask 100 and Fix answers](MinimaGUI/README.md#ask-100-and-fix-short-answers) on Fine-tune uses [a separate practice list](data/evaluation/short_answers.txt). The GUI runs locally. Reviewers only need `review.json`. Generated answers and blank corrections never become targets automatically. The tool checks the complete review against its original questions and model fingerprints, stages a copy, trains only on the supplied answers and EOS with masked prompts, then retests all 100 questions. No candidate is automatically promoted.
+
+For the CLI, use separate output directories and the same parent for both commands.
+
+```powershell
+python tools/short_answers.py ask --exe x64/Release/Minima.exe --checkpoint-dir checkpoints --output runs/short_answers/ask-01
+python tools/short_answers.py fix --exe x64/Release/Minima.exe --checkpoint-dir checkpoints --output runs/short_answers/fix-01 --review corrected.json --passes 1 --lr 0.00003
+```
+
+Use 1–10 passes. Each pass shuffles the selected corrections deterministically. The candidate gets a fresh AdamW optimizer with a constant rate and global clipping at 1.0. Practice results stay separate from G5.
+
 ### Changing training windows
 
 Use [Training window](MinimaGUI/README.md#train-on-longer-sequences) to trade batch size for longer sequences while keeping the number of targets per update fixed. No preset change is needed. For a 512-context model training at 4 × 128, add `--resume --window-from 128 --batch-size 2 --sequence-length 256` to the same training inputs for one segment. To advance from 2 × 256 to 1 × 512 use `--resume --window-from 256 --batch-size 1 --sequence-length 512`. Omit `--window-from` on subsequent unchanged resumes. Choose fresh metrics paths for each segment.

@@ -47,6 +47,8 @@ static BOOL CALLBACK apply_page_visibility(HWND child, LPARAM page_parameter) {
     BOOL visible;
     if (child == g_status_bar)
         visible = TRUE;
+    else if (GetDlgCtrlID(child)>=IDC_ASK_100 && GetDlgCtrlID(child)<=IDC_PRACTICE_NOTE)
+        visible=page==8;
     else if (GetDlgCtrlID(child)>=IDC_DATA_LAB && GetDlgCtrlID(child)<IDC_MODELS+20)
         visible=page==6+(GetDlgCtrlID(child)-IDC_DATA_LAB)/20;
     else if (page == 0)
@@ -131,7 +133,7 @@ void gui_layout_layout_controls(HWND hwnd) {
     if (client.right<=0 || client.bottom<=0) return;
     arranging=TRUE;
     // A smaller laptop work area can still reach every control at high scaling.
-    static const int page_heights[]={688,550,310,330,240,704,590,610,640,490};
+    static const int page_heights[]={688,550,310,330,240,704,590,610,732,490};
     const int min_width=scale_px(952), min_height=scale_px(page_heights[g_active_page]);
     for (int pass=0;pass<3;++pass) {
         offset_x=scroll_range(hwnd,SB_HORZ,min_width,client.right,offset_x);
@@ -166,6 +168,13 @@ void gui_layout_layout_controls(HWND hwnd) {
             place(control,pad+scale_px(x),scale_px(y),scale_px(w),scale_px(h));
         }
     } else if (g_active_page>=6) {
+        if(g_active_page==8) {
+            for(int i=0;i<3;i++)
+                place(GetDlgItem(hwnd,IDC_ASK_100+i),pad+scale_px(24+216*i),scale_px(104),scale_px(202),scale_px(34));
+            place(GetDlgItem(hwnd,IDC_FIX_PASSES_LABEL),pad+scale_px(678),scale_px(111),scale_px(110),scale_px(24));
+            place(GetDlgItem(hwnd,IDC_FIX_PASSES),pad+scale_px(792),scale_px(106),scale_px(78),scale_px(28));
+            place(GetDlgItem(hwnd,IDC_PRACTICE_NOTE),pad+scale_px(24),scale_px(149),scale_px(870),scale_px(46));
+        }
         int base=IDC_DATA_LAB+20*(g_active_page-6);
         for(int i=0;i<20;i++) {
             HWND control=GetDlgItem(hwnd,base+i);
@@ -201,6 +210,7 @@ void gui_layout_layout_controls(HWND hwnd) {
                 else if(i<19) { x=24+285*(i-17); y=466; w=270; h=36; }
                 else { y=520; h=44; }
             }
+            if(g_active_page==8 && i>0) y+=92;
             place(control,pad+scale_px(x),scale_px(y),scale_px(w),scale_px(h));
         }
     }

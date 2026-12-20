@@ -752,6 +752,7 @@ static void set_running(BOOL running) {
     EnableWindow(GetDlgItem(g_window,IDC_CPU_BACKEND_SELECT),!running);
     EnableWindow(GetDlgItem(g_window,IDC_TOURNAMENT),!running);
     EnableWindow(GetDlgItem(g_window,IDC_ADAPTIVE),!running);
+    for(int id=IDC_ASK_100;id<=IDC_FIX_PASSES;id++) EnableWindow(GetDlgItem(g_window,id),!running);
     for(int id=IDC_DATA_LAB;id<IDC_MODELS+20;id++)
         if(GetDlgItem(g_window,id)) EnableWindow(GetDlgItem(g_window,id),!running);
     EnableWindow(GetDlgItem(g_window,IDC_CPU_TUNE),!running);
@@ -2405,9 +2406,52 @@ static BOOL trial_file(wchar_t* path, const wchar_t* title, BOOL json) {
     path[0]=0;
     dialog.lStructSize=sizeof(dialog); dialog.hwndOwner=g_window;
     dialog.lpstrTitle=title; dialog.lpstrFile=path; dialog.nMaxFile=MAX_PATH;
-    dialog.lpstrFilter=json?L"Screen summary\0*.json\0":L"Held-out text\0*.txt\0";
+    dialog.lpstrFilter=json?L"JSON file\0*.json\0":L"Held-out text\0*.txt\0";
     dialog.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST;
     return GetOpenFileNameW(&dialog);
+}
+
+static wchar_t practice_pending[MAX_PATH];
+
+static void short_practice(int id) {
+    if(InterlockedCompareExchange(&g_running,0,0)) return;
+    wchar_t root[MAX_PATH],folder[MAX_PATH],output[MAX_PATH],script[MAX_PATH],source[MAX_PATH];
+    wchar_t command[8192],review[MAX_PATH];
+    const BOOL fix=id==IDC_FIX_ANSWERS;
+    if(!repository_root_path(root,_countof(root)) ||
+       _snwprintf_s(folder,_countof(folder),_TRUNCATE,L"%s\\runs\\short_answers",root)<0) return;
+    if(id==IDC_OPEN_PRACTICE) {
+        if((INT_PTR)ShellExecuteW(g_window,L"open",folder,NULL,NULL,SW_SHOWNORMAL)<=32)
+            MessageBoxW(g_window,L"Use Ask 100 first.",L"Short answers",MB_ICONINFORMATION);
+        return;
+    }
+    if(!selected_checkpoint_directory(source,_countof(source)) ||
+       _snwprintf_s(script,_countof(script),_TRUNCATE,L"%s\\tools\\short_answers.py",root)<0 ||
+       _snwprintf_s(output,_countof(output),_TRUNCATE,L"%s\\%s-%lu-%llu",folder,fix?L"fix":L"ask",
+            (unsigned long)GetCurrentProcessId(),(unsigned long long)GetTickCount64())<0 ||
+       wcslen(output)>MAX_PATH-65 || !python_command(root,command,_countof(command))) goto invalid;
+    const wchar_t* args[]={script,fix?L"fix":L"ask",L"--exe",g_engine_path,
+                            L"--checkpoint-dir",source,L"--output",output};
+    for(int i=0;i<(int)_countof(args);i++)
+        if(!append_argument(command,_countof(command),args[i])) goto invalid;
+    if(!append_option(command,_countof(command),L"--threads",g_threads) ||
+       !append_option(command,_countof(command),L"--memory",g_arena_budget)) goto invalid;
+    if(fix) {
+        DWORD passes=0;
+        if(!read_bounded_integer(GetDlgItem(g_window,IDC_FIX_PASSES),10,&passes) || !passes ||
+           !append_option(command,_countof(command),L"--passes",GetDlgItem(g_window,IDC_FIX_PASSES)) ||
+           !append_option(command,_countof(command),L"--lr",GetDlgItem(g_window,1244))) goto invalid;
+        if(!trial_file(review,L"Choose the returned JSON with filled correction fields",TRUE)) return;
+        if(!append_argument(command,_countof(command),L"--review") ||
+           !append_argument(command,_countof(command),review)) goto invalid;
+    }
+    if(g_gui_self_test) { wcscpy_s(g_test_command,_countof(g_test_command),command); return; }
+    append_log(L"Short answers folder: "); append_log(output); append_log(L"\r\n");
+    start_python_experiment(command,_countof(command),root,12);
+    if(g_research_mode) wcscpy_s(practice_pending,_countof(practice_pending),output);
+    return;
+invalid:
+    if(!g_gui_self_test) MessageBoxW(g_window,L"Check checkpoint, paths, threads, memory, learning rate and passes (1 to 10).",L"Short answers",MB_ICONWARNING);
 }
 
 static int trial_seeds(wchar_t* command,size_t capacity,int id) {
@@ -3221,7 +3265,7 @@ static void populate_model_presets(HWND hwnd) {
 
 typedef struct { int id; const wchar_t* value; } ToolDefault;
 static const ToolDefault preset_tools[] = {
-    {1216,L"2048"},{1232,L"0"},{1234,L"0"},{1236,L"0"},
+    {IDC_FIX_PASSES,L"1"},{1216,L"2048"},{1232,L"0"},{1234,L"0"},{1236,L"0"},
     {1202,L"100"},{1204,L"512,1024,2048,4096"},{1222,L"100"},{1224,L""},{1226,L"60"},
     {1242,L"100"},{1244,L"0.00003"},{1246,L"41,42,43,44,45,46"},
     {IDC_EXTEND_STEPS,L"0"}, {IDC_EXTEND_PERCENT,L"10"}, {IDC_LIMIT_MINUTES,L"0"},
@@ -3389,6 +3433,14 @@ static void create_controls(HWND hwnd) {
         if(edit) SendMessageW(control,EM_SETLIMITTEXT,i==2?MAX_PATH-1:79,0);
         if(i==2) SendMessageW(control,EM_SETCUEBANNER,TRUE,(LPARAM)L"Current Training checkpoint");
     }
+    const wchar_t* practice[]={L"Ask 100",L"Fix answers...",L"Open practice folder",L"Fix passes",L"1",
+        L"Share review.json for correction. Fix trains a separate copy on each filled correction once per pass, then asks again. Blank corrections are skipped. Uses Learning rate below. Updates applies to other experiments."};
+    for(int i=0;i<(int)_countof(practice);i++) {
+        CreateWindowExW(i==4?WS_EX_CLIENTEDGE:0,i<3?L"BUTTON":i==4?L"EDIT":L"STATIC",practice[i],
+            WS_CHILD|(i<3?WS_TABSTOP:i==4?(WS_TABSTOP|ES_NUMBER):SS_LEFT),
+            0,0,1,1,hwnd,(HMENU)(INT_PTR)(IDC_ASK_100+i),NULL,NULL);
+    }
+    SendDlgItemMessageW(hwnd,IDC_FIX_PASSES,EM_SETLIMITTEXT,2,0);
     static const wchar_t* research[3][20]={
         {L"Analyze the files selected on Training or compare BPE vocabularies on the same held-out bytes.",
          L"Steps per data trial",L"100",L"Vocabulary sizes",L"512,1024,2048,4096",NULL,NULL,
@@ -3814,6 +3866,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 library_action(LOWORD(wp)); return 0;
             }
             switch (LOWORD(wp)) {
+            case IDC_ASK_100: case IDC_FIX_ANSWERS: case IDC_OPEN_PRACTICE: short_practice(LOWORD(wp)); return 0;
             case IDC_PREFLIGHT: start_engine_mode(FALSE,FALSE,TRUE,FALSE); return 0;
             case IDC_DIAGNOSTICS: start_engine_mode(FALSE,FALSE,FALSE,TRUE); return 0;
             case IDC_LEARNING_LAB: start_learning_lab(); return 0;
@@ -3962,6 +4015,10 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         g_chat_send_when_ready=FALSE;
         g_chat_mode=FALSE;
         set_running(FALSE);
+        if(was_research && practice_pending[0]) {
+            if(wp==0) ShellExecuteW(hwnd,L"open",practice_pending,NULL,NULL,SW_SHOWNORMAL);
+            practice_pending[0]=0;
+        }
         if(was_research && pending_chart[0]) finish_chart(wp==0);
         if(was_research && library_pending[0]) {
             if(wp==0) select_library_run();
@@ -4200,6 +4257,12 @@ static int gui_self_test(HWND hwnd) {
         REQUIRE_GUI(wcsstr(g_test_command,L"model_library.py") && test_option(L"--root",NULL) &&
             test_option(j==12?L"--bundle":L"--source",NULL));
     }
+    g_test_command[0]=0;test_click(hwnd,IDC_ASK_100);
+    REQUIRE_GUI(wcsstr(g_test_command,L"short_answers.py") && test_option(L"ask",NULL) &&
+                test_option(L"--checkpoint-dir",NULL) && !test_option(L"--corpus",NULL));
+    g_test_command[0]=0;test_click(hwnd,IDC_FIX_ANSWERS);
+    REQUIRE_GUI(test_option(L"fix",NULL) && test_option(L"--review",NULL) &&
+                test_option(L"--passes",L"1") && test_option(L"--lr",L"0.00003"));
     const int jobs[]={1207,1208,1227,1228,1247,1211,1212};
     const wchar_t* modes[]={L"corpus",L"tokenizer",L"architecture",L"advisor",L"assistant",L"prepare",L"mixture"};
     for(int j=0;j<7;j++) {
@@ -4291,6 +4354,8 @@ static int gui_self_test(HWND hwnd) {
         gui_layout_select_main_page(hwnd,page);
         if(page==1) set_advanced_expanded(hwnd,TRUE);
         REQUIRE_GUI(((GetWindowLongPtrW(g_compare_runs_button,GWL_STYLE)&WS_VISIBLE)!=0)==(page==4));
+        for(int id=IDC_ASK_100;id<=IDC_PRACTICE_NOTE;id++)
+            REQUIRE_GUI(((GetWindowLongPtrW(GetDlgItem(hwnd,id),GWL_STYLE)&WS_VISIBLE)!=0)==(page==8));
         REQUIRE_GUI(((GetWindowLongPtrW(g_lab_prompt,GWL_STYLE)&WS_VISIBLE)!=0)==(page==2));
         REQUIRE_GUI(((GetWindowLongPtrW(GetDlgItem(hwnd,IDC_PREFLIGHT),GWL_STYLE)&WS_VISIBLE)!=0)==(page==5));
         REQUIRE_GUI(((GetWindowLongPtrW(g_grad_clip,GWL_STYLE)&WS_VISIBLE)!=0)==(page==1));
