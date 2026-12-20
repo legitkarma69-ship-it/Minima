@@ -80,6 +80,7 @@ static BOOL g_tokenizer_rebuild_mode;
 static BOOL g_preflight_mode, g_diagnostics_mode, g_learning_lab_mode, g_research_mode, g_g6_mode, g_g7_mode, g_queue_running;
 static wchar_t g_queue_cancel_path[MAX_PATH];
 static BOOL g_gui_self_test;
+static DWORD g_window_from; // One verified transition on the next training resume.
 static wchar_t g_test_command[32768];
 static HWND g_lab_prompt;
 static BOOL g_use_saved_tokenizer;
@@ -538,9 +539,55 @@ static void normalize_fresh_context(void) {
     }
 }
 
+static void select_training_window(HWND hwnd, DWORD length) {
+    if(InterlockedCompareExchange(&g_running,0,0)) return;
+    const BOOL resume=SendMessageW(g_resume,BM_GETCHECK,0,0)==BST_CHECKED;
+    DWORD context=0, batch=0, sequence=0, accum=0;
+    if(!read_bounded_integer(g_max_seq,MODEL_MAX_SEQ_LIMIT,&context) || context<MODEL_MIN_SEQ ||
+       !read_bounded_integer(g_sequence_length,MODEL_MAX_SEQ_LIMIT,&sequence) || sequence<8 ||
+       !read_bounded_integer(g_batch_size,16,&batch) || !batch ||
+       !read_bounded_integer(g_accumulation_steps,64,&accum) || !accum) {
+        if(!g_gui_self_test) MessageBoxW(hwnd,L"Check context, sequence length, batch and accumulation.",L"Training window",MB_ICONWARNING);
+        return;
+    }
+    if(resume && length>context) {
+        if(!g_gui_self_test) MessageBoxW(hwnd,L"This window exceeds the selected context. Use Shift + Fork and select on Models to expand a copy first.",L"Training window",MB_ICONINFORMATION);
+        return;
+    }
+    if(length==sequence) return;
+    const DWORD targets=batch*sequence;
+    DWORD next=targets/length;
+    const BOOL exact=targets%length==0 && next>=1 && next<=16;
+    if(resume && !exact) {
+        if(!g_gui_self_test) MessageBoxW(hwnd,L"No batch size from 1 to 16 preserves the current targets per update. Choose another window or edit the fields manually for a different workload.",L"Training window",MB_ICONINFORMATION);
+        return;
+    }
+    if(!exact) next=max(1u,min(16u,(targets+length/2)/length));
+    wchar_t note[512];
+    swprintf_s(note,_countof(note),L"Batch %lu x %lu tokens to batch %lu x %lu tokens. Accumulation %lu. Targets per update %lu to %lu.\\r\\n%s",
+        batch,sequence,next,length,accum,targets*accum,next*length*accum,
+        resume?L"Start will verify the original training inputs. Validation windows and sampling will change. Use a fork to preserve the original run.":
+        length>context?L"Fresh model context will increase to fit. Run resource preflight before training.":
+        L"Run resource preflight to check memory for this window.");
+    if(!g_gui_self_test && (resume || !exact || length>context) &&
+       MessageBoxW(hwnd,note,L"Apply training window?",MB_YESNO|MB_ICONQUESTION)!=IDYES) return;
+    if(resume && !g_window_from) g_window_from=sequence;
+    if(length==g_window_from || !resume) g_window_from=0;
+    if(resume) SendDlgItemMessageW(hwnd,IDC_ALLOW_CHANGE,BM_SETCHECK,BST_UNCHECKED,0);
+    wchar_t field[16];
+    swprintf_s(field,_countof(field),L"%lu",length);
+    if(length>context) SetWindowTextW(g_max_seq,field);
+    SetWindowTextW(g_sequence_length,field);
+    swprintf_s(field,_countof(field),L"%lu",next);
+    SetWindowTextW(g_batch_size,field);
+    append_log(note);
+    append_log(L"\\r\\n");
+}
+
 static void update_fresh_only_controls(void) {
     BOOL fresh=SendMessageW(g_resume,BM_GETCHECK,0,0)!=BST_CHECKED;
     BOOL enabled=!InterlockedCompareExchange(&g_running,0,0) && fresh;
+    if(fresh) g_window_from=0;
     if(enabled) normalize_fresh_context();
     EnableWindow(g_max_seq,enabled);
     EnableWindow(g_seed,enabled);
@@ -700,6 +747,7 @@ static void set_running(BOOL running) {
     EnableWindow(GetDlgItem(g_window,IDC_REBUILD_TOKENIZER),!running);
     EnableWindow(GetDlgItem(g_window,IDC_AUTO_SETTINGS),!running);
     EnableWindow(GetDlgItem(g_window,IDC_BASIC_DEFAULTS),!running);
+    for(int i=0;i<WINDOW_CHOICES;i++) EnableWindow(GetDlgItem(g_window,IDC_WINDOW_FIRST+i),!running);
     EnableWindow(GetDlgItem(g_window,IDC_MODEL_PRESET),!running);
     EnableWindow(GetDlgItem(g_window,IDC_CPU_BACKEND_SELECT),!running);
     EnableWindow(GetDlgItem(g_window,IDC_TOURNAMENT),!running);
@@ -1677,6 +1725,10 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
         if (!g_gui_self_test) MessageBoxW(g_window,L"Use 0 for ordinary resume, or at least 2 extra steps with a peak of 1-100 percent. Leave intentional input change off.",L"Schedule extension",MB_ICONWARNING);
         return;
     }
+    if(training && resume && g_window_from && (extension || allow_change)) {
+        if(!g_gui_self_test) MessageBoxW(g_window,L"Apply the window change separately from schedule extension or other input changes.",L"Training window",MB_ICONWARNING);
+        return;
+    }
     if (allow_change && !g_gui_self_test && MessageBoxW(g_window,L"Continue from saved optimizer/RNG state with changed training inputs? This is not an equivalent resume.",L"Intentional training change",MB_YESNO|MB_ICONWARNING)!=IDYES) return;
     wchar_t command[32768];
     if(chat_mode){
@@ -1757,6 +1809,12 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
             wcscat_s(command,_countof(command),L" --profile-kernels");
         if(!preflight && SendDlgItemMessageW(g_window,IDC_LEARNING_BASELINE,BM_GETCHECK,0,0)==BST_CHECKED)
             wcscat_s(command,_countof(command),L" --learning-baseline");
+        if(training && resume && g_window_from) {
+            wchar_t original[16];
+            swprintf_s(original,_countof(original),L"%lu",g_window_from);
+            if(!append_argument(command,_countof(command),L"--window-from") ||
+               !append_argument(command,_countof(command),original)) return;
+        }
         if(allow_change)wcscat_s(command,_countof(command),L" --allow-training-change");
         DWORD checkpoint_retention = 3;
         if (!read_bounded_integer(g_checkpoint_retention, 20, &checkpoint_retention)) {
@@ -2241,6 +2299,7 @@ static void select_library_run(void) {
     SetWindowTextW(g_checkpoint_directory,library_pending);
     _snwprintf_s(path,_countof(path),_TRUNCATE,L"%s\\metrics.csv",library_pending);
     SetWindowTextW(g_metrics_file,path);
+    g_window_from=0;
     SendMessageW(g_resume,BM_SETCHECK,library_fresh?BST_UNCHECKED:BST_CHECKED,0);
     SendDlgItemMessageW(g_window,IDC_ALLOW_CHANGE,BM_SETCHECK,BST_UNCHECKED,0);
     SetDlgItemTextW(g_window,IDC_EXTEND_STEPS,L"0");
@@ -3273,6 +3332,12 @@ static void create_controls(HWND hwnd) {
     page_controls.compare_runs_button = &g_compare_runs_button;
     gui_pages_create_content(hwnd, &page_controls, register_advanced_control);
     populate_model_presets(hwnd);
+    CreateWindowW(L"STATIC",L"Training window",WS_CHILD|WS_VISIBLE|SS_LEFT,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_WINDOW_LABEL,NULL,NULL);
+    for(int i=0;i<WINDOW_CHOICES;i++) {
+        wchar_t caption[16];
+        swprintf_s(caption,_countof(caption),L"%u",128u<<i);
+        CreateWindowW(L"BUTTON",caption,WS_CHILD|WS_VISIBLE|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)(IDC_WINDOW_FIRST+i),NULL,NULL);
+    }
     CreateWindowW(L"BUTTON",L"Experiment tools",WS_CHILD|BS_GROUPBOX,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_TOOLS_GROUP,NULL,NULL);
     CreateWindowW(L"STATIC",L"Use Training and Advanced settings. Diagnostics may repair the primary checkpoint. Results appear in Logs.",WS_CHILD|SS_LEFT,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_TOOLS_NOTE,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Resource preflight",WS_CHILD|WS_TABSTOP,0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_PREFLIGHT,NULL,NULL);
@@ -3481,6 +3546,8 @@ static void create_controls(HWND hwnd) {
         add_tooltip(g_batch_size, L"Sequences in each microbatch. Validation uses this batch size too.");
         add_tooltip(g_accumulation_steps, L"Microbatches per optimizer update (1-64). Targets per update = Batch x Seq x Accum. Higher values increase time per step.");
         add_tooltip(g_max_seq, L"Fresh model capacity, 512 to 2048 tokens. Resume and chat use the saved context. Set Sequence length separately to train on longer windows.");
+        for(int i=0;i<WINDOW_CHOICES;i++)
+            add_tooltip(GetDlgItem(hwnd,IDC_WINDOW_FIRST+i),L"Set tokens per sequence and rebalance batch size. Check Resume first to preserve the checkpoint workload.");
         add_tooltip(g_sequence_length, L"Number of tokens processed per sequence. Must not exceed model context length.");
         add_tooltip(g_lr, L"Base learning rate. The cosine or constant schedule is applied to this value.");
         add_tooltip(g_warmup, L"Number of initial optimizer steps used for linear learning-rate warmup.");
@@ -3739,6 +3806,10 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         break;
     case WM_COMMAND:
         if (HIWORD(wp)==BN_CLICKED && lp) {
+            if(LOWORD(wp)>=IDC_WINDOW_FIRST && LOWORD(wp)<IDC_WINDOW_FIRST+WINDOW_CHOICES) {
+                select_training_window(hwnd,128u<<(LOWORD(wp)-IDC_WINDOW_FIRST));
+                return 0;
+            }
             if(LOWORD(wp)>=IDC_MODELS+4 && LOWORD(wp)<=IDC_MODELS+14) {
                 library_action(LOWORD(wp)); return 0;
             }
@@ -3865,6 +3936,9 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         g_queue_cancel_path[0]=0;
         SetWindowTextW(GetDlgItem(hwnd, IDC_CHAT_STOP), L"Stop generation");
         update_resource_monitor();
+        if(wp==0 && !was_evaluation && !was_learning_lab && !was_research && !was_g6 && !was_g7 &&
+           !g_tokenizer_rebuild_mode && !g_preflight_mode && !g_diagnostics_mode && !g_chat_mode)
+            g_window_from=0;
         if(wp==0 && g_tokenizer_rebuild_mode) {
             g_use_saved_tokenizer=TRUE; remember_prebuilt_tokenizer_settings();
             SendMessageW(g_resume, BM_SETCHECK, BST_UNCHECKED, 0);
@@ -4196,7 +4270,15 @@ static int gui_self_test(HWND hwnd) {
     test_click(hwnd,IDC_START);
     REQUIRE_GUI(test_option(L"--accumulation-steps",L"3"));
     REQUIRE_GUI(test_option(L"--max-seq",L"1024") && test_option(L"--sequence-length",L"128"));
-    SetWindowTextW(g_max_seq,L"2048");
+    test_click(hwnd,IDC_WINDOW_FIRST+1);
+    REQUIRE_GUI(test_field_equals(g_batch_size,L"2") && test_field_equals(g_sequence_length,L"256"));
+    test_click(hwnd,IDC_WINDOW_FIRST+2);
+    REQUIRE_GUI(test_field_equals(g_batch_size,L"1") && test_field_equals(g_sequence_length,L"512"));
+    test_click(hwnd,IDC_WINDOW_FIRST+3);
+    test_click(hwnd,IDC_WINDOW_FIRST+4);
+    REQUIRE_GUI(test_field_equals(g_max_seq,L"2048") && test_field_equals(g_accumulation_steps,L"3"));
+    g_test_command[0]=0;test_click(hwnd,IDC_PREFLIGHT);
+    REQUIRE_GUI(test_option(L"--sequence-length",L"2048") && !test_option(L"--window-from",NULL));
     SetWindowTextW(g_sequence_length,L"768");
     g_test_command[0]=0;
     test_click(hwnd,IDC_PREFLIGHT);
@@ -4337,6 +4419,20 @@ static int gui_self_test(HWND hwnd) {
     SendDlgItemMessageW(hwnd,IDC_LEARNING_BASELINE,BM_SETCHECK,BST_UNCHECKED,0);
     SendDlgItemMessageW(hwnd,IDC_RESUME,BM_SETCHECK,BST_CHECKED,0);test_click(hwnd,IDC_RESUME);
     REQUIRE_GUI(!IsWindowEnabled(g_lr) && IsWindowEnabled(GetDlgItem(hwnd,IDC_ALLOW_CHANGE)));
+    SetWindowTextW(g_max_seq,L"512");
+    SetWindowTextW(g_batch_size,L"4");
+    SetWindowTextW(g_sequence_length,L"128");
+    for(int i=1;i<=2;i++) {
+        test_click(hwnd,IDC_WINDOW_FIRST+i);
+        g_test_command[0]=0;test_click(hwnd,IDC_START);
+        REQUIRE_GUI(test_option(L"--window-from",L"128") && test_option(L"--resume",NULL) &&
+                    test_option(L"--batch-size",i==1?L"2":L"1") &&
+                    test_option(L"--sequence-length",i==1?L"256":L"512") && !test_option(L"--allow-training-change",NULL));
+    }
+    test_click(hwnd,IDC_WINDOW_FIRST+3);
+    REQUIRE_GUI(test_field_equals(g_sequence_length,L"512"));
+    test_click(hwnd,IDC_WINDOW_FIRST);
+    REQUIRE_GUI(!g_window_from && test_field_equals(g_batch_size,L"4"));
     SetDlgItemTextW(hwnd,IDC_EXTEND_STEPS,L"1000000");
     g_test_command[0]=0;test_click(hwnd,IDC_START);
     REQUIRE_GUI(test_option(L"--extend-schedule",L"1000000") && test_option(L"--extension-percent",L"10") &&

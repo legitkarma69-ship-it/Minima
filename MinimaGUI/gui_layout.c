@@ -222,6 +222,12 @@ void gui_layout_layout_controls(HWND hwnd) {
             place(g_training_fields[i].label,x,y,cell-gap,scale_px(20));
             place(g_training_fields[i].input,x,y+scale_px(22),cell-gap,scale_px(26));
         }
+        const int row_x=pad+scale_px(14), label_w=scale_px(126), spacing=scale_px(6);
+        const int window_w=(left_w-scale_px(28)-label_w)/WINDOW_CHOICES;
+        place(GetDlgItem(hwnd,IDC_WINDOW_LABEL),row_x,work_top+scale_px(384),label_w,scale_px(22));
+        for(int i=0;i<WINDOW_CHOICES;i++)
+            place(GetDlgItem(hwnd,IDC_WINDOW_FIRST+i),row_x+label_w+i*window_w,
+                  work_top+scale_px(378),window_w-spacing,scale_px(30));
         place(GetDlgItem(hwnd,IDC_RESUME),pad+scale_px(14),work_top+scale_px(338),left_w-scale_px(28),scale_px(26));
     }
     if (g_active_page==1) {

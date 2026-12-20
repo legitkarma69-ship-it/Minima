@@ -75,6 +75,33 @@ def main():
             else:
                 assert proc.returncode == 0, proc.stdout[-3000:]
             return proc.stdout
+        # A window transition must verify the entire old training identity.
+        windows=root/"long-windows"
+        windows.mkdir()
+        long_base=[str(exe),"--threads","1","--vocab-size","300","--dim","32","--layers","1",
+                   "--heads","4","--ffn-dim","64","--warmup","1","--validation-batches","1",
+                   "--checkpoint-dir",str(windows),"--steps","2","--tokenizer-sample-bytes","8192"]
+        run(long_base+["--max-seq","512","--batch-size","4","--sequence-length","128",
+                       "--total-steps","8","--metrics","win128.csv",str(corpus)])
+        digest=sha256(windows/"minima.model")
+        for tag,old,batch,seq,extra,error in [
+                ("clip",128,2,256,["--grad-clip","2"],"Window change rejected"),
+                ("count",128,1,256,[],"Window change rejected"),
+                ("wrong",64,2,256,[],"Window change rejected"),
+                ("accum",128,2,256,["--accumulation-steps","2"],"Window change rejected"),
+                ("capacity",128,1,1024,[],"sequence length cannot exceed model context"),
+                ("override",128,2,256,["--allow-training-change"],"--window-from requires")]:
+            run(long_base+["--resume","--window-from",str(old),"--batch-size",str(batch),"--sequence-length",str(seq),
+                           "--metrics",tag+"-reject.csv",*extra,str(corpus)],error)
+            assert sha256(windows/"minima.model")==digest
+        for old,seq,batch,step in [(128,256,2,4),(256,512,1,6),(512,512,1,8)]:
+            transition=["--window-from",str(old)] if old!=seq else []
+            log=run(long_base+["--resume",*transition,"--batch-size",str(batch),"--sequence-length",str(seq),
+                               "--metrics",f"window-{step}.csv",str(corpus)])
+            assert ("Verified training window change" in log)==bool(transition)
+            report=json.loads((root/f"window-{step}.csv.report.json").read_bytes())
+            assert report["final_step"]==step and report["counted_targets"]==step*512
+            assert f"prefix positions: {seq}" in log and "Checkpoint round-trip: PASS" in log
         run(base+["--steps", "3", "--total-steps", "3", str(corpus)])
         def inventory():
             return {f.name:sha256(f) for f in source.iterdir() if f.is_file()}

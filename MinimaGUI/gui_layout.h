@@ -170,5 +170,7 @@ extern HWND g_status_bar;
 #define IDC_CPU_TUNE 1142
 #define IDC_TOURNAMENT 1143
 #define IDC_ADAPTIVE 1144
+#define IDC_WINDOW_LABEL 1145
+#define IDC_WINDOW_FIRST 1146
+#define WINDOW_CHOICES 5
 #endif
-

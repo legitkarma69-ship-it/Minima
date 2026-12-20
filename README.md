@@ -14,6 +14,12 @@ The long-term objective is to build the best practical model-training software w
 
 **ProjectMinima's training software remains the engineering priority.** The 2,115,264-parameter Release experiment completed 100,000 optimizer steps with Batch 4, Accum 1 and Seq 128. It processed 51.2 million targets, with final sampled validation loss 4.6138 and perplexity 100.86. The earlier 819,840-parameter Debug experiment used a different architecture. Preserve the completed checkpoint and its tokenizer together. Run [accumulation comparisons](#gradient-accumulation-b10) in separate directories on fresh schedules or matching checkpoints with steps remaining. Substantive successor-model development remains subject to the readiness gate.
 
+### Changing training windows
+
+Use [Training window](MinimaGUI/README.md#train-on-longer-sequences) to trade batch size for longer sequences while keeping the number of targets per update fixed. No preset change is needed. For a 512-context model training at 4 × 128, add `--resume --window-from 128 --batch-size 2 --sequence-length 256` to the same training inputs for one segment. To advance from 2 × 256 to 1 × 512 use `--resume --window-from 256 --batch-size 1 --sequence-length 512`. Omit `--window-from` on subsequent unchanged resumes. Choose fresh metrics paths for each segment.
+
+The engine derives the old batch size from the shared microbatch token count, verifies the original training identity and requires a valid primary checkpoint. This transition preserves the schedule, optimizer, RNG state and lifetime accounting. Source counters and adaptive gradient history restart on an identity change. Window sampling and validation differ across lengths. Compare model quality on a shared evaluation set. The transition cannot be combined with schedule extension, a general input override or a change in accumulation.
+
 ### After a training segment
 
 The engine prints continuation advice and writes `continuation` and `source_progress` in the metrics report JSON. It compares the median of the previous three fresh validation losses with the latest three. A change within ±0.001 nats counts as a possible plateau. Fewer than six fresh readings gives insufficient evidence. Cached rows and the optional pre-training baseline are excluded. The report shows remaining updates and flags clipping on at least 90% of updates for comparison. These heuristics never stop a run, extend a schedule or change settings.

@@ -63,7 +63,7 @@ typedef struct {
     int total_steps;
     bool total_steps_explicit;
     int warmup_steps, log_interval, validation_batches, validation_interval, checkpoint_interval, checkpoint_retention;
-    int batch_size, sequence_length, accumulation_steps;
+    int batch_size, sequence_length, accumulation_steps, window_from;
     uint64_t seed;
     size_t tokenizer_sample_bytes;
     int threads;
@@ -171,6 +171,7 @@ static void print_usage(const char* exe) {
     printf("  --source-weights CSV (positive multipliers, one per non-empty corpus file)\n");
     printf("  --retrain-tokenizer-only (rebuild minima.bpe from corpus and exit)\n");
     printf("  --use-existing-tokenizer (fresh model using a previously rebuilt minima.bpe)\n");
+    printf("  --window-from N (resume with a new sequence length and the same targets per microbatch)\n");
     printf("  --allow-training-change (explicitly allow changed data or batch/accumulation/mix/clipping on resume)\n");
     printf("  --preflight-only (read-only resource estimate; no training or artifact writes)\n");
     printf("  --cpu-backend auto|portable|avx2-forward|avx2-fma (override inherited backend for this process)\n");
@@ -523,7 +524,7 @@ static bool write_run_metadata(const char* metrics_path,
 static void default_options(TrainOptions* o) {
     ModelConfig default_model=MODEL_CONFIG_DEFAULT;
     o->model=default_model;
-    o->accumulation_steps=1; o->batch_size=DEFAULT_BATCH_SIZE; o->sequence_length=DEFAULT_SEQUENCE_LENGTH;
+    o->window_from=0; o->accumulation_steps=1; o->batch_size=DEFAULT_BATCH_SIZE; o->sequence_length=DEFAULT_SEQUENCE_LENGTH;
     o->learning_rate=DEFAULT_LR; o->warmup_steps=DEFAULT_WARMUP_STEPS;
     o->weight_decay=0.01f; o->weight_decay_explicit=false;
     o->beta1=0.9f; o->beta2=0.95f; o->epsilon=1e-8f;
@@ -569,6 +570,10 @@ static void validate_options(TrainOptions* o, bool* resume, bool* diagnostics_on
                 die("Isolated checkpoint labs require --resume --batch-size 1 and no ordinary training inputs");
             o->chat_mode=true; // checkpoint-only startup, no ordinary corpus fit or archive rotation
         }
+        if (o->window_from && (!*resume || !path_count || o->chat_mode || *diagnostics_only ||
+            o->preflight_only || o->expanded_windows || o->trial_clip>=0 || o->allow_training_change ||
+            o->extension_steps || o->tokenizer_only))
+            die("--window-from requires an ordinary training resume without schedule extension or other input changes");
         if (o->extension_percent && !o->extension_steps)
             die("--extension-percent requires --extend-schedule");
         if (o->extension_steps) {
@@ -659,6 +664,7 @@ static bool parse_numeric_option(int argc, char** argv, int* index, TrainOptions
         strcmp(argv[i], "--max-seq") == 0 ||
         strcmp(argv[i], "--accumulation-steps") == 0 ||
         strcmp(argv[i], "--batch-size") == 0 ||
+        strcmp(argv[i], "--window-from") == 0 ||
         strcmp(argv[i], "--sequence-length") == 0) {
         const char* opt=argv[i];
         if (++i >= argc) die("%s requires a value", opt);
@@ -677,7 +683,7 @@ static bool parse_numeric_option(int argc, char** argv, int* index, TrainOptions
         if (strcmp(opt,"--max-seq")==0) { lo=MODEL_MIN_SEQ; hi=MODEL_MAX_SEQ_LIMIT; }
         if (strcmp(opt,"--accumulation-steps")==0) { lo=1; hi=64; }
         if (strcmp(opt,"--batch-size")==0) { lo=1; hi=16; }
-        if (strcmp(opt,"--sequence-length")==0) { lo=8; hi=MODEL_MAX_SEQ_LIMIT; }
+        if (!strcmp(opt,"--window-from") || !strcmp(opt,"--sequence-length")) { lo=8; hi=MODEL_MAX_SEQ_LIMIT; }
         long v=parse_long_value(opt,argv[i],lo,hi);
         if (strcmp(opt,"--steps")==0) *steps=(int)v;
         else if (strcmp(opt,"--total-steps")==0) { o->total_steps=(int)v; o->total_steps_explicit=true; }
@@ -696,6 +702,7 @@ static bool parse_numeric_option(int argc, char** argv, int* index, TrainOptions
         else if (strcmp(opt,"--max-seq")==0) { o->model.max_seq=(int)v; o->context_explicit=true; }
         else if (strcmp(opt,"--accumulation-steps")==0) o->accumulation_steps=(int)v;
         else if (strcmp(opt,"--batch-size")==0) o->batch_size=(int)v;
+        else if (!strcmp(opt,"--window-from")) o->window_from=(int)v;
         else if (strcmp(opt,"--sequence-length")==0) o->sequence_length=(int)v;
         else if (strcmp(opt,"--threads")==0) o->threads=(int)v;
         else if (strcmp(opt,"--memory-budget-gb")==0) o->memory_budget_gb=(int)v;
@@ -1576,7 +1583,7 @@ static void validate_resume_inputs(TrainOptions* options, Optim* opt,
         die("clip trial input mismatch: restore original files, order, mix, weights, batch, accumulation, sequence and clip setting");
     if (!options->chat_mode && !diagnostics_only) {
         if (opt->training_identity && opt->training_identity != requested_identity) {
-            if (!options->allow_training_change)
+            if (!options->allow_training_change && !options->window_from)
                 die("training identity mismatch: encoded data, source mix, batch, accumulation, sequence or clipping changed; use --allow-training-change for an intentional continuation");
             printf("WARNING: intentional training identity change accepted; this is not an equivalent resume.\n");
         } else if (!opt->training_identity) {
@@ -2027,6 +2034,23 @@ int main(int argc, char** argv) {
             die("Checkpoint lab requires a valid primary checkpoint");
         options.recovered=resume_from_previous;
         options.parent_fingerprint=checkpoint_fingerprint(resume_from_previous?previous_model_path:model_path);
+        if(options.window_from) {
+            // Reconstruct the previous workload from the explicitly supplied old window.
+            // The checkpoint must still match the corpus, weights, clipping and accumulation.
+            const int targets=options.batch_size*options.sequence_length;
+            TrainOptions previous=options;
+            previous.sequence_length=options.window_from;
+            previous.batch_size=targets/options.window_from;
+            if(resume_from_previous || !opt.training_identity || train_source_count!=(size_t)user_path_count ||
+                targets%options.window_from || previous.batch_size<1 || previous.batch_size>16 ||
+                previous.sequence_length>model.max_seq ||
+                opt.training_identity!=training_identity_for(&previous,training_token_hash,
+                    validation_token_hash,train_sources,train_source_count))
+                die("Window change rejected. Restore the original files, mix, accumulation, clipping and targets per microbatch.");
+            printf("Verified training window change: %d x %d -> %d x %d, %d targets per update.\n",
+                previous.batch_size,previous.sequence_length,options.batch_size,options.sequence_length,
+                targets*options.accumulation_steps);
+        }
         validate_resume_inputs(&options, &opt, resume_from_previous, diagnostics_only,
             requested_identity, train_source_count, user_path_count);
         if ((resume_from_previous || (!options.chat_mode && !diagnostics_only)) &&

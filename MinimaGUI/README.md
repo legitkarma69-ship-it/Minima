@@ -13,6 +13,14 @@ After applying a preset, select **auto** and check **Tune CPU for training** on 
 
 Use G6 with three or more repeats for comparisons between builds. Keep reports in sibling folders. Check the fastest median segment rate and any warnings for drops of at least 5%. Hold Shift when starting G6 or the six-hour benchmark to request optional CPU temperature sampling through Libre Hardware Monitor on Windows. Keep this setting consistent between runs because sampling adds overhead.
 
+## Train on longer sequences
+
+On Training, the **Training window** buttons set the actual sequence length. For the 512-target Advanced+ workload, use 128 for batch 4, 256 for batch 2, or 512 for batch 1. Accumulation is unchanged. A fresh run can increase context and target count after confirmation. Longer windows cost more attention work even at equal target counts.
+
+For an existing model, select the checkpoint or a fork, check **Resume**, and restore the current batch and sequence before choosing a button. Keep the original corpus, clipping and mix. Leave **Allow changed inputs on resume** off. Run **Resource preflight** and start the segment. The engine verifies the prior settings. After a successful change, resume normally with the new batch and window. If the application was closed before starting, restore the old batch and sequence and choose the button again.
+
+A resume requires a window that fits the model and preserves targets with batch 1–16. For a smaller saved context, expand a copy with **Shift + Fork and select**. Extend an exhausted schedule in a separate segment using the original settings.
+
 ## Set maximum context
 
 For a new model select **Models → New run**. On Training set **Context** to 512–2,048. Check **Maximum context** at startup and **max_seq** in the model summary. **Sequence length** sets the tokens per training window. Start at 128 if preserving update cost, or increase it to train on longer spans. Use Preflight to check memory and reduce batch size when needed. Chat replies still have a separate 512-token generation limit.
