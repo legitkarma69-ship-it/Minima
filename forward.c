@@ -74,7 +74,8 @@ static bool init_workspace(bool evaluation,Activations* act, Arena* temp_arena,
 
     size_t scores=(size_t)seq;
 #ifdef MINIMA_TEAM
-    if (!evaluation && minima_plan.team) scores=n;
+    // Calibration switches team mode after this allocation. Reserve one inverse RMS per row.
+    if (!evaluation && minima_plan.count==5) scores=n;
 #endif
     act->attention_scores=arena_alloc(temp_arena,scores*sizeof(float));
     if (evaluation) {

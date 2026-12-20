@@ -14,8 +14,13 @@ static int cpu_panel_size(void) {
     SYSTEM_LOGICAL_PROCESSOR_INFORMATION info[512];
     DWORD bytes=sizeof(info);
     int smallest=0;
+    DWORD_PTR allowed=0,system=0;
+    GetProcessAffinityMask(GetCurrentProcess(),&allowed,&system);
+    cpu_physical_workers=0;
     if (GetLogicalProcessorInformation(info,&bytes)) {
         for (size_t i=0;i<bytes/sizeof(*info);++i) {
+            if(info[i].Relationship==RelationProcessorCore && (info[i].ProcessorMask & allowed))
+                ++cpu_physical_workers;
             if (info[i].Relationship!=RelationCache || info[i].Cache.Level!=2 ||
                 info[i].Cache.Type==CacheInstruction) continue;
             int values=(int)(info[i].Cache.Size/32u); // 1/8 of L2 in floats
@@ -30,11 +35,18 @@ static uint64_t profile_key(const TrainOptions* o,OptimizerType type,int ceiling
     __cpuid(cpu,1);
     DWORD_PTR affinity=0, system=0;
     GetProcessAffinityMask(GetCurrentProcess(),&affinity,&system);
-    const int settings[]={3,_MSC_FULL_VER,cpu[0],cpu[2],minima_cpu_avx2_available(),
+    const int settings[]={4,cpu_physical_workers,_MSC_FULL_VER,cpu[0],cpu[2],minima_cpu_avx2_available(),
         minima_cpu_fma_available(),ceiling,minima_plan.panel_floats,o->batch_size,
         o->sequence_length,o->accumulation_steps,type,o->profile_kernels,
         o->adaptive_clip,o->gradient_diagnostics};
     uint64_t h=hash_bytes(UINT64_C(14695981039346656037),settings,sizeof(settings));
+    DWORD priority=GetPriorityClass(GetCurrentProcess());
+    h=hash_bytes(h,&priority,sizeof(priority));
+#if defined(JOB_OBJECT_CPU_RATE_CONTROL_ENABLE)
+    JOBOBJECT_CPU_RATE_CONTROL_INFORMATION rate={0};
+    if(QueryInformationJobObject(NULL,JobObjectCpuRateControlInformation,&rate,sizeof(rate),NULL))
+        h=hash_bytes(h,&rate,sizeof(rate));
+#endif
     h=hash_bytes(h,&affinity,sizeof(affinity));
     h=hash_bytes(h,&o->model,sizeof(o->model));
     h=hash_bytes(h,&o->grad_clip_norm,sizeof(float));
@@ -98,7 +110,7 @@ static int benchmark_updates(const TrainOptions* o,OptimizerType type,ArenaBudge
     Optim initial;
     Gradients g;
     Activations act;
-    int success=0;
+    int success=0,winner=0;
     if (!model_init_config(&m,&a,17,&o->model) ||
         !optim_init_type(&initial,&m,&a,type,o->learning_rate,o->beta1,o->beta2,o->epsilon,o->weight_decay))
         goto cleanup;
@@ -109,48 +121,87 @@ static int benchmark_updates(const TrainOptions* o,OptimizerType type,ArenaBudge
     uint16_t* ids=arena_alloc(&a,((size_t)n+1)*sizeof(uint16_t));
     if(!ids) goto cleanup;
     for(int i=0;i<=n;i++) ids[i]=(uint16_t)((i*719u+23u)%m.vocab_size);
-    double best=HUGE_VAL, reference_loss=0, reference_norm=0;
-    int winner=0;
+    double reference_loss=0, reference_norm=0;
+    typedef struct {int workers,team; double score,total;} Finalist;
+    Finalist top[2]={{0,0,HUGE_VAL,0},{0,0,HUGE_VAL,0}};
+
     const double started=now_seconds();
-    for(int t=1;;t=t>ceiling/2?ceiling:t*2) {
-        omp_set_num_threads(t);
-        for(int team=0;team<=(!o->profile_kernels && n>=32 && t>1);team++) {
-            minima_plan.team=team;
-            memcpy(a.base,a.base+size,state);
-            Optim opt=initial;
-            double times[3];
-            int valid=1;
-            for(int r=-1;r<3;r++) {
-                const double begin=now_seconds();
-                gradients_zero(&g,&m);
-                float loss=0;
-                for(int micro=0;micro<o->accumulation_steps;micro++) {
-                    float* logits=model_forward(&m,&act,ids,batch,seq);
-                    if (!logits) {valid=0;break;}
-                    loss=loss_cross_entropy_microbatch(logits,ids+1,logits,batch,seq,
-                        m.vocab_size,NULL,o->accumulation_steps);
-                    if(!isfinite(loss)) {valid=0;break;}
-                    model_backward(&m,&g,&act,logits,ids,batch,seq);
-                }
-                if (!valid) break;
-                double norm=gradients_clip_global_norm(&g,&m,o->grad_clip_norm,NULL);
-                if(!isfinite(norm) || !optim_step(&opt,&m,&g)) {valid=0;break;}
-                if(r<0) {
-                    if(t==1) {reference_loss=loss; reference_norm=norm;}
-                    if(fabs(loss-reference_loss)>1e-5*(1+reference_loss) ||
-                       fabs(norm-reference_norm)>1e-5*(1+reference_norm)) {valid=0;break;}
-                } else times[r]=now_seconds()-begin;
-            }
-            if (!valid) continue;
-            double score=fmax(fmin(times[0],times[1]),fmin(fmax(times[0],times[1]),times[2]));
-            printf("CPU_UPDATE_JSON {\"schema_version\":1,\"threads\":%d,\"team\":%d,\"median_seconds\":%.9g}\n",t,team,score);
-            if(score>0 && score<best*0.97) {best=score; winner=team; *selected=t; success=1;}
+    /* Screen every candidate. Replay the two quickest in AB then BA order,
+       restoring identical model and optimizer state before each timing block. */
+    int rounds=3;
+    for(int pass=0;pass<=2;pass++) {
+        if(pass==1) {
+            if(!top[0].workers) goto cleanup;
+            if(!top[1].workers) break;
+            rounds=top[0].score<0.025 ? 32 : top[0].score<0.1 ? 9 : 5;
         }
-        if(t==ceiling) break;
-        if(now_seconds()-started>45.) { success=0; break; }
+        int t=1;
+        for(int position=0;;position++) {
+            const int slot=pass==0?0:(pass==2?1-position:position);
+            if(pass) t=top[slot].workers;
+            omp_set_num_threads(t);
+            int first=pass?top[slot].team:0;
+            int last=pass?first:(!o->profile_kernels && n>=32 && t>1);
+            for(int team=first;team<=last;team++) {
+                if(now_seconds()-started>45.) goto cleanup;
+                minima_plan.team=team;
+                memcpy(a.base,a.base+size,state);
+                Optim opt=initial;
+                double times[32],elapsed=0;
+                int valid=1;
+                for(int r=-1;r<rounds;r++) {
+                    const double begin=now_seconds();
+                    gradients_zero(&g,&m);
+                    float loss=0;
+                    for(int micro=0;micro<o->accumulation_steps;micro++) {
+                        float* logits=model_forward(&m,&act,ids,batch,seq);
+                        if (!logits) {valid=0;break;}
+                        loss=loss_cross_entropy_microbatch(logits,ids+1,logits,batch,seq,
+                            m.vocab_size,NULL,o->accumulation_steps);
+                        if(!isfinite(loss)) {valid=0;break;}
+                        model_backward(&m,&g,&act,logits,ids,batch,seq);
+                    }
+                    if (!valid) break;
+                    double norm=gradients_clip_global_norm(&g,&m,o->grad_clip_norm,NULL);
+                    if(!isfinite(norm) || !optim_step(&opt,&m,&g)) {valid=0;break;}
+                    if(r<0) {
+                        if(!pass && t==1) {reference_loss=loss; reference_norm=norm;}
+                        if(fabs(loss-reference_loss)>1e-5*(1+reference_loss) ||
+                           fabs(norm-reference_norm)>1e-5*(1+reference_norm)) {valid=0;break;}
+                    } else {
+                        times[r]=now_seconds()-begin;
+                        elapsed+=times[r];
+                    }
+                }
+                if(!valid || !(elapsed>0) || !isfinite(elapsed)) {
+                    if(pass || t==1) goto cleanup;
+                    continue;
+                }
+                if(pass) {
+                    top[slot].total+=elapsed;
+                    printf("CPU_REPEAT_JSON {\"threads\":%d,\"team\":%d,\"pass\":%d,\"updates\":%d,\"seconds\":%.9g}\n",t,team,pass,rounds,elapsed);
+                    continue;
+                }
+                double score=fmax(fmin(times[0],times[1]),fmin(fmax(times[0],times[1]),times[2]));
+                printf("CPU_UPDATE_JSON {\"schema_version\":1,\"threads\":%d,\"team\":%d,\"median_seconds\":%.9g}\n",t,team,score);
+                Finalist item={t,team,score,0};
+                if(score<top[0].score) {top[1]=top[0];top[0]=item;}
+                else if(score<top[1].score) top[1]=item;
+            }
+            if(pass ? position==1 : t==ceiling) break;
+            if(!pass) t=next_workers(t,ceiling);
+        }
     }
-    minima_plan.team=success?winner:0;
+    if(top[1].workers) {
+        int fewer=top[1].workers<top[0].workers?1:0;
+        int faster=top[1-fewer].total<top[fewer].total*0.97?1-fewer:fewer;
+        top[0]=top[faster];
+    }
+    *selected=top[0].workers;
+    winner=top[0].team;
+    success=1;
 cleanup:
+    minima_plan.team=success?winner:0;
     arena_budget_free(a.base);
     return success;
 }
@@ -160,10 +211,11 @@ static int calibrate_training(const TrainOptions* o,const Model* m,OptimizerType
     int ceiling=omp_get_max_threads(), workers=0;
     minima_plan.rows=o->batch_size*o->sequence_length;
     minima_plan.panel_floats=cpu_panel_size();
+    printf("CPU topology: %d accessible physical cores, thread ceiling %d, panel %d KiB\n",cpu_physical_workers,ceiling,minima_plan.panel_floats/256);
     uint64_t key=profile_key(o,type,ceiling);
     char path[4096];
     int cache=_snprintf_s(path,sizeof(path),_TRUNCATE,"%s\\cpu-profile-%016llx.bin",
-        o->checkpoint_dir,(unsigned long long)key)>=0;
+        o->cpu_profile_dir?o->cpu_profile_dir:o->checkpoint_dir,(unsigned long long)key)>=0;
     if(cache && !o->retune) workers=load_cpu_profile(path,key,ceiling,m);
     int hit=workers!=0, full=hit;
     if(!hit) {
@@ -175,6 +227,10 @@ static int calibrate_training(const TrainOptions* o,const Model* m,OptimizerType
     omp_set_num_threads(workers);
     printf("CPU_TUNE_JSON {\"schema_version\":1,\"threads\":%d,\"ceiling\":%d,\"projections\":%d,\"persistent_team\":%d,\"panel_bytes\":%d,\"cache_hit\":%d,\"full_update\":%d}\n",
         workers,ceiling,minima_plan.count,minima_plan.team,minima_plan.panel_floats*4,hit,full);
+    for(int i=0;i<minima_plan.count;i++) {
+        const MinimaChoice* c=&minima_plan.choices[i];
+        printf("CPU projection %dx%d: forward %s, backward %s\n",c->in_width,c->out_width,c->forward_name,c->backward_name);
+    }
     return workers;
 }
 #endif

@@ -1575,11 +1575,11 @@ invalid:
     MessageBoxW(g_window,L"Select a valid fastest.ini, balanced.ini or quality.ini from a completed advisor job.",L"Invalid budget plan",MB_ICONWARNING);
 }
 
-static BOOL shared_cache(wchar_t* path,size_t count) {
+static BOOL shared_cache(wchar_t* path,size_t count,const wchar_t* name) {
     wchar_t root[MAX_PATH],runs[MAX_PATH];
     if(!repository_root_path(root,_countof(root)) ||
         _snwprintf_s(runs,_countof(runs),_TRUNCATE,L"%s\\runs",root)<0 ||
-        _snwprintf_s(path,count,_TRUNCATE,L"%s\\token-cache-v1",runs)<0) return FALSE;
+        _snwprintf_s(path,count,_TRUNCATE,L"%s\\%s",runs,name)<0) return FALSE;
     if(g_gui_self_test) return TRUE;
     if(!CreateDirectoryW(runs,NULL) && GetLastError()!=ERROR_ALREADY_EXISTS) return FALSE;
     return CreateDirectoryW(path,NULL) || GetLastError()==ERROR_ALREADY_EXISTS;
@@ -1748,6 +1748,10 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
                 return;
             }
             wcscat_s(command,_countof(command),!g_gui_self_test && (GetKeyState(VK_SHIFT)&0x8000)?L" --cpu-retune":L" --cpu-tune");
+            wchar_t profiles[MAX_PATH];
+            if(shared_cache(profiles,_countof(profiles),L"cpu-profiles") &&
+               (!append_argument(command,_countof(command),L"--cpu-profile-dir") ||
+                !append_argument(command,_countof(command),profiles))) return;
         }
         if(training && SendDlgItemMessageW(g_window,IDC_PROFILE_KERNELS,BM_GETCHECK,0,0)==BST_CHECKED)
             wcscat_s(command,_countof(command),L" --profile-kernels");
@@ -1863,7 +1867,7 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
 
     if(training && SendDlgItemMessageW(g_window,1214,BM_GETCHECK,0,0)==BST_CHECKED) {
         wchar_t cache[MAX_PATH];
-        if(shared_cache(cache,_countof(cache))) {
+        if(shared_cache(cache,_countof(cache),L"token-cache-v1")) {
             if(!append_argument(command,_countof(command),L"--token-cache-dir") ||
                !append_argument(command,_countof(command),cache) ||
                !append_option(command,_countof(command),L"--cache-cap-mib",GetDlgItem(g_window,1216))) return;
@@ -2403,7 +2407,7 @@ static void start_research(int id) {
     for(int i=0;i<(int)_countof(args);i++)
         if(!append_argument(command,_countof(command),args[i])) goto invalid;
     if(cache_job || (id!=1211 && page!=2 && SendDlgItemMessageW(g_window,1214,BM_GETCHECK,0,0)==BST_CHECKED)) {
-        if(!shared_cache(extra,_countof(extra)) || !append_argument(command,_countof(command),L"--cache") ||
+        if(!shared_cache(extra,_countof(extra),L"token-cache-v1") || !append_argument(command,_countof(command),L"--cache") ||
            !append_argument(command,_countof(command),extra)) goto invalid;
     }
     if(!cache_job && id!=1211 && id!=1207 && page!=2 && SendDlgItemMessageW(g_window,1214,BM_GETCHECK,0,0)==BST_CHECKED &&
@@ -2419,6 +2423,8 @@ static void start_research(int id) {
         !append_argument(command,_countof(command),extra) ||
         !append_option(command,_countof(command),L"--threads",g_threads) ||
         !append_option(command,_countof(command),L"--memory",g_arena_budget))) goto invalid;
+    if(id==1258 && !g_gui_self_test && (GetKeyState(VK_SHIFT)&0x8000) &&
+       !append_argument(command,_countof(command),L"--lhm")) goto invalid;
     if(pretrain) {
         if(!append_option(command,_countof(command),L"--threads",g_threads)) goto invalid;
         if(id==1258) {
@@ -2587,6 +2593,8 @@ static void start_g6_utility(int action) {
            !append_option(command,_countof(command),L"--accumulation-steps",g_accumulation_steps) ||
            !append_option(command,_countof(command),L"--sequence",g_sequence_length) ||
            !append_combo_option(command,_countof(command),L"--corpus-mix",g_corpus_mix)) goto invalid;
+        if(action==IDC_BENCHMARK_RUN && !g_gui_self_test && (GetKeyState(VK_SHIFT)&0x8000) &&
+           !append_argument(command,_countof(command),L"--lhm")) goto invalid;
         if(action==1219 && !append_argument(command,_countof(command),L"--policy-search")) goto invalid;
         if (action==IDC_CLIP_LAB && SendDlgItemMessageW(g_window,IDC_ADAPTIVE,BM_GETCHECK,0,0)==BST_CHECKED &&
             !append_argument(command,_countof(command),L"--adaptive-pair")) goto invalid;
@@ -3522,6 +3530,8 @@ static void create_controls(HWND hwnd) {
         add_tooltip(GetDlgItem(hwnd,IDC_GRADIENT_DIAGNOSTICS),L"Sample weight, gradient, update, activation and attention statistics. See Logs and the .gradients.csv, .activations.csv and .attention.csv companions. Training only, off by default.");
         add_tooltip(GetDlgItem(hwnd,IDC_TOURNAMENT),L"Screen seeds in rounds. Keep half and continue to four finalists. Seed steps sets the first round. Total steps caps the last.");
         add_tooltip(GetDlgItem(hwnd,IDC_ADAPTIVE),L"Train with rolling p90 clipping and V9 checkpoints. Compare clipping runs a fixed vs adaptive pair from V8 (9+ trial steps).");
+        add_tooltip(GetDlgItem(hwnd,IDC_BENCHMARK_RUN),L"Compare CPU threads and matching previous builds. Hold Shift to sample optional Libre Hardware Monitor temperatures through Windows PowerShell.");
+        add_tooltip(GetDlgItem(hwnd,1258),L"Hold Shift to include optional Libre Hardware Monitor CPU temperatures through Windows PowerShell.");
         add_tooltip(GetDlgItem(hwnd,IDC_CPU_TUNE),L"Direct x64 Release training with auto backend. May change rounding. Reuse a matching CPU profile or hold Shift when starting to recalibrate.");
         add_tooltip(GetDlgItem(hwnd,IDC_PROFILE_KERNELS),L"Opt-in kernel timings for ordinary training and G6. Adds timing overhead; turn off for uninstrumented throughput. Does not affect chat, preflight, diagnostics or queue jobs.");
         add_tooltip(GetDlgItem(hwnd, IDC_SAVE_NOW), L"Request a checkpoint at the next optimizer update.");
@@ -4220,7 +4230,7 @@ static int gui_self_test(HWND hwnd) {
     SetWindowTextW(g_metrics_file,L"");
     SendDlgItemMessageW(hwnd,IDC_CPU_TUNE,BM_SETCHECK,BST_CHECKED,0);
     g_test_command[0]=0; test_click(hwnd,IDC_START);
-    REQUIRE_GUI(test_option(L"--cpu-tune",NULL));
+    REQUIRE_GUI(test_option(L"--cpu-tune",NULL) && test_option(L"--cpu-profile-dir",NULL));
     g_test_command[0]=0; test_click(hwnd,IDC_PREFLIGHT);
     REQUIRE_GUI(!test_option(L"--cpu-tune",NULL));
     SendDlgItemMessageW(hwnd,IDC_CPU_TUNE,BM_SETCHECK,BST_UNCHECKED,0);

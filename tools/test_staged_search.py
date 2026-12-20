@@ -236,6 +236,7 @@ def main():
         tuned = base.copy()
         tuned[2] = "2"
         tuned[tuned.index("--sequence-length")+1] = "32"
+        tuned[tuned.index("--batch-size")+1] = "4"
         (root/"tuned").mkdir()
         log = run(tuned+["--cpu-tune", "--steps", "3", "--total-steps", "3",
                          "--checkpoint-dir", "tuned", "--metrics", "tuned.csv", str(corpus)])
@@ -243,6 +244,15 @@ def main():
                 if line.startswith("CPU_TUNE_JSON ")]
         assert len(plan)==1 and 1<=plan[0]["threads"]<=2 and plan[0]["projections"]==5, log[-2000:]
         assert plan[0]["full_update"] and not plan[0]["cache_hit"] and "CPU_UPDATE_JSON " in log
+        if plan[0]["ceiling"]>1 and "CPU_UPDATE_JSON " in log:
+            assert any(json.loads(line.split(" ",1)[1])["team"] for line in log.splitlines()
+                       if line.startswith("CPU_UPDATE_JSON ")), log[-2000:]
+            assert log.count("CPU_REPEAT_JSON ")==4
+        assert "CPU topology:" in log and "CPU projection " in log
+        log=run(tuned+["--cpu-tune","--steps","3","--total-steps","3",
+                        "--cpu-profile-dir","tuned","--checkpoint-dir","second-run",
+                        "--metrics","second.csv",str(corpus)])
+        assert record(log,"CPU_TUNE_JSON ")["cache_hit"]==1
         profile, = (root/"tuned").glob("cpu-profile-*.bin")
         for step in ("warm","invalid"):
             if step=="invalid":

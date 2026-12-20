@@ -1,5 +1,7 @@
 """Fresh CPU trials. Screening uses validation documents, confirmation uses unseen test text."""
 import argparse
+import cpu_observer
+from contextlib import nullcontext
 import csv
 import json
 import hashlib
@@ -79,7 +81,9 @@ def trial(a, folder, seed, arm, manifest):
             "--checkpoint-dir","checkpoints","--metrics","metrics.csv","--validation-batches",4,
             "--validation-interval",interval,"--log-interval",interval,"--checkpoint-interval",interval,
             "--tokenizer-sample-bytes",8192 if pilot else 1048576,*a.train]
-    log, elapsed = invoke(list(map(str,args)),folder,timeout=seconds+7200 if seconds else 86400)
+    with (cpu_observer.Monitor(folder,a.lhm) if seconds else nullcontext()) as monitor:
+        log, elapsed = invoke(list(map(str,args)),folder,timeout=seconds+7200 if seconds else 86400)
+    sensors=cpu_observer.aggregate(monitor.samples) if monitor else None
     perf = record(log,"PERF_TRAIN_JSON ")
     mem = record(log,"PERF_ENGINE_JSON ")
     report = json.loads((folder/"metrics.csv.report.json").read_bytes())
@@ -102,7 +106,7 @@ def trial(a, folder, seed, arm, manifest):
     if trend.get("slowdown_warning"):
         print("Sustained throughput fell by more than 10%",trend,flush=True)
     phases={k:perf[k+"_seconds"] for k in ("sampling","forward","loss","backward","optimizer","validation","checkpoint")}
-    return dict(sustained=trend,phase_seconds=phases,arm=arm,seed=seed,lr=lr,clip=clip,steps=count,bpb=score["bpb"],
+    return dict(sensors=sensors,sustained=trend,phase_seconds=phases,arm=arm,seed=seed,lr=lr,clip=clip,steps=count,bpb=score["bpb"],
                 targets=perf["target_tokens"],wall=perf["segment_wall_seconds"],
                 targets_per_second=perf["target_tokens"]/perf["segment_wall_seconds"],
                 process_seconds=elapsed,managed_peak=mem["managed_peak_bytes"],
@@ -152,6 +156,7 @@ def main(argv=None):
     p.add_argument("--threads",type=int,default=8)
     p.add_argument("--screen-summary",type=Path,help="Confirm the winning arm on new text")
     p.add_argument("--revision",default="unrecorded")
+    p.add_argument("--lhm",action="store_true",help="Sample Libre Hardware Monitor on timed runs")
     p.add_argument("--context",type=int,help="Screen capacity in tokens. Follow-up runs inherit it.")
     p.add_argument("--range-test",action="store_true",help="Compare seven rates over three matched seeds")
     p.add_argument("--schedule",choices=("constant","cosine","wsd"),default="constant")

@@ -102,6 +102,7 @@ typedef struct {
     bool cpu_tune, retune, recovered;
     uint64_t parent_fingerprint;
     const char* cpu_backend;
+    const char* cpu_profile_dir;
     bool gradient_diagnostics;
     int time_limit_seconds;
     bool profile_kernels;
@@ -175,6 +176,7 @@ static void print_usage(const char* exe) {
     printf("  --cpu-backend auto|portable|avx2-forward|avx2-fma (override inherited backend for this process)\n");
     printf("  --gradient-diagnostics (sampled gradient, update, activation and attention diagnostic CSVs)\n");
     printf("  --adaptive-clip (prior 64 gradient norms, p90 after eight updates)\n");
+    printf("  --cpu-profile-dir PATH (existing shared tuning cache folder)\n");
     printf("  --cpu-tune / --cpu-retune (training only, auto backend, --threads is a ceiling, may change rounding)\n");
     printf("  --profile-kernels (opt-in training-only kernel wall-time report)\n");
     printf("  --learning-baseline (measure fixed-window loss and top-1 accuracy before/after training)\n");
@@ -549,7 +551,7 @@ static void default_options(TrainOptions* o) {
     o->optimizer=OPTIMIZER_ADAMW; o->optimizer_explicit=false; o->context_explicit=false;
     o->learning_rate_explicit=false;
     o->total_steps=DEFAULT_TOTAL_STEPS; o->total_steps_explicit=false;
-    o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false; o->allow_training_change=false; o->learning_baseline=false; o->profile_kernels=false; o->time_limit_seconds=0; o->gradient_diagnostics=false; o->cpu_backend=NULL; o->cpu_tune=false; o->retune=false; o->adaptive_clip=false;
+    o->tokenizer_only=false; o->use_existing_tokenizer=false; o->preflight_only=false; o->allow_training_change=false; o->learning_baseline=false; o->profile_kernels=false; o->time_limit_seconds=0; o->gradient_diagnostics=false; o->cpu_profile_dir=NULL; o->cpu_backend=NULL; o->cpu_tune=false; o->retune=false; o->adaptive_clip=false;
 }
 
 static void validate_options(TrainOptions* o, bool* resume, bool* diagnostics_only,
@@ -595,6 +597,7 @@ static void validate_options(TrainOptions* o, bool* resume, bool* diagnostics_on
                 die("--adaptive-clip requires training and a positive clip setting");
             o->gradient_diagnostics=true;
         }
+        if(o->cpu_profile_dir && !o->cpu_tune) die("--cpu-profile-dir requires CPU tuning");
         if (o->cpu_tune) {
             if (o->chat_mode || o->tokenizer_only || o->preflight_only || *diagnostics_only || o->trial_clip>=0)
                 die("--cpu-tune requires ordinary training");
@@ -759,6 +762,10 @@ static int parse_arguments(int argc, char** argv, bool* resume,
         else if (strcmp(argv[i], "--learning-baseline") == 0) o->learning_baseline=true;
         else if (strcmp(argv[i], "--adaptive-clip") == 0) o->adaptive_clip=true;
         else if (strcmp(argv[i], "--cpu-retune") == 0) o->retune=o->cpu_tune=true;
+        else if (strcmp(argv[i],"--cpu-profile-dir")==0) {
+            if(++i>=argc || !argv[i][0]) die("--cpu-profile-dir needs a folder");
+            o->cpu_profile_dir=argv[i];
+        }
         else if (strcmp(argv[i], "--cpu-tune") == 0) o->cpu_tune=true;
         else if (strcmp(argv[i], "--profile-kernels") == 0) o->profile_kernels=true;
         else if (strcmp(argv[i], "--gradient-diagnostics") == 0) o->gradient_diagnostics=true;
@@ -1679,7 +1686,7 @@ int main(int argc, char** argv) {
         (size_t)(4+6*options.model.n_layers)*(size_t)options.model.dim +
         (size_t)(3*options.model.n_layers)*(size_t)options.model.ffn_dim +
         (size_t)options.model.vocab_size) +
-        (size_t)options.sequence_length;
+        (options.cpu_tune ? training_tokens : (size_t)options.sequence_length);
     const size_t activation_bytes=activation_floats*sizeof(float);
     if(activation_bytes>192u*1024u*1024u)
         die("estimated activations/logits require %.1f MiB; the temporary arena safety limit is 192 MiB",

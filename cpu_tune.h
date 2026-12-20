@@ -67,12 +67,22 @@ static double probe_time(TuneProbe* p,MinimaForward f,MinimaBackward b,int refer
     return fmax(fmin(a,b1),fmin(fmax(a,b1),c));
 }
 
+/* Keep powers of two, inserting the physical core count on e.g. 6/12 CPUs. */
+static int cpu_physical_workers;
+static int next_workers(int current,int ceiling) {
+    int next=1;
+    while(next<=current && next<=ceiling/2) next*=2;
+    if(next<=current) next=ceiling;
+    if(cpu_physical_workers>current && cpu_physical_workers<next) next=cpu_physical_workers;
+    return next;
+}
+
 static int tune_threads(ArenaBudget* budget,int rows,const MinimaChoice* shape,int ceiling) {
     TuneProbe p;
     if (!probe_init(&p,budget,rows,shape)) return ceiling;
     int best=ceiling;
     double fastest=HUGE_VAL;
-    for (int t=1;;t=t>ceiling/2?ceiling:2*t) {
+    for (int t=1;;t=next_workers(t,ceiling)) {
         omp_set_num_threads(t);
         double score=probe_time(&p,minima_matmul_forward_blocked,NULL,1);
         score+=probe_time(&p,NULL,minima_cpu_use_avx2()?

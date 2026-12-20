@@ -24,6 +24,7 @@ static inline int team_ready(const Model* m,int n) {
 typedef void (*TeamReduce)(float*,const float*,size_t,const float*,int,int);
 #define TEAM_VECTOR(s) \
 void forward_rows_##s##_impl(float*,const float*,const float*,int,int,int,int,int); \
+void reduce_pair_##s##_impl(float*,const float*,size_t,size_t,const float*,int,int); \
 void reduce_row_##s##_impl(float*,const float*,size_t,const float*,int,int); \
 void head_dx_row_##s##_impl(float*,const float*,const float*,int,int); \
 void head_axpy_##s##_impl(float*,const float*,float,int)
@@ -154,12 +155,17 @@ static inline void team_back(int index,float* dx,float* dw,const float* x,
     int fma=c->backward==minima_matmul_backward_fma || c->backward==minima_lm_head_backward_fma;
     int vec=fma || c->backward==minima_matmul_backward_avx2 || c->backward==minima_lm_head_backward_avx2;
     TeamReduce reduce=fma?reduce_row_fma_impl:vec?reduce_row_avx2_impl:team_reduce;
+    const int step=vec && !c->head && d%32==0 && n>=32 && out>=32 ? 2 : 1;
     int i;
     #pragma omp for schedule(static) nowait
-    for(i=0;i<n;i++) {
+    for(i=0;i<n;i+=step) {
         float* dst=dx+(size_t)i*d;
         const float* g=dy+(size_t)i*out;
-        if (c->head && vec) {
+        if(step==2 && i+1<n) {
+            if(!accumulate) memset(dst,0,2*(size_t)d*sizeof(float));
+            if(fma) reduce_pair_fma_impl(dst,g,1,out,w,d,out);
+            else reduce_pair_avx2_impl(dst,g,1,out,w,d,out);
+        } else if (c->head && vec) {
             if(fma) head_dx_row_fma_impl(dst,g,w,d,out);
             else head_dx_row_avx2_impl(dst,g,w,d,out);
         } else {
@@ -171,9 +177,12 @@ static inline void team_back(int index,float* dx,float* dw,const float* x,
     }
     /* Pack strided dY columns in bounded chunks for repeated SIMD reads. */
     #pragma omp for schedule(static)
-    for(i=0;i<out;i++) {
+    for(i=0;i<out;i+=step) {
         float* dst=dw+(size_t)i*d;
-        if (!c->head) {
+        if(step==2 && i+1<out) {
+            if(fma) reduce_pair_fma_impl(dst,dy+i,out,1,x,d,n);
+            else reduce_pair_avx2_impl(dst,dy+i,out,1,x,d,n);
+        } else if (!c->head) {
             float packed[1024];
             if(n<=1024 && d>=64) {
                 for(int j=0;j<n;j++) packed[j]=dy[(size_t)j*out+i];

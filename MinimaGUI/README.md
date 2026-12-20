@@ -1,5 +1,11 @@
 # ProjectMinima Win32 desktop frontend
 
+## CPU tuning and benchmarks
+
+After applying a preset, select **auto** and check **Tune CPU for training** on Tools. Threads sets the maximum. Zero lets the runtime choose the ceiling. Start training to calibrate or reuse a matching profile in `runs/cpu-profiles`. Hold Shift when starting to recalibrate after a power or cooling change.
+
+Use G6 with three or more repeats for comparisons between builds. Keep reports in sibling folders. Check the fastest median segment rate and any warnings for drops of at least 5%. Hold Shift when starting G6 or the six-hour benchmark to request optional CPU temperature sampling through Libre Hardware Monitor on Windows. Keep this setting consistent between runs because sampling adds overhead.
+
 ## Set maximum context
 
 For a new model select **Models → New run**. On Training set **Context** to 512–2,048. Check **Maximum context** at startup and **max_seq** in the model summary. **Sequence length** sets the tokens per training window. Start at 128 if preserving update cost, or increase it to train on longer spans. Use Preflight to check memory and reduce batch size when needed. Chat replies still have a separate 512-token generation limit.

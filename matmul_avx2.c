@@ -6,6 +6,7 @@
 #include <stddef.h>
 #include "matmul_panel.h"
 
+#define reduce_pair reduce_pair_avx2_impl
 #define reduce_row reduce_row_avx2_impl
 #define sum_lanes sum_lanes_avx2_impl
 #define forward_rows forward_rows_avx2_impl
@@ -17,6 +18,7 @@
 #define MINIMA_VECTOR_MADD(a,b,c) _mm256_add_ps((c),_mm256_mul_ps((a),(b)))
 #include "matmul_avx2_kernels.h"
 #undef MINIMA_VECTOR_MADD
+#undef reduce_pair
 #undef reduce_row
 #undef sum_lanes
 #undef forward_rows
@@ -26,6 +28,7 @@
 #undef minima_matmul_forward_avx2
 #undef minima_lm_head_backward_avx2
 
+#define reduce_pair reduce_pair_fma_impl
 #define reduce_row reduce_row_fma_impl
 #define sum_lanes sum_lanes_fma_impl
 #define forward_rows forward_rows_fma_impl
@@ -38,6 +41,7 @@
 #define MINIMA_VECTOR_MADD(a,b,c) _mm256_fmadd_ps((a),(b),(c))
 #include "matmul_avx2_kernels.h"
 #undef MINIMA_VECTOR_MADD
+#undef reduce_pair
 #undef reduce_row
 #undef sum_lanes
 #undef forward_rows

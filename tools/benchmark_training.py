@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import cpu_observer
 import csv
 import hashlib
 import json
@@ -337,6 +338,7 @@ def main() -> int:
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--threads", type=int, nargs="+", default=[1, 2, 4, 8, 16])
     p.add_argument("--thread-sweep", help="Comma-separated alternative to --threads, e.g. 1,2,4,8,16")
+    p.add_argument("--lhm",action="store_true",help="Read optional Windows Libre Hardware Monitor CPU sensors via local WMI")
     p.add_argument("--profile-kernels", action="store_true", help="Opt-in training kernel timing")
     p.add_argument("--backend", choices=("auto", "portable", "avx2-forward", "avx2-fma"), help="Override MINIMA_CPU_BACKEND for this benchmark only")
     p.add_argument("--repeats", type=int, default=3)
@@ -454,7 +456,7 @@ def main() -> int:
                 "thread_counts": a.threads, "repeats": a.repeats,
                 "kernel_profile": a.profile_kernels,
                 "requested_cpu_backend": child_env.get("MINIMA_CPU_BACKEND", "auto"),
-                "steps": a.steps, "base_command": base}
+                "steps": a.steps, "lhm":a.lhm, "base_command": base}
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     try:
         tokenizer_dir = output / "tokenizer"
@@ -486,7 +488,8 @@ def main() -> int:
                                   *map(str, corpora)]
                 if a.profile_kernels:
                     command.insert(1, "--profile-kernels")
-                log, elapsed = invoke(command, directory, a.timeout, child_env)
+                with cpu_observer.Monitor(directory,a.lhm) as monitor:
+                    log, elapsed = invoke(command, directory, a.timeout, child_env)
                 meta = json.loads((directory / "metrics.csv.meta.json").read_text(encoding="utf-8"))
                 if a.profile_kernels and meta.get("kernel_profile") is not True:
                     raise ValueError("engine did not enable requested kernel profiling")
@@ -500,6 +503,7 @@ def main() -> int:
                 elif reference != key:
                     raise ValueError("benchmark inputs or recorded settings differ; results not comparable")
                 row = summarize(log, meta, threads, a.steps, a.batch, a.sequence, elapsed, a.accumulation_steps)
+                row.update(cpu_observer.aggregate(monitor.samples))
                 row.update(repeat=repeat + 1, directory=directory.name,
                            checkpoint_sha256=sha256(directory / "checkpoints" / "minima.model"))
                 rows.append(row)
@@ -560,6 +564,24 @@ def main() -> int:
                   "kernel_profile": a.profile_kernels,
                   "effective_cpu_backends": manifest["effective_cpu_backends"],
                   "fastest_core_threads": max(summary, key=lambda r: r["median_core_tokens_per_second"])["threads"]}
+        for item in summary:
+            group=[r for r in rows if r["threads"]==item["threads"]]
+            rates=[r["segment_tokens_per_second"] for r in group]
+            item["repeat_change_percent"]=100*(rates[-1]/rates[0]-1) if len(rates)>1 else None
+            item["sensors"]=cpu_observer.aggregate([dict(mhz=r["median_mhz"],temperature_c=r["peak_cpu_c"],
+                frequency_limit_percent=r["min_frequency_limit_percent"]) for r in group])
+            events=[r["thermal_counter_increased"] for r in group if r["thermal_counter_increased"] is not None]
+            item["sensors"]["thermal_counter_increased"]=any(events) if events else None
+            if any(events) or item["sensors"]["frequency_cap_observed"]:
+                print("CPU limit signal at",item["threads"],"threads",item["sensors"],flush=True)
+            item["sensors"]["cpu_samples"]=sum(r["cpu_samples"] for r in group)
+        fastest=max(summary,key=lambda r:r["median_segment_tokens_per_second"])
+        report.update(build=binary_hash,comparison_key=cpu_observer.comparison_key(manifest,reference),
+                      fastest_segment_threads=fastest["threads"])
+        report["regression"]=cpu_observer.regression(output,report)
+        print("Fastest median segment throughput",fastest["threads"],"threads",flush=True)
+        if report["regression"] and report["regression"]["warnings"]:
+            print("G6 regression warning at thread counts",report["regression"]["warnings"],flush=True)
         (output / "summary.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
         lines = ["# Minima CPU scaling benchmark", "",
                  f"CPU: {cpu_name}; logical CPUs: {hardware['active_logical_cpus']}; RAM: {hardware['physical_memory_bytes']/2**30:.2f} GiB",
@@ -577,6 +599,24 @@ def main() -> int:
                   "Average CPU use is process CPU seconds divided by external elapsed time, not system CPU load. "
                   "A short CI run is a correctness smoke test, not sustained target-hardware evidence. "
                   "Losses are sampled nats per token, not independently measured language quality."]
+        lines += ["",f"Fastest median segment throughput at {fastest['threads']} threads.",
+                  "", "## CPU observations", "",
+                  "Sensor samples span the whole engine process. A clock limit or throughput change alone cannot establish thermal throttling.",
+                  "", "| Threads | Last vs first | Median MHz | Peak CPU °C | Lowest frequency limit | Build change |",
+                  "|---:|---:|---:|---:|---:|---:|"]
+        comparison=report["regression"]
+        def display(v,suffix=""):
+            return "unavailable" if v is None else f"{v:.1f}{suffix}"
+        for item in summary:
+            sensors=item["sensors"]
+            diff=comparison["change_percent"][str(item["threads"])] if comparison else None
+            lines.append(f"| {item['threads']} | {display(item['repeat_change_percent'],'%')} | "
+                f"{display(sensors['median_mhz'])} | {display(sensors['peak_cpu_c'])} | "
+                f"{display(sensors['min_frequency_limit_percent'],'%')} | {display(diff,'%')} |")
+        if comparison:
+            lines.extend(["",f"Compared with {comparison['baseline']}",f"Thread counts down at least 5%: {comparison['warnings']}"])
+        else:
+            lines.extend(["","No matching previous build with at least three repeats."])
         lines += ["", f"Effective CPU backends: {manifest['effective_cpu_backends']}."]
         if a.profile_kernels:
             lines += ["", "## Training kernel profile (median ms/update)", "",

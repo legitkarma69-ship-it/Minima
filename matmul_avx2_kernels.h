@@ -34,23 +34,53 @@ void reduce_row(float* dst, const float* factors, size_t factor_stride,
     }
 }
 
+/* Share each 32-float matrix load between adjacent gradient rows. Keep
+   the original reduction order and add the initial destination only once. */
+void reduce_pair(float* dst,const float* g,size_t stride,size_t next,
+    const float* matrix,int width,int rows) {
+    for(int k=0;k<width;k+=32) {
+        __m256 a=_mm256_setzero_ps(),b=a,c=a,d=a,e=a,f=a,h=a,l=a;
+        for(int r=0;r<rows;r++) {
+            const float* v=matrix+(size_t)r*width+k;
+            const float* t=g+(size_t)r*stride;
+            const __m256 u=_mm256_set1_ps(t[0]), z=_mm256_set1_ps(t[next]);
+            const __m256 x0=_mm256_loadu_ps(v),x1=_mm256_loadu_ps(v+8);
+            const __m256 x2=_mm256_loadu_ps(v+16),x3=_mm256_loadu_ps(v+24);
+            a=MINIMA_VECTOR_MADD(u,x0,a); b=MINIMA_VECTOR_MADD(u,x1,b);
+            c=MINIMA_VECTOR_MADD(u,x2,c); d=MINIMA_VECTOR_MADD(u,x3,d);
+            e=MINIMA_VECTOR_MADD(z,x0,e); f=MINIMA_VECTOR_MADD(z,x1,f);
+            h=MINIMA_VECTOR_MADD(z,x2,h); l=MINIMA_VECTOR_MADD(z,x3,l);
+        }
+        float* t=dst+k;
+#define ADD_TILE(offset,value) _mm256_storeu_ps(t+(offset),_mm256_add_ps(_mm256_loadu_ps(t+(offset)),value))
+        ADD_TILE(0,a); ADD_TILE(8,b); ADD_TILE(16,c); ADD_TILE(24,d);
+        t+=width;
+        ADD_TILE(0,e); ADD_TILE(8,f); ADD_TILE(16,h); ADD_TILE(24,l);
+#undef ADD_TILE
+    }
+}
+
 void minima_matmul_backward_avx2(float* dx, float* dw,
     const float* x, const float* w, const float* dout,
     int n, int d_in, int d_out) {
-    /* One team owns both independent gradients. Only the region exit
-       needs a barrier, since dx and dw never overlap. */
+    const int step=d_in%32==0 && n>=32 && d_out>=32 ? 2 : 1;
     #pragma omp parallel if(n >= 32 || d_out >= 32)
     {
         int i;
         #pragma omp for schedule(static) nowait
-        for (i = 0; i < n; ++i)
-            reduce_row(dx+(size_t)i*d_in, dout+(size_t)i*d_out, 1,
-                w, d_in, d_out);
+        for (i=0;i<n;i+=step) {
+            float* dst=dx+(size_t)i*d_in;
+            const float* g=dout+(size_t)i*d_out;
+            if(step==2 && i+1<n) reduce_pair(dst,g,1,d_out,w,d_in,d_out);
+            else reduce_row(dst,g,1,w,d_in,d_out);
+        }
         int j;
         #pragma omp for schedule(static) nowait
-        for (j = 0; j < d_out; ++j)
-            reduce_row(dw+(size_t)j*d_in, dout+j, (size_t)d_out,
-                x, d_in, n);
+        for (j=0;j<d_out;j+=step) {
+            float* dst=dw+(size_t)j*d_in;
+            if(step==2 && j+1<d_out) reduce_pair(dst,dout+j,d_out,1,x,d_in,n);
+            else reduce_row(dst,dout+j,d_out,x,d_in,n);
+        }
     }
 }
 
@@ -65,7 +95,31 @@ static float sum_lanes(__m256 v) {
 
 void forward_rows(float* out, const float* x, const float* w,
     int count, int d_in, int d_out, int add, int columns) {
-    for (int j = 0; j < columns; ++j) {
+    int j=0;
+    /* A 4x2 register tile reuses input vectors across output columns. */
+    if(count==4 && d_in>=64 && d_in%8==0) {
+        for(;j+1<columns;j+=2) {
+            const float* row=w+(size_t)j*d_in;
+            __m256 a=_mm256_setzero_ps(),b=a,c=a,d=a,e=a,f=a,h=a,l=a;
+            for(int k=0;k<d_in;k+=8) {
+                const __m256 u=_mm256_loadu_ps(row+k), v=_mm256_loadu_ps(row+d_in+k);
+                const __m256 x0=_mm256_loadu_ps(x+k),x1=_mm256_loadu_ps(x+d_in+k);
+                const __m256 x2=_mm256_loadu_ps(x+2*d_in+k),x3=_mm256_loadu_ps(x+3*d_in+k);
+                a=MINIMA_VECTOR_MADD(x0,u,a); b=MINIMA_VECTOR_MADD(x1,u,b);
+                c=MINIMA_VECTOR_MADD(x2,u,c); d=MINIMA_VECTOR_MADD(x3,u,d);
+                e=MINIMA_VECTOR_MADD(x0,v,e); f=MINIMA_VECTOR_MADD(x1,v,f);
+                h=MINIMA_VECTOR_MADD(x2,v,h); l=MINIMA_VECTOR_MADD(x3,v,l);
+            }
+            float sums[8]={sum_lanes(a),sum_lanes(e),sum_lanes(b),sum_lanes(f),
+                           sum_lanes(c),sum_lanes(h),sum_lanes(d),sum_lanes(l)};
+            for(int r=0;r<4;r++) {
+                float* dst=out+(size_t)r*d_out+j;
+                if(add) {dst[0]+=sums[2*r]; dst[1]+=sums[2*r+1];}
+                else {dst[0]=sums[2*r]; dst[1]=sums[2*r+1];}
+            }
+        }
+    }
+    for (; j < columns; ++j) {
         const float* row = w + (size_t)j*d_in;
         __m256 a = _mm256_setzero_ps(), b = a, c = a, d = a;
         int k = 0;

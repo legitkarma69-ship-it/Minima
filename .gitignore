@@ -412,3 +412,4 @@ runs/queue-ci/
 /runs/lr_lab/
 /runs/joint_lab/
 /runs/validation/
+/runs/cpu-profiles/

@@ -83,5 +83,37 @@ class BenchmarkTests(unittest.TestCase):
         self.meta["training"]["batch_size"] = 2
         self.assertNotEqual(before, identity(self.meta))
 
+class ObservationTests(unittest.TestCase):
+    def test_signals(self):
+        from cpu_observer import aggregate
+        self.assertIsNone(aggregate([])["frequency_cap_observed"])
+        self.assertIsNone(aggregate([dict(throttle_count=1)])["thermal_counter_increased"])
+        result=aggregate([dict(mhz=2400,frequency_limit_percent=100,throttle_count=1),
+                          dict(mhz=2000,frequency_limit_percent=82,temperature_c=80,throttle_count=2)])
+        self.assertEqual(result["median_mhz"],2200)
+        self.assertEqual(result["peak_cpu_c"],80)
+        self.assertTrue(result["frequency_cap_observed"])
+        self.assertTrue(result["thermal_counter_increased"])
+
+    def test_matched_build(self):
+        from cpu_observer import regression
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as temp:
+            folder=Path(temp)/"current"
+            file=Path(temp)/"prior"/"summary.json"
+            file.parent.mkdir()
+            report=dict(status="completed",build="new",comparison_key="same",
+                        results=[dict(threads=8,runs=3,median_segment_tokens_per_second=94)])
+            file.write_text("{")
+            self.assertIsNone(regression(folder,report))
+            old=dict(report,build="old",results=[dict(threads=8,runs=3,median_segment_tokens_per_second=100)])
+            file.write_text(json.dumps(old))
+            self.assertEqual(regression(folder,report)["warnings"],[8])
+            self.assertIsNone(regression(folder,old))
+            self.assertIsNone(regression(folder,dict(report,comparison_key="different")))
+            report["results"][0]["runs"]=2
+            self.assertIsNone(regression(folder,report))
+
 if __name__ == "__main__":
     unittest.main()
