@@ -11,7 +11,48 @@ from messages import examples, prepare
 from six_hour import freeze, sustained
 from paired_trials import paired_summary
 
+def test_bpe_policies(exe,work):
+    import struct
+    corpus=work/"pieces.txt"
+    corpus.write_bytes("".join(
+        f"Birds fly at dawn! Café. Record {i:06d}. The quick brown fox jumps over the lazy dog. "
+        f"Wind shakes the yellow leaves among the flowers. {('X'*180)}\r\n"
+        for i in range(512)).encode())
+    out=work/"policies"
+    subprocess.run([sys.executable,ROOT/"tools/research_lab.py","--mode","tokenizer","--compare-bpe",
+                    "--exe",exe,"--output",out,"--threads","1","--steps","3","--sample-bytes","16384",
+                    "--dim","32","--layers","1","--heads","4","--ffn","64","--sequence","8",
+                    "--batch","1","--vocabs","320","--corpus",corpus],check=True)
+    report=json.loads((out/"summary.json").read_bytes())
+    rows=report["results"]
+    assert report["eligible_candidates"]==len(rows)==4
+    assert [r["bpe_policy"] for r in rows]==["raw_bytes","whitespace_pieces","pieces_digits","english24"]
+    for i,row in enumerate(rows):
+        assert row["bpb_delta_vs_raw"]==row["bpb"]-rows[0]["bpb"]
+        trial=out/f"trial-{i+1}"
+        fit=json.loads((trial/"metrics.csv.meta.json").read_bytes())["bpe_fit"]
+        assert fit==dict(mode="whitespace_pieces" if i else "raw_bytes",split_digits=i>=2,
+                         max_token_bytes=24 if i==3 else 64)
+        with (trial/"checkpoints/minima.bpe").open("rb") as f:
+            assert struct.unpack("<III",f.read(12))==(0x42504531,320,60)
+            tokens=[f.read(struct.unpack("<H",f.read(2))[0]) for _ in range(320)]
+        assert b"".join(tokens[4:260])==bytes(range(256))
+        learned=tokens[260:]
+        assert max(map(len,learned))<=fit["max_token_bytes"]
+        if i==2:
+            assert max(map(len,learned))>24
+        if i:
+            for token in learned:
+                assert len({(bytes([c]).isspace(),c>=128 or bytes([c]).isalnum()) for c in token})==1
+                if i>=2:
+                    assert not any(48<=c<=57 for c in token)
+    bad=subprocess.run([exe,"--resume","--batch-size","1","--split-digits","--score-bytes",corpus],
+                       cwd=out/"trial-1",capture_output=True)
+    assert bad.returncode and b"BPE fit options" in bad.stdout+bad.stderr
+
+
 def run(exe, work):
+    test_bpe_policies(exe,work)
     samples=work/"samples.csv"
     samples.write_text("step,elapsed_seconds,segment_targets\n" +
         "".join(f"{i*10},{elapsed},{i*100}\n" for i,elapsed in enumerate([10,11,12,13,14,16,18],1))+

@@ -40,6 +40,16 @@ typedef struct {
     uint32_t merge_rank_capacity;
 } Tokenizer;
 
+// Fit-only restrictions. Legal merges are completely represented by BPE1.
+typedef struct {
+    bool whitespace_pieces;
+    bool split_digits;
+    int max_bytes;
+} BpePolicy;
+bool tokenizer_train_policy(Tokenizer* tok,Arena* arena,
+    const uint8_t* sample,size_t sample_len,const size_t* segment_ends,
+    size_t segment_count,int target_vocab,BpePolicy policy);
+
 // ---------- Training ----------
 // Train BPE from a raw text buffer (bytes).
 // `sample` is the text, `sample_len` its length.

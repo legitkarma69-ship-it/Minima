@@ -96,6 +96,7 @@ typedef struct {
     bool weight_decay_explicit;
     bool beta1_explicit, beta2_explicit, epsilon_explicit;
     bool tokenizer_spread;
+    BpePolicy bpe;
     bool tokenizer_only;
     bool preflight_only;
     bool adaptive_clip;
@@ -147,6 +148,7 @@ static void print_usage(const char* exe) {
     printf("  --tokenizer-sample-bytes N --vocab-size N --dim N --layers N\n");
     printf("  --accumulation-steps N (1-64, default 1) microbatches per optimizer update\n");
     printf("  --heads N --ffn-dim N --max-seq N --batch-size N --sequence-length N\n");
+    printf("  --tokenizer-mode raw_bytes|whitespace_pieces --split-digits --max-token-bytes 1..64 (new fits only)\n");
     printf("  --lr-schedule cosine|constant|wsd --tokenizer-sampling spread|prefix\n");
     printf("  --corpus-mix proportional|sqrt|equal (default: sqrt)\n");
     printf("  --optimizer adamw|lion (Lion uses less optimizer memory; tune --lr)\n");
@@ -439,6 +441,11 @@ static bool write_run_metadata(const char* metrics_path,
     write_json_string(file, metrics_path);
     META_PRINT(",\n  \"tokenizer_hash\": \"%016llx\",\n  \"resumed\": %s,\n",
         (unsigned long long)tokenizer_hash, resumed ? "true" : "false");
+    if (!resumed && !options->use_existing_tokenizer) {
+        META_PRINT("  \"bpe_fit\": {\"mode\":\"%s\",\"split_digits\":%s,\"max_token_bytes\":%d},\n",
+            options->bpe.whitespace_pieces?"whitespace_pieces":"raw_bytes",
+            options->bpe.split_digits?"true":"false",options->bpe.max_bytes);
+    }
 #ifdef _WIN32
     MEMORYSTATUSEX ram={0};
     ram.dwLength=sizeof(ram);
@@ -541,6 +548,7 @@ static void default_options(TrainOptions* o) {
     o->validation_interval=DEFAULT_LOG_INTERVAL;
     o->checkpoint_interval=DEFAULT_CHECKPOINT_INTERVAL; o->checkpoint_retention=3; o->seed=1234;
     o->tokenizer_sample_bytes=DEFAULT_TOKENIZER_SAMPLE_BYTES;
+    o->bpe=(BpePolicy){false,false,TOK_MAX_TOKEN_LEN};
     o->threads=0; o->memory_budget_gb=0;
     o->metrics_path="minima_metrics.csv"; o->checkpoint_dir=MINIMA_CHECKPOINT_DIRECTORY; o->stop_file=NULL; o->pause_file=NULL; o->source_weights=NULL; o->save_file=NULL;
     o->temperature=0.8f; o->top_k=40; o->top_p=0.9f;
@@ -570,6 +578,9 @@ static void validate_options(TrainOptions* o, bool* resume, bool* diagnostics_on
                 die("Isolated checkpoint labs require --resume --batch-size 1 and no ordinary training inputs");
             o->chat_mode=true; // checkpoint-only startup, no ordinary corpus fit or archive rotation
         }
+        if ((*resume || o->use_existing_tokenizer || o->chat_mode) &&
+            (o->bpe.whitespace_pieces || o->bpe.split_digits || o->bpe.max_bytes!=TOK_MAX_TOKEN_LEN))
+            die("BPE fit options require a new tokenizer");
         if (o->window_from && (!*resume || !path_count || o->chat_mode || *diagnostics_only ||
             o->preflight_only || o->expanded_windows || o->trial_clip>=0 || o->allow_training_change ||
             o->extension_steps || o->tokenizer_only))
@@ -672,7 +683,7 @@ static bool parse_numeric_option(int argc, char** argv, int* index, TrainOptions
         if(strcmp(opt,"--validation-batches")==0)hi=4096;
         if(strcmp(opt,"--checkpoint-retention")==0) { lo=0; hi=20; }
         if (strcmp(opt,"--seed")==0) { lo=0; hi=LONG_MAX; }
-        if (strcmp(opt,"--tokenizer-sample-bytes")==0) { lo=4096; hi=4194304; }
+        if (strcmp(opt,"--tokenizer-sample-bytes")==0) { lo=4096; hi=16777216; }
         if (strcmp(opt,"--threads")==0) { lo=0; hi=256; }
         if (strcmp(opt,"--memory-budget-gb")==0) { lo=0; hi=64; }
         if (strcmp(opt,"--vocab-size")==0) { lo=260; hi=MODEL_MAX_VOCAB_SIZE; }
@@ -838,6 +849,16 @@ static int parse_arguments(int argc, char** argv, bool* resume,
             else
                 die("--optimizer must be adamw or lion");
             o->optimizer_explicit = true;
+        }
+        else if (!strcmp(argv[i],"--tokenizer-mode")) {
+            if(++i>=argc || (strcmp(argv[i],"raw_bytes") && strcmp(argv[i],"whitespace_pieces")))
+                die("Expected raw_bytes or whitespace_pieces");
+            o->bpe.whitespace_pieces=!strcmp(argv[i],"whitespace_pieces");
+        }
+        else if (!strcmp(argv[i],"--split-digits")) o->bpe.split_digits=true;
+        else if (!strcmp(argv[i],"--max-token-bytes")) {
+            if(++i>=argc) die("Missing --max-token-bytes value");
+            o->bpe.max_bytes=(int)parse_long_value("--max-token-bytes",argv[i],1,TOK_MAX_TOKEN_LEN);
         }
         else if (strcmp(argv[i], "--tokenizer-sampling") == 0) {
             if(++i>=argc)die("--tokenizer-sampling requires spread or prefix");
@@ -1551,9 +1572,12 @@ static double fit_tokenizer(Tokenizer* tok, Arena* arena, const TrainOptions* op
         ((double)sample_len * 230.0 + 3.0 * 1024.0 * 1024.0) /
             (1024.0 * 1024.0));
     const double tokenizer_train_started = now_seconds();
-    if (!tokenizer_train_segments(tok, arena, tokenizer_sample,
+    printf("BPE fit: %s, split digits %s, maximum %d bytes\n",
+        options->bpe.whitespace_pieces?"whitespace_pieces":"raw_bytes",
+        options->bpe.split_digits?"yes":"no",options->bpe.max_bytes);
+    if (!tokenizer_train_policy(tok, arena, tokenizer_sample,
         sample_len, tokenizer_sample_segment_ends,
-        tokenizer_sample_segment_count, options->model.vocab_size))
+        tokenizer_sample_segment_count, options->model.vocab_size,options->bpe))
         die("tokenizer_train failed");
     const double elapsed = now_seconds() - tokenizer_train_started;
     printf("Tokenizer preflight: valid tokenizer produced %d / %d requested vocabulary entries.\n",

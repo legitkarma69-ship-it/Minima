@@ -45,7 +45,7 @@ INTS = {
     "threads": (4, 1, 256),
     "memory-budget-gb": (4, 1, 64),
     "seed": (1234, 0, MAX_INT),
-    "tokenizer-sample-bytes": (4194304, 4096, 4194304),
+    "tokenizer-sample-bytes": (4194304, 4096, 16777216),
     "log-interval": (10, 1, MAX_INT),
     "validation-batches": (4, 1, 4096),
     "validation-interval": (100, 1, MAX_INT),

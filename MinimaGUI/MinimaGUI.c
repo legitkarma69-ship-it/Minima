@@ -1513,7 +1513,7 @@ static BOOL validate_launch_fields(BOOL chat, BOOL tokenizer_only, BOOL resume) 
     if (!read_bounded_integer(g_vocab,32768,&vocab) || vocab<260) goto invalid;
     if (!read_bounded_integer(g_threads,256,&value)) goto invalid;
     if (tokenizer_only) {
-        if (!read_bounded_integer(g_tokenizer_bytes,4194304,&value) || value<4096) goto invalid;
+        if (!read_bounded_integer(g_tokenizer_bytes,16777216,&value) || value<4096) goto invalid;
         return TRUE;
     }
     if (!read_bounded_integer(g_dim,512,&dim) || dim<2 ||
@@ -1532,7 +1532,7 @@ static BOOL validate_launch_fields(BOOL chat, BOOL tokenizer_only, BOOL resume) 
         !read_bounded_integer(g_validation_batches,4096,&value) || !value ||
         !read_bounded_integer(g_checkpoint_interval,2147483647u,&value) || !value ||
         !read_bounded_integer(g_checkpoint_retention,20,&value) ||
-        !read_bounded_integer(g_tokenizer_bytes,4194304,&value) || value<4096 ||
+        !read_bounded_integer(g_tokenizer_bytes,16777216,&value) || value<4096 ||
         !read_float_control(g_grad_clip,0.0f,1000.0f,&number)) goto invalid;
     if (!resume && (!read_bounded_integer(g_total_steps,2147483647u,&total) ||
         total<steps || !read_bounded_integer(g_warmup,2147483647u,&warmup) || !warmup ||
@@ -1758,6 +1758,8 @@ static void start_engine_mode(BOOL chat_mode, BOOL tokenizer_only, BOOL prefligh
         }
     } else if(tokenizer_only) {
         _snwprintf_s(command,_countof(command),_TRUNCATE,L"\"%s\" --retrain-tokenizer-only",g_engine_path);
+        if(SendDlgItemMessageW(g_window,1205,BM_GETCHECK,0,0)==BST_CHECKED)
+            wcscat_s(command,_countof(command),L" --tokenizer-mode whitespace_pieces --split-digits --max-token-bytes 24");
         if(!append_option(command,_countof(command),L"--tokenizer-sample-bytes",g_tokenizer_bytes) ||
            !append_option(command,_countof(command),L"--vocab-size",g_vocab) ||
            !append_combo_option(command,_countof(command),L"--tokenizer-sampling",g_tokenizer_sampling)) {
@@ -2522,6 +2524,8 @@ static void start_research(int id) {
         if(!append_option(command,_countof(command),L"--prune-mib",GetDlgItem(g_window,1216))) goto invalid;
         if(!g_gui_self_test && MessageBoxW(g_window,L"Remove oldest cached partitions down to the selected size? Zero clears all shared entries. Original files and models stay intact.",L"Trim cache",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES) return;
     }
+    if(id==1208 && SendDlgItemMessageW(g_window,1206,BM_GETCHECK,0,0)==BST_CHECKED &&
+       !append_argument(command,_countof(command),L"--compare-bpe")) goto invalid;
     if(id==1211 && !append_option(command,_countof(command),L"--seed",g_seed)) goto invalid;
     if(id==1252 && !append_option(command,_countof(command),L"--seed",g_seed)) goto invalid;
     if(id==1248 && (!selected_checkpoint_directory(extra,_countof(extra)) ||
@@ -3276,7 +3280,7 @@ static const ToolDefault preset_tools[] = {
 };
 static const int preset_checks[] = {
     IDC_ALLOW_CHANGE, IDC_REUSE_TOKENIZER, IDC_LEARNING_BASELINE,
-    1214,1218,1239,1253,1254,1256,IDC_GRADIENT_DIAGNOSTICS, IDC_PROFILE_KERNELS, IDC_CPU_TUNE, IDC_ADAPTIVE, IDC_TOURNAMENT
+    1205,1206,1214,1218,1239,1253,1254,1256,IDC_GRADIENT_DIAGNOSTICS, IDC_PROFILE_KERNELS, IDC_CPU_TUNE, IDC_ADAPTIVE, IDC_TOURNAMENT
 };
 
 static void apply_preset_settings(HWND hwnd, const ModelPreset* p, DWORD context) {
@@ -3443,7 +3447,7 @@ static void create_controls(HWND hwnd) {
     SendDlgItemMessageW(hwnd,IDC_FIX_PASSES,EM_SETLIMITTEXT,2,0);
     static const wchar_t* research[3][20]={
         {L"Analyze the files selected on Training or compare BPE vocabularies on the same held-out bytes.",
-         L"Steps per data trial",L"100",L"Vocabulary sizes",L"512,1024,2048,4096",NULL,NULL,
+         L"Steps per data trial",L"100",L"Vocabulary sizes",L"512,1024,2048,4096",L"English BPE on rebuild",L"Compare four BPE policies per vocabulary (up to four sizes)",
          L"Analyze corpus",L"Optimize tokenizer",L"Open reports",
          L"Analysis scans all files. Trials use the tokenizer sample budget and current model shape. The winning BPE is saved separately. Cancel running jobs from Tools.",
          L"Prepare documents",L"Compare source mixes",L"Inspect cache",L"Reuse cache in training and pilots",L"Cache target (MiB)",L"2048",L"Trim cache",
@@ -3463,8 +3467,8 @@ static void create_controls(HWND hwnd) {
     };
     for(int page=0;page<3;page++) for(int i=0;i<20;i++) {
         if(!research[page][i]) continue;
-        BOOL edit=i==2 || i==4 || i==6 || (page==0 && i==16) || (page==1 && (i==12 || i==14 || i==16));
-        BOOL check=(page==2 && (i==13 || i==14 || i==16)) || (page==0 && (i==14 || i==18)) || (page==1 && i==19);
+        BOOL edit=i==2 || i==4 || (page!=0 && i==6) || (page==0 && i==16) || (page==1 && (i==12 || i==14 || i==16));
+        BOOL check=(page==2 && (i==13 || i==14 || i==16)) || (page==0 && (i==5 || i==6 || i==14 || i==18)) || (page==1 && i==19);
         BOOL button=check || (page==2 && (i==11 || i==12 || i==15 || i>=17)) || (i>=7 && i<=9) || (page==0 && i>=11 && i!=15 && i!=16) || (page==1 && (i==17 || i==18));
         CreateWindowExW(edit?WS_EX_CLIENTEDGE:0,edit?L"EDIT":button?L"BUTTON":L"STATIC",research[page][i],
             WS_CHILD|(edit?(WS_TABSTOP|ES_AUTOHSCROLL):button?(WS_TABSTOP|(check?BS_AUTOCHECKBOX:0)):SS_LEFT),
@@ -3603,7 +3607,9 @@ static void create_controls(HWND hwnd) {
         add_tooltip(g_sequence_length, L"Number of tokens processed per sequence. Must not exceed model context length.");
         add_tooltip(g_lr, L"Base learning rate. The cosine or constant schedule is applied to this value.");
         add_tooltip(g_warmup, L"Number of initial optimizer steps used for linear learning-rate warmup.");
-        add_tooltip(g_tokenizer_bytes, L"Maximum sample bytes used for BPE training. The sample is split evenly across each selected source file without loading the full files.");
+        add_tooltip(GetDlgItem(hwnd,1205),L"Only Rebuild tokenizer uses this setting. Separate ASCII whitespace and punctuation, isolate digits and limit tokens to 24 bytes.");
+        add_tooltip(GetDlgItem(hwnd,1206),L"Optimize tokenizer compares raw BPE, separate pieces, pieces with individual digits and the same with a 24-byte cap.");
+        add_tooltip(g_tokenizer_bytes, L"Maximum sample bytes (up to 16777216) used for BPE training. The sample is split evenly across each selected source file without loading the full files.");
         add_tooltip(g_lr_schedule, L"Cosine decay reaches zero at the saved global schedule horizon. Constant keeps the base rate.");
         add_tooltip(g_tokenizer_sampling, L"Spread samples across each selected source file; prefix samples from the beginning of each source.");
         add_tooltip(g_corpus_mix, L"Choose how training examples are divided among selected files. Sqrt is a middle ground: large files still contribute more while smaller sources are no longer nearly ignored.");
@@ -3666,7 +3672,7 @@ static void create_controls(HWND hwnd) {
 
     /* Make every interactive control reachable through normal keyboard tab navigation. */
     HWND tab_controls[] = {
-        GetDlgItem(hwnd,1211),GetDlgItem(hwnd,1212),GetDlgItem(hwnd,1213),GetDlgItem(hwnd,1214),GetDlgItem(hwnd,1216),GetDlgItem(hwnd,1217),GetDlgItem(hwnd,1218),GetDlgItem(hwnd,1219),GetDlgItem(hwnd,1232),GetDlgItem(hwnd,1234),GetDlgItem(hwnd,1236),GetDlgItem(hwnd,1237),GetDlgItem(hwnd,1238),GetDlgItem(hwnd,1239),
+        GetDlgItem(hwnd,1205),GetDlgItem(hwnd,1206),GetDlgItem(hwnd,1211),GetDlgItem(hwnd,1212),GetDlgItem(hwnd,1213),GetDlgItem(hwnd,1214),GetDlgItem(hwnd,1216),GetDlgItem(hwnd,1217),GetDlgItem(hwnd,1218),GetDlgItem(hwnd,1219),GetDlgItem(hwnd,1232),GetDlgItem(hwnd,1234),GetDlgItem(hwnd,1236),GetDlgItem(hwnd,1237),GetDlgItem(hwnd,1238),GetDlgItem(hwnd,1239),
         GetDlgItem(hwnd,IDC_MODELS+2),GetDlgItem(hwnd,IDC_MODELS+3),GetDlgItem(hwnd,IDC_MODELS+4),GetDlgItem(hwnd,IDC_MODELS+5),GetDlgItem(hwnd,IDC_MODELS+6),GetDlgItem(hwnd,IDC_MODELS+7),GetDlgItem(hwnd,IDC_MODELS+8),GetDlgItem(hwnd,IDC_MODELS+9),GetDlgItem(hwnd,IDC_MODELS+10),GetDlgItem(hwnd,IDC_MODELS+11),GetDlgItem(hwnd,IDC_MODELS+12),GetDlgItem(hwnd,IDC_MODELS+13),GetDlgItem(hwnd,IDC_MODELS+14),
         GetDlgItem(hwnd,1202),GetDlgItem(hwnd,1204),GetDlgItem(hwnd,1207),GetDlgItem(hwnd,1208),GetDlgItem(hwnd,1209),GetDlgItem(hwnd,1222),GetDlgItem(hwnd,1224),GetDlgItem(hwnd,1226),GetDlgItem(hwnd,1227),GetDlgItem(hwnd,1228),GetDlgItem(hwnd,1229),GetDlgItem(hwnd,1242),GetDlgItem(hwnd,1244),GetDlgItem(hwnd,1247),GetDlgItem(hwnd,1248),GetDlgItem(hwnd,1249),GetDlgItem(hwnd,1251),GetDlgItem(hwnd,1252),GetDlgItem(hwnd,1253),GetDlgItem(hwnd,1254),GetDlgItem(hwnd,1255),GetDlgItem(hwnd,1256),GetDlgItem(hwnd,1246),GetDlgItem(hwnd,1257),GetDlgItem(hwnd,1258),GetDlgItem(hwnd,1259),
         g_corpus, GetDlgItem(hwnd,IDC_ADD), GetDlgItem(hwnd,IDC_REMOVE),
@@ -4263,6 +4269,15 @@ static int gui_self_test(HWND hwnd) {
     g_test_command[0]=0;test_click(hwnd,IDC_FIX_ANSWERS);
     REQUIRE_GUI(test_option(L"fix",NULL) && test_option(L"--review",NULL) &&
                 test_option(L"--passes",L"1") && test_option(L"--lr",L"0.00003"));
+    SendDlgItemMessageW(hwnd,1206,BM_SETCHECK,BST_CHECKED,0);
+    test_click(hwnd,1208);
+    REQUIRE_GUI(test_option(L"--compare-bpe",NULL));
+    SendDlgItemMessageW(hwnd,1206,BM_SETCHECK,BST_UNCHECKED,0);
+    SendDlgItemMessageW(hwnd,1205,BM_SETCHECK,BST_CHECKED,0);
+    start_engine(FALSE,TRUE);
+    REQUIRE_GUI(test_option(L"--tokenizer-mode",L"whitespace_pieces") &&
+                test_option(L"--split-digits",NULL) && test_option(L"--max-token-bytes",L"24"));
+    SendDlgItemMessageW(hwnd,1205,BM_SETCHECK,BST_UNCHECKED,0);
     const int jobs[]={1207,1208,1227,1228,1247,1211,1212};
     const wchar_t* modes[]={L"corpus",L"tokenizer",L"architecture",L"advisor",L"assistant",L"prepare",L"mixture"};
     for(int j=0;j<7;j++) {

@@ -492,7 +492,7 @@ static uint32_t bpe_pair_state_find(BpePairState* states,
 
 static bool bpe_pair_add(BpeNode* nodes, const Tokenizer* tok,
     BpePairState* states, size_t state_table_size,
-    uint32_t* heap, uint32_t* heap_count, uint32_t left_index) {
+    uint32_t* heap, uint32_t* heap_count, uint32_t left_index, int max_bytes) {
     const uint32_t right_index = nodes[left_index].next;
     if (right_index == BPE_NONE) return true;
     const uint16_t left_id = nodes[left_index].id;
@@ -500,7 +500,7 @@ static bool bpe_pair_add(BpeNode* nodes, const Tokenizer* tok,
     const int left_len = tok->token_len[left_id];
     const int right_len = tok->token_len[right_id];
     if (left_len <= 0 || right_len <= 0 ||
-        left_len > TOK_MAX_TOKEN_LEN - right_len) {
+        left_len > max_bytes - right_len) {
         nodes[left_index].pair_slot = BPE_NONE;
         nodes[left_index].occ_prev = BPE_NONE;
         nodes[left_index].occ_next = BPE_NONE;
@@ -561,6 +561,27 @@ bool tokenizer_train_incremental(Tokenizer* tok, Arena* arena,
 bool tokenizer_train_incremental_segments(Tokenizer* tok, Arena* arena,
     const uint8_t* sample, size_t sample_len,
     const size_t* segment_ends, size_t segment_count, int target_vocab) {
+    const BpePolicy raw={false,false,TOK_MAX_TOKEN_LEN};
+    return tokenizer_train_policy(tok,arena,sample,sample_len,segment_ends,segment_count,target_vocab,raw);
+}
+
+// Locale independent. Keep non-ASCII bytes together, including UTF-8 continuation
+// bytes. Never normalize, consume or insert bytes at a piece boundary.
+static int piece_class(uint8_t b) {
+    if(b==' ' || (b>=9 && b<=13)) return 0;
+    if(b>=128 || (b>='A' && b<='Z') || (b>='a' && b<='z') || (b>='0' && b<='9')) return 1;
+    return 2;
+}
+
+static bool piece_break(BpePolicy policy,uint8_t left,uint8_t right) {
+    if(policy.split_digits && ((left>='0' && left<='9') || (right>='0' && right<='9'))) return true;
+    return policy.whitespace_pieces && piece_class(left)!=piece_class(right);
+}
+
+bool tokenizer_train_policy(Tokenizer* tok,Arena* arena,
+    const uint8_t* sample,size_t sample_len,const size_t* segment_ends,
+    size_t segment_count,int target_vocab,BpePolicy policy) {
+    if(policy.max_bytes<1 || policy.max_bytes>TOK_MAX_TOKEN_LEN) return false;
     if (!tok || !arena ||
         !tokenizer_segments_valid(sample, sample_len, segment_ends,
             segment_count) ||
@@ -622,7 +643,13 @@ bool tokenizer_train_incremental_segments(Tokenizer* tok, Arena* arena,
         for (uint32_t i = segment_start; i < segment_end; i++) {
             nodes[i].id = (uint16_t)(TOK_BYTE_START + sample[i]);
             nodes[i].active = 1;
+            // Disconnect only the initial edges. No subsequent splice can
+            // cross these gaps, so even unseen text needs no encoder changes.
             nodes[i].prev = i == segment_start ? BPE_NONE : i - 1;
+            if(i>segment_start && piece_break(policy,sample[i-1],sample[i])) {
+                nodes[i-1].next=BPE_NONE;
+                nodes[i].prev=BPE_NONE;
+            }
             nodes[i].next = i + 1 == segment_end ? BPE_NONE : i + 1;
             nodes[i].occ_prev = BPE_NONE;
             nodes[i].occ_next = BPE_NONE;
@@ -637,7 +664,7 @@ bool tokenizer_train_incremental_segments(Tokenizer* tok, Arena* arena,
         const uint32_t segment_end = (uint32_t)segment_ends[segment];
         for (uint32_t i = segment_start; i + 1 < segment_end; i++) {
             if (!bpe_pair_add(nodes, tok, states, state_table_size,
-                    heap, &heap_count, i))
+                    heap, &heap_count, i, policy.max_bytes))
                 goto fail;
         }
         segment_start = segment_end;
@@ -657,7 +684,7 @@ bool tokenizer_train_incremental_segments(Tokenizer* tok, Arena* arena,
         const int left_len = tok->token_len[best_left];
         const int right_len = tok->token_len[best_right];
         if (left_len <= 0 || right_len <= 0 ||
-            left_len > TOK_MAX_TOKEN_LEN - right_len)
+            left_len > policy.max_bytes - right_len)
             goto fail;
 
         const int new_id = tok->vocab_size;
@@ -713,10 +740,10 @@ bool tokenizer_train_incremental_segments(Tokenizer* tok, Arena* arena,
 
             if (prev_index != BPE_NONE &&
                 !bpe_pair_add(nodes, tok, states, state_table_size,
-                    heap, &heap_count, prev_index))
+                    heap, &heap_count, prev_index, policy.max_bytes))
                 goto fail;
             if (!bpe_pair_add(nodes, tok, states, state_table_size,
-                    heap, &heap_count, left_index))
+                    heap, &heap_count, left_index, policy.max_bytes))
                 goto fail;
         }
 

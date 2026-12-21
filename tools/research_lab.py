@@ -327,7 +327,12 @@ def pilot(a,report):
             raise ValueError("No alternative batch within the accumulation limit at this effective batch")
         other=min(choices,key=lambda b:abs(math.log2(b/a.batch)))
         batches.append((other,effective//other))
-    trials=[(shape,mix,b,n) for shape in shapes for mix in mixes for b,n in batches]
+    policies=["raw_bytes"]
+    if a.compare_bpe:
+        policies.extend(["whitespace_pieces","pieces_digits","english24"])
+    raw_scores={}
+    trials=[(shape,mix,b,n,policy) for shape in shapes for mix in mixes
+            for b,n in batches for policy in policies]
     if a.mode=="mixture" and len(train)<2:
         raise ValueError("Select at least two sources to compare mixtures")
     raw_bytes=sum(p.stat().st_size for p in a.corpus)
@@ -338,7 +343,7 @@ def pilot(a,report):
     root=a.output
     best=None
     fixed=None
-    for i,((v,d,l,h,f),mix,batch,accum) in enumerate(trials):
+    for i,((v,d,l,h,f),mix,batch,accum,policy) in enumerate(trials):
         if not (260<=v<=32768 and 1<=d<=512 and 1<=l<=16 and 1<=h<=32 and d%h==0 and d//h>=2 and 1<=f<=1024):
             raise ValueError("Invalid architecture or vocabulary")
         folder=root/f"trial-{i+1}"
@@ -346,6 +351,9 @@ def pilot(a,report):
                  optimizer=a.optimizer,mix=mix,accumulation=accum,backend=a.backend,
                  minutes=a.minutes,memory=a.memory,lr=a.lr,clip=a.clip,
                  batch=batch,steps=a.steps,seed=a.seed,threads=a.threads)
+        if a.mode=="tokenizer":
+            row.update(bpe_policy=policy,split_digits=policy in ("pieces_digits","english24"),
+                       max_token_bytes=24 if policy=="english24" else 64)
         report["results"].append(row)
         save(a,report)
         print(f"Trial {i+1}/{len(trials)}", row,flush=True)
@@ -372,6 +380,11 @@ def pilot(a,report):
              "--cpu-backend",a.backend,"--metrics","metrics.csv","--corpus-mix",mix,
              "--optimizer",a.optimizer,"--lr",str(a.lr),"--grad-clip",str(a.clip),
              "--accumulation-steps",str(accum)]
+        if policy!="raw_bytes":
+            cmd.extend(["--tokenizer-mode","whitespace_pieces"])
+            if row["split_digits"]:
+                cmd.append("--split-digits")
+            cmd.extend(["--max-token-bytes",str(row["max_token_bytes"])])
         if a.tune:
             cmd.append("--cpu-tune")
         if a.cache:
@@ -400,16 +413,23 @@ def pilot(a,report):
                        cpu_forward_backend=meta["cpu_forward_backend"],cpu_backward_backend=meta["cpu_backward_backend"],
                        tuned=a.tune,cache_hits=log.count("Token cache hit:"))
             rate=perf["target_tokens"]/perf["segment_wall_seconds"]
-            peak=record(log,"PERF_PROCESS_JSON ")["peak_commit_bytes"]
+            peak=None
+            if sys.platform=="win32" or a.mode!="tokenizer":
+                peak=record(log,"PERF_PROCESS_JSON ")["peak_commit_bytes"]
+            if a.compare_bpe:
+                if policy=="raw_bytes":
+                    raw_scores[v]=score["bpb"]
+                row["bpb_delta_vs_raw"]=score["bpb"]-raw_scores[v] if v in raw_scores else None
             row.update(bpb=score["bpb"],bytes_per_token=score["bytes"]/score["tokens"],targets_per_second=rate,
-                       peak_commit_mib=peak/MIB,seconds=seconds,tokenizer_sha256=sha256(tok),
+                       peak_commit_mib=peak/MIB if peak is not None else None,seconds=seconds,tokenizer_sha256=sha256(tok),
                        validation_loss=perf["final_validation_loss"])
             if a.mode=="advisor":
                 budget_advisor.estimate(a,row,peak)
                 if "error" in row:
                     print(row["error"],flush=True)
                     continue
-            print(f"  {score['bpb']:.5f} bits/byte, {rate:.0f} targets/s, {peak/MIB:.1f} MiB peak commit",flush=True)
+            memory=f", {peak/MIB:.1f} MiB peak commit" if peak is not None else ""
+            print(f"  {score['bpb']:.5f} bits/byte, {rate:.0f} targets/s{memory}",flush=True)
             rank=(row["bpb"],-rate)
             if best is None or rank<best[0]:
                 best=(rank,row)
@@ -462,7 +482,10 @@ def main():
         p.add_argument("--"+group+"-scale",type=float,default=1)
     p.add_argument("--plateau",type=int,default=0,help="SFT validation interval for plateau reduction")
     p.add_argument("--confirm-seeds",type=int,nargs="+",help="2 to 32 fresh paired SFT seeds")
+    p.add_argument("--compare-bpe",action="store_true",help="Test four cumulative BPE policies per vocabulary")
     a=p.parse_args()
+    if a.compare_bpe and a.mode!="tokenizer":
+        p.error("--compare-bpe requires --mode tokenizer")
     if a.confirm_seeds:
         used={a.seed} if a.mode=="curriculum" else set(SCREEN_SEEDS)
         if (a.mode not in ("curriculum","rate-search") or not 2<=len(a.confirm_seeds)<=32 or
@@ -491,7 +514,7 @@ def main():
     if a.mode not in ("cache","capability","practice") and (not 1<=len(a.corpus)<=32 or len(set(a.corpus))!=len(a.corpus) or
         any(not path.is_file() or not path.stat().st_size for path in a.corpus)):
         p.error("Select 1-32 distinct nonempty text files")
-    if not (1<=a.steps<=100000 and 1<=a.minutes<=525600 and 4096<=a.sample_bytes<=4194304 and
+    if not (1<=a.steps<=100000 and 1<=a.minutes<=525600 and 4096<=a.sample_bytes<=16777216 and
             1<=a.heads<=32 and 0<=a.threads<=256 and 0<=a.memory<=64 and
             8<=a.sequence<=2048 and 1<=a.batch<=16 and 0<=a.seed<2**31):
         p.error("Invalid steps, budget, sample size or training settings")
