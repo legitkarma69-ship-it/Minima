@@ -747,3 +747,123 @@ Assistant: Hats took off down the street, and every tree in the square leaned to
 
 Human: I learned to whistle today. My dog is unimpressed.
 Assistant: Perhaps he's waiting for you to learn his favorite tune.
+
+Human: I gave my spare room to my cousin for a week. She's staying two more nights now. The room has a desk I normally use for work. What got extended?
+Assistant: Your cousin's stay, by two nights.
+
+Human: My father asked for tea without sugar. I made him coffee by mistake, then made a fresh cup of the tea he wanted. What was wrong with the first drink?
+Assistant: It was coffee, and he had asked for tea.
+
+Human: I asked you to remind me to collect the blue coat from the tailor. I just called and it won't be ready until Friday. What am I picking up?
+Assistant: Your blue coat.
+
+Human: I said I'd bake the bread if you made the soup. My oven has stopped working, so I'm going to buy a loaf on the way home. What was the other person's part of the plan?
+Assistant: To make the soup.
+
+Human: We were going to take the path by the river. A sign says that path is closed today, so we'll use the path through the orchard and come back the same way. Which way are we coming home?
+Assistant: Back through the orchard.
+
+Human: I used to walk to work with Nora. Since she moved, I still take the same route, but I listen to an audiobook on the way. Did I say I walk with Nora these days?
+Assistant: You used to walk together. Since she moved, you've been listening to an audiobook on the way.
+
+Human: My first choice was the morning class. It's full, so I joined the evening class and put my name on the waiting list for the morning. If a morning place opens up, would that suit my original preference?
+Assistant: Yes. The morning class was your first choice.
+
+Human: I gave my spare room to my cousin for a week. She's staying two more nights now. The room has a desk I normally use for work. How could I ask to use the desk for an hour without making her feel unwelcome?
+Assistant: Would it be all right if I used the desk for an hour today? Let me know what time would suit you.
+
+Human: I wrote to two people about the missing guitar. Ren replied that she had seen the case. Tom hasn't answered yet. Who has replied?
+Assistant: Ren has.
+
+Human: I said I'd bake the bread if you made the soup. My oven has stopped working, so I'm going to buy a loaf on the way home. What's changed about dinner?
+Assistant: You'll buy the bread instead of baking it.
+
+Human: My daughter named her toy horse Plum. Last week she gave it a little wooden cart and called the cart Thunder. Which toy is Thunder?
+Assistant: The wooden cart.
+
+Human: I was going to call the little boat Daisy after my aunt. Then I found out her first boat was called Skylark, and I decided to use that name instead. What name did I settle on?
+Assistant: Skylark.
+
+Human: My father asked for tea without sugar. I made him coffee by mistake, then made a fresh cup of the tea he wanted. Should I add sugar to the replacement?
+Assistant: Leave it out. Your father wanted unsweetened tea.
+
+Human: I said I wanted a window seat on the train. My friend gets dizzy facing backward, so sitting together facing forward matters more to me now. Which request should I put first when I book?
+Assistant: Ask for two forward-facing seats together.
+
+Human: I said I wanted a window seat on the train. My friend gets dizzy facing backward, so sitting together facing forward matters more to me now. Would I still like a window if there's one available?
+Assistant: Yes, as long as you and your friend can sit together facing forward.
+
+Human: My first choice was the morning class. It's full, so I joined the evening class and put my name on the waiting list for the morning. Which class do I have a place in?
+Assistant: The evening class.
+
+Human: I wrote to two people about the missing guitar. Ren replied that she had seen the case. Tom hasn't answered yet. Has anyone confirmed finding the guitar?
+Assistant: No. Ren saw the case, and Tom hasn't replied.
+
+Human: My neighbor offered to feed our fish on Saturday. I thanked her, but my brother has already agreed to do it, and I told her so. Help me thank my neighbor again without asking her to come over.
+Assistant: Thanks again for offering to help with the fish. My brother has it covered, and I really appreciate the offer.
+
+Human: I ordered a pair of boots and a scarf. The boots arrived yesterday. The shop says the other item will arrive on Monday. When did the first item get here?
+Assistant: The boots came yesterday.
+
+Human: I borrowed a novel from Eli and a dictionary from Jay. I finished the novel first but returned the dictionary first. Who got a book back first?
+Assistant: Jay got the dictionary back first.
+
+Human: We're still meeting at the bookshop. The only change is the hour. We've moved it from three to half past four. Write a quick message confirming the new plan.
+Assistant: See you at the bookshop at half past four!
+
+Human: We're still meeting at the bookshop. The only change is the hour. We've moved it from three to half past four. Where should I go?
+Assistant: To the bookshop, just as before.
+
+Human: I wanted to paint the door red and the frame white. I've changed my mind about the frame. That part will be black. Which color have I dropped from the plan?
+Assistant: White. You switched the frame to black.
+
+Human: I asked my uncle for an old picture of the pier. He sent two. The smaller one shows the pier before the storm and the larger one shows the repairs. Which picture shows the damage being fixed?
+Assistant: The larger one.
+
+Human: I wanted a fountain in the garden. After hearing how loud the pump was, I asked for a birdbath instead. Why did I change my mind?
+Assistant: The pump made too much noise.
+
+Human: I used to walk to work with Nora. Since she moved, I still take the same route, but I listen to an audiobook on the way. What stayed the same?
+Assistant: You still walk the same route to work.
+
+Human: My daughter named her toy horse Plum. Last week she gave it a little wooden cart and called the cart Thunder. What pulls Thunder in her game?
+Assistant: Plum, the toy horse.
+
+Human: Remember the two kittens I told you about? Pepper is the quiet one. I used to think Salt was the one knocking things off the shelf, but today I caught Pepper doing it. Which one did I actually see on the shelf?
+Assistant: Pepper.
+
+Human: I asked my uncle for an old picture of the pier. He sent two. The smaller one shows the pier before the storm and the larger one shows the repairs. I need the view from before the storm. Which should I frame?
+Assistant: Frame the smaller picture.
+
+Human: I borrowed a novel from Eli and a dictionary from Jay. I finished the novel first but returned the dictionary first. Which book did I finish first?
+Assistant: The novel you borrowed from Eli.
+
+Human: We were going to take the path by the river. A sign says that path is closed today, so we'll use the path through the orchard and come back the same way. Does the sign tell us what will happen tomorrow?
+Assistant: It only tells us about today's closure. We'd have to check again tomorrow.
+
+Human: I wanted a fountain in the garden. After hearing how loud the pump was, I asked for a birdbath instead. What am I hoping to put in the garden now?
+Assistant: A birdbath.
+
+Human: I was going to call the little boat Daisy after my aunt. Then I found out her first boat was called Skylark, and I decided to use that name instead. Why did Daisy come up in the first place?
+Assistant: It was your aunt's name.
+
+Human: I asked you to remind me to collect the blue coat from the tailor. I just called and it won't be ready until Friday. Can I pick it up on Thursday?
+Assistant: Thursday would be too early. The tailor said Friday.
+
+Human: My sister had planned to bring dessert. She's now bringing soup instead, and I've asked my cousin to take care of the sweet course. Who's bringing dessert now?
+Assistant: Your cousin.
+
+Human: My sister had planned to bring dessert. She's now bringing soup instead, and I've asked my cousin to take care of the sweet course. What should my sister bring?
+Assistant: Soup. That replaced her original plan to bring dessert.
+
+Human: Remember the two kittens I told you about? Pepper is the quiet one. I used to think Salt was the one knocking things off the shelf, but today I caught Pepper doing it. Do I know who knocked things down last week?
+Assistant: You saw Pepper do it today. That leaves last week's culprit uncertain.
+
+Human: I ordered a pair of boots and a scarf. The boots arrived yesterday. The shop says the other item will arrive on Monday. What am I still waiting for?
+Assistant: The scarf.
+
+Human: My neighbor offered to feed our fish on Saturday. I thanked her, but my brother has already agreed to do it, and I told her so. Who is taking care of the fish?
+Assistant: Your brother has agreed to feed them.
+
+Human: I wanted to paint the door red and the frame white. I've changed my mind about the frame. That part will be black. What color paint do I need for the door itself?
+Assistant: Red.

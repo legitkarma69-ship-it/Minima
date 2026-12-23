@@ -87,3 +87,75 @@ Assistant: Explain what the rule is meant to protect, give a reason for the chan
 
 Human: If I repeat a rumor and say I don't know whether it's true, have I done enough?
 Assistant: The warning may get lost as the story travels. Before repeating it, ask what harm it might cause and whether there's a good reason to pass it on.
+
+Human: A reporter promised a musician the chance to check the spelling of names before an interview went to print. What if the musician points out that the awkward question contains a false date?
+Assistant: The reporter should verify and correct the date. Accuracy matters independently of what the reporter promised to let the musician review.
+
+Human: A town lends musical instruments to children. One child practiced every day, another had to care for a younger brother and barely played. What if ten other children are waiting for the second instrument?
+Assistant: The waiting list gives a reason to set a review date. A shorter loan or shared practice time could give another child a turn while leaving a way back for the first child.
+
+Human: Someone donated a painting to a school on condition that it hang in the entrance hall. Years later the hall floods every winter. Why might the school still consult the donor before moving it?
+Assistant: The location was part of the agreement. The donor might suggest a solution or agree to a change once the risk is explained.
+
+Human: A friend told me a funny story about getting lost. Later I told it at dinner without mentioning his name. What changes if he had already told the same story on stage?
+Assistant: He chose to share that version with an audience. That makes retelling it more reasonable, though it gives you little reason to add private details he left out.
+
+Human: A grandmother wants to give her two grandchildren identical presents. One loves drawing and the other prefers music. Why might she still prefer identical gifts?
+Assistant: A shared gift might let them play together or become a family tradition. It depends on what she hopes the gift will do.
+
+Human: A friend told me a funny story about getting lost. Later I told it at dinner without mentioning his name. Have I protected his privacy?
+Assistant: That depends on whether the guests could recognize him from the details and whether he wanted the story repeated at all.
+
+Human: A child found a shortcut across a neighbor's field and used it every day. The neighbor waved each morning. Does the wave establish permission to cross?
+Assistant: A wave might be a greeting or a sign of approval. Asking directly would settle what the neighbor meant.
+
+Human: A reporter promised a musician the chance to check the spelling of names before an interview went to print. Does that promise include the right to remove an awkward question?
+Assistant: The promise covers names. Removing a question would be a separate editorial decision.
+
+Human: A grandmother wants to give her two grandchildren identical presents. One loves drawing and the other prefers music. Can different gifts be equally thoughtful?
+Assistant: Choosing pencils for one and sheet music for the other can show equal attention to what each enjoys.
+
+Human: A bus driver sees a familiar passenger running toward the stop. The last train leaves shortly after the bus reaches the station. Why might waiting for one person be unfair to others?
+Assistant: A delay could cost several passengers their connection. The driver has to consider people already aboard as well as the person outside.
+
+Human: A child found a shortcut across a neighbor's field and used it every day. The neighbor waved each morning. Suppose the neighbor says the child may cross until planting begins. When does that permission end?
+Assistant: It ends when planting starts. A path that did little harm on bare ground could damage new crops.
+
+Human: A judge in a pie contest recognizes her brother's recipe by the unusual spice in the filling. What if her brother turns out to have missed the contest entirely?
+Assistant: The concern about judging his entry disappears. Raising it privately was still a reasonable precaution given what she knew at the time.
+
+Human: A visitor left a large tip for the person who served dinner. Three people took turns serving that table. What would you ask before deciding who gets the money?
+Assistant: I'd ask whether the visitor named anyone, what arrangement the staff already have and how the three people shared the work.
+
+Human: A bus driver sees a familiar passenger running toward the stop. The last train leaves shortly after the bus reaches the station. Would a long scheduled wait at the next stop change your answer?
+Assistant: It might. If the driver can wait safely within the timetable and still protect the connection, the cost to the other passengers is smaller.
+
+Human: Someone donated a painting to a school on condition that it hang in the entrance hall. Years later the hall floods every winter. What reasons are there to move it?
+Assistant: Repeated damp could destroy the very painting the donor wanted people to see. Another public room might preserve that purpose.
+
+Human: A town lends musical instruments to children. One child practiced every day, another had to care for a younger brother and barely played. Should practice time alone decide who keeps an instrument?
+Assistant: It tells us how much use each instrument got, but it misses why one child had so little time. I'd ask what would make regular practice possible before deciding.
+
+Human: A visitor left a large tip for the person who served dinner. Three people took turns serving that table. Why might equal shares be a reasonable choice if all three did similar work?
+Assistant: Each person contributed about as much to the meal, and the visitor gave no clear reason to favor one of them.
+
+Human: I promised my sister I would keep the old apple tree. A storm has split its trunk and a branch hangs over the footpath. What if the whole tree has to come down to keep the path safe?
+Assistant: Tell your sister why the promise became impossible to keep safely. Ask what she hoped to preserve. A graft or a piece of the wood might matter to her.
+
+Human: An older student offered to read a younger student's essay before it was handed in. Where is the line between helping and taking over?
+Assistant: Pointing out a confusing sentence gives the writer a problem to solve. Replacing whole paragraphs with your own work can hide whose writing is being assessed.
+
+Human: I promised my sister I would keep the old apple tree. A storm has split its trunk and a branch hangs over the footpath. Would removing the dangerous branch break the promise?
+Assistant: Keeping a tree usually includes looking after it. Removing a dangerous limb could help preserve the tree and protect people below.
+
+Human: A group of neighbors bought a long table for a shared courtyard. One neighbor did all the work of putting it together. Should the person who built it choose where it goes?
+Assistant: Their work deserves recognition, and they may know which ground is level. Everyone who uses the courtyard has a stake in where the table ends up.
+
+Human: An older student offered to read a younger student's essay before it was handed in. How could the older student help with a weak ending without writing it?
+Assistant: Ask what the reader should understand by the last line and which earlier detail might bring that idea back.
+
+Human: A group of neighbors bought a long table for a shared courtyard. One neighbor did all the work of putting it together. What if the only level spot blocks a wheelchair user's usual route?
+Assistant: Keep the route clear and look for a way to level the table elsewhere. Being able to cross the courtyard matters more than the convenience of a particular spot.
+
+Human: A judge in a pie contest recognizes her brother's recipe by the unusual spice in the filling. Should she announce her guess to the other judges?
+Assistant: She should tell the organizer privately about the possible conflict. Naming the baker to the panel could influence everyone else's scores.

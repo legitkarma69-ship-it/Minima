@@ -6,15 +6,17 @@ This is the starter collection. The [catalog](catalog.csv) lists the 30 English 
 
 The library is separate from the default data folder. Nothing here is automatically selected. This collection is a small pilot for testing imports and behavior. Its subject proportions are provisional.
 
-## Fifth expansion toward V0.1
+## Sixth expansion toward V0.1
 
-The fifth expansion brings the collection to 353,354 UTF-8 bytes with LF line endings. All 12 pretraining files were accepted together with a 280-token vocabulary, maximum context 512 and sequence length 32 on a disposable model. Larger vocabularies or longer sequences may still leave too little validation text. Check the engine log for skipped sources.
+The sixth expansion brings the collection to 404,125 UTF-8 bytes with LF line endings. All 12 pretraining files were accepted together with a 280-token vocabulary, maximum context 512 and sequence length 32 on a disposable model. Larger vocabularies or longer sequences may still leave too little validation text. Check the engine log for skipped sources.
 
-The 18 supervised files contain 1,868 questions including the previous Minima-English-1000 collection. Avoid loading that standalone file alongside these texts. Some exercises deliberately vary just one detail. Similar questions can cross the automatic validation split, so use independent tests to assess transfer. Sample sizes by subject vary substantially. Keep the pilot separate from production runs.
+The 18 supervised files contain 1,956 questions including the previous Minima-English-1000 collection. Avoid loading that standalone file alongside these texts. Some exercises deliberately vary just one detail. Similar questions can cross the automatic validation split, so use independent tests to assess transfer. Sample sizes by subject vary substantially. Keep the pilot separate from production runs.
 
-This installment adds 40 philosophy and ethics exchanges, 36 everyday and emotional replies, 12 extended conversations, nine literary works and 15 narratives and descriptions. The new material is original AI-written English. The [split register](split_groups.csv) now assigns 1,675 prompts to 581 groups. The other 193 prompts use the ordinary opening-message split. Groups vary in size, so holding out a tenth of groups can give slightly more or fewer than a tenth of the examples.
+This installment adds four ferry episodes, three stories about a garden door, two related accounts of a family correspondence, nine extended dialogues and a sequence of three letters. Keep episodes of the same story together when making new document splits. The current engine samples windows and may see only part of a story.
 
-Selecting all 18 supervised files gives 1,676 training examples and 192 validation examples. Evaluate earlier checkpoints again on the same held-out material before comparing scores.
+The literature file pairs a brief classical opening from Jane Austen with a separate modern retelling of a passage by Lewis Carroll. See [sources.csv](sources.csv) for editions and treatments. The remaining additions are original AI-written English.
+
+The new supervised material includes 40 conversational questions about earlier details and 48 questions exploring philosophical and ethical cases. Each prompt includes its own context. The [split register](split_groups.csv) assigns 1,763 prompts to 625 groups. The other 193 prompts use the ordinary opening-message split. Selecting all 18 supervised files gives 1,756 training examples and 200 validation examples. Use the same held-out set when comparing checkpoints across expansions.
 
 This grouping applies to assistant preparation and curriculum comparisons that include files under the repository's MinimaCorpus directory. Standalone copies elsewhere retain the standard prompt split. To register a group, use one stable group name and one row per question. Hash the question alone after messages.normalize with SHA-256 over UTF-8 bytes. Update these entries when editing the corresponding prompts. Run `python tests/library_split_test.py` to check the resulting SFT files.
 
