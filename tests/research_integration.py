@@ -168,7 +168,31 @@ def run(exe, work):
               "--corpus",work/"materials/stage-1.txt")
     assert tuned["results"][0]["ema_validation"]>0
     seeds=["--confirm-seeds","42","43","44"]
-    stages=lab("curriculum","order","--steps","9",*seeds,"--corpus",*sorted((work/"materials").glob("stage-*.txt")))
+    import research_lab
+    folder=work/"materials"
+    files=research_lab.practice_files(folder)
+    assert [p.name for p in files]==["stage-1.txt","stage-2.txt","stage-3.txt"]
+    def invalid_stage(name,opts,message):
+        output=work/name
+        proc=subprocess.run([sys.executable,ROOT/"tools/research_lab.py","--mode","curriculum",
+            "--exe",exe,"--checkpoint-dir",parent,"--output",output,*opts],capture_output=True)
+        assert proc.returncode and message in proc.stderr and b"Traceback" not in proc.stderr,proc.stderr
+        assert not (output/"parent").exists() and model.read_bytes()==before
+    raw=work/"qed.txt"
+    raw.write_text("This is ordinary pretraining prose.")
+    invalid_stage("raw",["--corpus",raw,train],b"qed.txt, line 1")
+    invalid_stage("mixed",["--practice-dir",folder,"--corpus",raw],b"not allowed")
+    source=files[1].read_bytes()
+    files[1].unlink()
+    invalid_stage("missing",["--practice-dir",folder],b"stage-2.txt")
+    files[1].write_bytes(source+b" ")
+    invalid_stage("changed",["--practice-dir",folder],b"changed")
+    files[1].write_bytes(source)
+    # Also accept the user's previous release, before per-stage hashes.
+    del materials["stage_sha256"]
+    (folder/"summary.json").write_text(json.dumps(materials))
+    stages=lab("curriculum","order","--steps","9",*seeds,"--practice-dir",folder)
+    assert stages["sources"]==list(map(str,files)) and stages["parent_step"]==8
     assert len(stages["results"])==2 and stages["results"][0]["targets"]==stages["results"][1]["targets"]
     assert stages["confirmation"]["pairs"]==3 and stages["confirmation"]["preferred"]=="inconclusive"
     assert (work/"order/confirmation/report.html").is_file()

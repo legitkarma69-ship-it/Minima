@@ -168,6 +168,11 @@ def assistant(a, report):
     data = a.output/"examples.sft"
     if a.mode=="curriculum":
         from messages import curriculum
+        from model_library import describe
+        report.update(parent_path=str(model),parent_step=describe(model)["step"])
+        print(f"Parent {model} at step {report['parent_step']}",flush=True)
+        for i,path in enumerate(a.corpus,1):
+            print(f"Stage {i} | {path}",flush=True)
         training,valid=curriculum(a.corpus,a.output,a.steps,a.seed)
         data=a.output/"staged.sft"
         report["control_sha256"]=sha256(a.output/"shuffled.sft")
@@ -451,11 +456,40 @@ def pilot(a,report):
     print("Recommended pilot",json.dumps(selected),flush=True)
 
 
+def practice_files(folder):
+    """Only consume the three ordered stages of a completed practice export."""
+    summary=folder/"summary.json"
+    if not summary.is_file() or summary.stat().st_size>1024*1024:
+        raise ValueError("Choose a practice folder with its completed summary.json")
+    info=json.loads(summary.read_bytes())
+    if (not isinstance(info,dict) or info.get("experiment")!="practice" or
+            info.get("status")!="completed" or info.get("stages")!=3):
+        raise ValueError("Choose a completed Make 5,400 exercises folder")
+    paths=[folder/f"stage-{i}.txt" for i in (1,2,3)]
+    for path in paths:
+        if not path.is_file() or not path.stat().st_size:
+            raise ValueError(f"Missing or empty {path.name} in {folder}. Choose another set or regenerate it.")
+    # First-release practice exports only recorded row counts.
+    if "stage_sha256" in info:
+        if info["stage_sha256"]!=[sha256(path) for path in paths]:
+            raise ValueError("Practice files changed since generation. Regenerate or select custom stages.")
+    elif "stage_rows" in info:
+        counts=[]
+        for path in paths:
+            with path.open("rb") as stream:
+                counts.append(sum(bool(line.strip()) for line in stream))
+        if counts!=info["stage_rows"]:
+            raise ValueError("Practice stage sizes changed. Regenerate or select custom stages.")
+    return paths
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--mode",required=True,choices=("corpus","tokenizer","architecture","advisor","assistant","mixture","prepare","cache","capability","practice","rate-search","curriculum"))
     p.add_argument("--exe",type=Path,required=True)
-    p.add_argument("--corpus",nargs="+",type=Path,default=[])
+    inputs=p.add_mutually_exclusive_group()
+    inputs.add_argument("--corpus",nargs="+",type=Path,default=[])
+    inputs.add_argument("--practice-dir",type=Path,help="Completed three-stage exercise folder for curriculum mode")
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--history",type=Path)
     p.add_argument("--checkpoint-dir",type=Path)
@@ -510,6 +544,12 @@ def main():
     if not (32<=a.context<=2048 and a.sequence<=a.context and 1<=a.accumulation<=64 and
             0<=a.clip<=1000 and 1e-7<=a.lr<=1 and min(a.goal_steps,a.goal_tokens,a.disk_mib,a.max_params)>=0):
         p.error("Invalid context, accumulation, clipping, LR or budget")
+    if a.practice_dir:
+        if a.mode!="curriculum":
+            p.error("--practice-dir requires curriculum mode")
+        a.corpus=practice_files(a.practice_dir.resolve())
+    if a.mode=="curriculum" and not 2<=len(a.corpus)<=a.steps:
+        p.error("Select a practice set or at least two custom stages. Allow one update per stage.")
     a.corpus=[path.resolve() for path in a.corpus]
     if a.mode not in ("cache","capability","practice") and (not 1<=len(a.corpus)<=32 or len(set(a.corpus))!=len(a.corpus) or
         any(not path.is_file() or not path.stat().st_size for path in a.corpus)):
@@ -529,7 +569,9 @@ def main():
             capability.evaluate(a,report,command)
         elif a.mode=="practice":
             report.update(capability.practice(a.output,a.seed))
-            report.update(seed=a.seed,stages=3)
+            report.update(seed=a.seed,stages=3,stage_sha256=[
+                sha256(a.output/f"stage-{i}.txt") for i in (1,2,3)])
+            print("Practice set ready for Compare stage order:",a.output,flush=True)
         elif a.mode=="prepare":
             data_workspace.prepare(a,report)
         elif a.mode=="cache":
@@ -561,4 +603,7 @@ def main():
 
 
 if __name__=="__main__":
-    main()
+    try:
+        main()
+    except (ValueError,OSError) as exc:
+        sys.exit(f"Research stopped. {exc}")

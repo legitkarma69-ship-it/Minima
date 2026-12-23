@@ -181,4 +181,6 @@ extern HWND g_status_bar;
 #define IDC_PRACTICE_NOTE 1156
 #define IDC_FIX_SCREEN 1157
 #define IDC_CHAT_ROLES 1158
+#define IDC_CUSTOM_STAGES 1159
+#define IDC_STAGE_SOURCE 1160
 #endif

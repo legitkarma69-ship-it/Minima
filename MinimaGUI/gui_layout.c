@@ -47,6 +47,8 @@ static BOOL CALLBACK apply_page_visibility(HWND child, LPARAM page_parameter) {
     BOOL visible;
     if (child == g_status_bar)
         visible = TRUE;
+    else if (GetDlgCtrlID(child)==IDC_CUSTOM_STAGES || GetDlgCtrlID(child)==IDC_STAGE_SOURCE)
+        visible=page==8;
     else if (GetDlgCtrlID(child)==IDC_CHAT_ROLES)
         visible=page==6;
     else if (GetDlgCtrlID(child)>=IDC_ASK_100 && GetDlgCtrlID(child)<=IDC_FIX_SCREEN)
@@ -171,6 +173,8 @@ void gui_layout_layout_controls(HWND hwnd) {
         }
     } else if (g_active_page>=6) {
         if(g_active_page==8) {
+            place(GetDlgItem(hwnd,IDC_STAGE_SOURCE),pad+scale_px(312),scale_px(395),scale_px(568),scale_px(30));
+            place(GetDlgItem(hwnd,IDC_CUSTOM_STAGES),pad+scale_px(312),scale_px(427),scale_px(568),scale_px(28));
             for(int i=0;i<3;i++)
                 place(GetDlgItem(hwnd,IDC_ASK_100+i),pad+scale_px(24+216*i),scale_px(104),scale_px(202),scale_px(34));
             place(GetDlgItem(hwnd,IDC_FIX_PASSES_LABEL),pad+scale_px(678),scale_px(111),scale_px(110),scale_px(24));
@@ -194,7 +198,7 @@ void gui_layout_layout_controls(HWND hwnd) {
                 if(g_active_page==6 && i==6) w=345;
             } else if(i>=7 && i<=9) {
                 x=24+285*(i-7); y=250; w=270; h=36;
-            } else if(i==10) { y=303; h=64; }
+            } else if(i==10) { y=303; h=64; if(g_active_page==8) { y=311; w=270; h=36; } }
             else if(i>10 && g_active_page==8) {
                 if(i==16) { y=432; w=220; h=34; }
                 else if(i>=17) { x=24+285*(i-17); y=490; w=270; h=36; }

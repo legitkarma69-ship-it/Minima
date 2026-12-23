@@ -752,6 +752,7 @@ static void set_running(BOOL running) {
     EnableWindow(GetDlgItem(g_window,IDC_CPU_BACKEND_SELECT),!running);
     EnableWindow(GetDlgItem(g_window,IDC_TOURNAMENT),!running);
     EnableWindow(GetDlgItem(g_window,IDC_ADAPTIVE),!running);
+    EnableWindow(GetDlgItem(g_window,IDC_CUSTOM_STAGES),!running);
     EnableWindow(GetDlgItem(g_window,IDC_CHAT_ROLES),!running);
     EnableWindow(GetDlgItem(g_window,IDC_FIX_SCREEN),!running);
     for(int id=IDC_ASK_100;id<=IDC_FIX_PASSES;id++) EnableWindow(GetDlgItem(g_window,id),!running);
@@ -2482,12 +2483,53 @@ static int trial_seeds(wchar_t* command,size_t capacity,int id) {
     return n>=2?n:0;
 }
 
+// Practice output is a separate input source. Never replace the Training list.
+static wchar_t stage_folder[MAX_PATH], pending_stages[MAX_PATH];
+
+static void select_stage_folder(const wchar_t* folder) {
+    wcscpy_s(stage_folder,_countof(stage_folder),folder);
+    SendDlgItemMessageW(g_window,IDC_CUSTOM_STAGES,BM_SETCHECK,BST_UNCHECKED,0);
+    const wchar_t* name=wcsrchr(folder,L'\\');
+    wchar_t label[MAX_PATH+32];
+    swprintf_s(label,_countof(label),L"Practice set: %s",name?name+1:folder);
+    SetDlgItemTextW(g_window,IDC_STAGE_SOURCE,label);
+    append_log(L"Practice set selected: "); append_log(folder); append_log(L"\r\n");
+}
+
+static BOOL choose_stage_folder(const wchar_t* root) {
+    if(g_gui_self_test) {
+        select_stage_folder(L"C:\\test data\\practice-123");
+        return TRUE;
+    }
+    wchar_t file[MAX_PATH]={0}, initial[MAX_PATH+32];
+    swprintf_s(initial,_countof(initial),L"%s\\runs\\research",root);
+    OPENFILENAMEW dialog={0};
+    dialog.lStructSize=sizeof(dialog);
+    dialog.hwndOwner=g_window;
+    dialog.lpstrFile=file;
+    dialog.nMaxFile=_countof(file);
+    dialog.lpstrInitialDir=initial;
+    dialog.lpstrFilter=L"Practice set (stage-1.txt)\0stage-1.txt\0";
+    dialog.lpstrTitle=L"Choose stage-1.txt to use all three stages in its folder";
+    dialog.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
+    if(!GetOpenFileNameW(&dialog)) return FALSE;
+    wchar_t* slash=wcsrchr(file,L'\\');
+    if(!slash || _wcsicmp(slash+1,L"stage-1.txt")) {
+        MessageBoxW(g_window,L"Choose stage-1.txt in a practice folder.",L"Practice set",MB_ICONWARNING);
+        return FALSE;
+    }
+    *slash=0;
+    select_stage_folder(file);
+    return TRUE;
+}
+
 static void start_research(int id) {
     if(InterlockedCompareExchange(&g_running,0,0)) return;
     const int page=(id-IDC_DATA_LAB)/20;
     const int base=IDC_DATA_LAB+page*20;
     wchar_t root[MAX_PATH], script[MAX_PATH], output[MAX_PATH], extra[MAX_PATH], command[32768];
     if(!repository_root_path(root,_countof(root))) return;
+    if(id==1250) { choose_stage_folder(root); return; }
     if(id==base+9) {
         if(_snwprintf_s(output,_countof(output),_TRUNCATE,L"%s\\runs\\research",root)<0) return;
         if((INT_PTR)ShellExecuteW(g_window,L"open",output,NULL,NULL,SW_SHOWNORMAL)<=32)
@@ -2511,7 +2553,17 @@ static void start_research(int id) {
     BOOL cache_job=id==1213 || id==1217;
     const wchar_t* mode=id==1257?L"screen":id==1258?L"confirm":id==1255?L"curriculum":id==1248?L"capability":id==1251?L"rate-search":id==1252?L"practice":cache_job?L"cache":id==1211?L"prepare":id==1212?L"mixture":page==2?L"assistant":page==1?(id==base+7?L"architecture":L"advisor"):
         (id==base+7?L"corpus":L"tokenizer");
-    int count=(int)SendMessageW(g_corpus,LB_GETCOUNT,0,0);
+    const BOOL generated=id==1255 && SendDlgItemMessageW(g_window,IDC_CUSTOM_STAGES,BM_GETCHECK,0,0)!=BST_CHECKED;
+    if(generated && !stage_folder[0] && !choose_stage_folder(root)) return;
+    int count=generated?3:(int)SendMessageW(g_corpus,LB_GETCOUNT,0,0);
+    if(id==1255) {
+        DWORD updates=0;
+        if(count<2 || count>32 || !read_bounded_integer(GetDlgItem(g_window,1242),100000,&updates) ||
+           updates<(DWORD)count) {
+            if(!g_gui_self_test) MessageBoxW(g_window,L"Use 2 to 32 stages and at least one update per stage (maximum 100000).",L"Stage order",MB_ICONWARNING);
+            return;
+        }
+    }
     if((!no_files && !cache_job && count<1) || count>32 ||
        _snwprintf_s(script,_countof(script),_TRUNCATE,L"%s\\tools\\%s.py",root,pretrain?L"six_hour":L"research_lab")<0 ||
        _snwprintf_s(output,_countof(output),_TRUNCATE,L"%s\\runs\\research\\%s-%lu-%llu",root,mode,
@@ -2615,23 +2667,35 @@ static void start_research(int id) {
         if(!g_gui_self_test) MessageBoxW(g_window,L"Enter 2 to 32 distinct positive seeds up to 2147483647. Exclude the Training seed for stage order or 1234, 2026 and 7331 for rate and pretraining screens.",L"Verification seeds",MB_ICONWARNING);
         return;
     }
-    if(!no_files && !cache_job && !append_argument(command,_countof(command),pretrain?L"--train":L"--corpus")) goto invalid;
-    for(int i=0;!no_files && !cache_job && i<count;i++) {
+    if(generated) {
+        if(!append_argument(command,_countof(command),L"--practice-dir") ||
+           !append_argument(command,_countof(command),stage_folder)) goto invalid;
+    } else if(!no_files && !cache_job && !append_argument(command,_countof(command),pretrain?L"--train":L"--corpus")) goto invalid;
+    for(int i=0;!generated && !no_files && !cache_job && i<count;i++) {
         wchar_t path[MAX_PATH*2];
         LRESULT len=SendMessageW(g_corpus,LB_GETTEXTLEN,i,0);
         if(len<1 || len>=_countof(path) || SendMessageW(g_corpus,LB_GETTEXT,i,(LPARAM)path)==LB_ERR ||
            !append_argument(command,_countof(command),path)) goto invalid;
     }
     if(g_gui_self_test) { wcscpy_s(g_test_command,_countof(g_test_command),command); return; }
-    if(chart && (verify || pretrain)) {
+    if(id==1255) {
+        wchar_t details[1200],steps[32],rate[64];
+        GetDlgItemTextW(g_window,1242,steps,_countof(steps));
+        GetDlgItemTextW(g_window,1244,rate,_countof(rate));
+        swprintf_s(details,_countof(details),
+            L"Parent checkpoint folder\r\n%s\r\n\r\n%d stages from %s\r\n\r\n%s updates per run at learning rate %s. Two initial copies and up to %d verification copies. The parent stays unchanged.\r\n\r\nStart comparison?",
+            extra,count,generated?stage_folder:L"the custom Training list",steps,rate,2*pairs);
+        if(MessageBoxW(g_window,details,L"Compare stage order",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES) return;
+    } else if(chart && (verify || pretrain)) {
         wchar_t prompt[512];
         if(id==1258) wcscpy_s(prompt,_countof(prompt),L"Start one six-hour CPU run with the original screen winner regardless of the verification result? Setup and scoring add time. This uses fresh weights and an 8 GiB engine budget.");
         else swprintf_s(prompt,_countof(prompt),L"Start %d initial runs and up to %d extra verification runs?%s",
-            id==1255?2:id==1257 && !wsd?12:21,2*pairs,pretrain?L" Fresh models use an 8 GiB engine budget. Each run retains separate checkpoints.":L" Trial copies leave the parent unchanged.");
+            id==1257 && !wsd?12:21,2*pairs,pretrain?L" Fresh models use an 8 GiB engine budget. Each run retains separate checkpoints.":L" Trial copies leave the parent unchanged.");
         if(MessageBoxW(g_window,prompt,L"Training experiment",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES) return;
     }
     append_log(L"Research folder: "); append_log(output); append_log(L"\r\n");
     start_python_experiment(command,_countof(command),root,12);
+    if(id==1252 && g_research_mode) wcscpy_s(pending_stages,_countof(pending_stages),output);
     if(chart && g_research_mode) {
         last_chart[0]=0;
         wcscpy_s(pending_chart,_countof(pending_chart),output);
@@ -3286,7 +3350,7 @@ static const ToolDefault preset_tools[] = {
 };
 static const int preset_checks[] = {
     IDC_ALLOW_CHANGE, IDC_REUSE_TOKENIZER, IDC_LEARNING_BASELINE,
-    IDC_CHAT_ROLES,1205,1206,1214,1218,1239,1253,1254,1256,IDC_GRADIENT_DIAGNOSTICS, IDC_PROFILE_KERNELS, IDC_CPU_TUNE, IDC_ADAPTIVE, IDC_TOURNAMENT
+    IDC_CUSTOM_STAGES,IDC_CHAT_ROLES,1205,1206,1214,1218,1239,1253,1254,1256,IDC_GRADIENT_DIAGNOSTICS, IDC_PROFILE_KERNELS, IDC_CPU_TUNE, IDC_ADAPTIVE, IDC_TOURNAMENT
 };
 
 static void apply_preset_settings(HWND hwnd, const ModelPreset* p, DWORD context) {
@@ -3443,6 +3507,10 @@ static void create_controls(HWND hwnd) {
         if(edit) SendMessageW(control,EM_SETLIMITTEXT,i==2?MAX_PATH-1:79,0);
         if(i==2) SendMessageW(control,EM_SETCUEBANNER,TRUE,(LPARAM)L"Current Training checkpoint");
     }
+    CreateWindowW(L"STATIC",L"Make exercises or choose stage-1.txt from a previous set.",WS_CHILD|SS_PATHELLIPSIS|SS_NOPREFIX,
+        0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_STAGE_SOURCE,NULL,NULL);
+    CreateWindowW(L"BUTTON",L"Use custom dialogue stages from Training instead",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,
+        0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_CUSTOM_STAGES,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Chat roles on rebuild",WS_CHILD|WS_TABSTOP|BS_AUTOCHECKBOX,
         0,0,1,1,hwnd,(HMENU)(INT_PTR)IDC_CHAT_ROLES,NULL,NULL);
     CreateWindowW(L"BUTTON",L"Compare fixes...",WS_CHILD|WS_TABSTOP,
@@ -3471,7 +3539,7 @@ static void create_controls(HWND hwnd) {
         {L"Choose a parent on Training. Scoring needs no corpus. For tuning or rate search, select paired text or version 1 dialogues with at least two distinct prompts.",
          L"Updates",L"100",L"Learning rate",L"0.00003",L"No trial results yet.",L"41,42,43,44,45,46",
          L"Fine-tune a copy",L"Score capabilities",L"Open reports",
-         L"For stage order, select practice files in order on Training. Pretraining uses fresh weights and 12 trials, or 21 with warmup, stable, decay. Six-hour runs require a standard 12-trial screen.",
+         L"Choose practice set...",
          L"Search rates (21 runs)",L"Make 5,400 exercises",L"Warmup, stable, decay",L"Evaluate EMA (0.95)",L"Compare stage order",
          L"Verify with seeds",L"Screen pretraining",L"Six-hour benchmark",L"View latest charts"}
     };
@@ -3479,7 +3547,7 @@ static void create_controls(HWND hwnd) {
         if(!research[page][i]) continue;
         BOOL edit=i==2 || i==4 || (page!=0 && i==6) || (page==0 && i==16) || (page==1 && (i==12 || i==14 || i==16));
         BOOL check=(page==2 && (i==13 || i==14 || i==16)) || (page==0 && (i==5 || i==6 || i==14 || i==18)) || (page==1 && i==19);
-        BOOL button=check || (page==2 && (i==11 || i==12 || i==15 || i>=17)) || (i>=7 && i<=9) || (page==0 && i>=11 && i!=15 && i!=16) || (page==1 && (i==17 || i==18));
+        BOOL button=check || (page==2 && (i==10 || i==11 || i==12 || i==15 || i>=17)) || (i>=7 && i<=9) || (page==0 && i>=11 && i!=15 && i!=16) || (page==1 && (i==17 || i==18));
         CreateWindowExW(edit?WS_EX_CLIENTEDGE:0,edit?L"EDIT":button?L"BUTTON":L"STATIC",research[page][i],
             WS_CHILD|(edit?(WS_TABSTOP|ES_AUTOHSCROLL):button?(WS_TABSTOP|(check?BS_AUTOCHECKBOX:0)):SS_LEFT),
             0,0,1,1,hwnd,(HMENU)(INT_PTR)(IDC_DATA_LAB+page*20+i),NULL,NULL);
@@ -3684,7 +3752,7 @@ static void create_controls(HWND hwnd) {
 
     /* Make every interactive control reachable through normal keyboard tab navigation. */
     HWND tab_controls[] = {
-        GetDlgItem(hwnd,IDC_CHAT_ROLES),GetDlgItem(hwnd,IDC_FIX_SCREEN),GetDlgItem(hwnd,1205),GetDlgItem(hwnd,1206),GetDlgItem(hwnd,1211),GetDlgItem(hwnd,1212),GetDlgItem(hwnd,1213),GetDlgItem(hwnd,1214),GetDlgItem(hwnd,1216),GetDlgItem(hwnd,1217),GetDlgItem(hwnd,1218),GetDlgItem(hwnd,1219),GetDlgItem(hwnd,1232),GetDlgItem(hwnd,1234),GetDlgItem(hwnd,1236),GetDlgItem(hwnd,1237),GetDlgItem(hwnd,1238),GetDlgItem(hwnd,1239),
+        GetDlgItem(hwnd,1250),GetDlgItem(hwnd,IDC_CUSTOM_STAGES),GetDlgItem(hwnd,IDC_CHAT_ROLES),GetDlgItem(hwnd,IDC_FIX_SCREEN),GetDlgItem(hwnd,1205),GetDlgItem(hwnd,1206),GetDlgItem(hwnd,1211),GetDlgItem(hwnd,1212),GetDlgItem(hwnd,1213),GetDlgItem(hwnd,1214),GetDlgItem(hwnd,1216),GetDlgItem(hwnd,1217),GetDlgItem(hwnd,1218),GetDlgItem(hwnd,1219),GetDlgItem(hwnd,1232),GetDlgItem(hwnd,1234),GetDlgItem(hwnd,1236),GetDlgItem(hwnd,1237),GetDlgItem(hwnd,1238),GetDlgItem(hwnd,1239),
         GetDlgItem(hwnd,IDC_MODELS+2),GetDlgItem(hwnd,IDC_MODELS+3),GetDlgItem(hwnd,IDC_MODELS+4),GetDlgItem(hwnd,IDC_MODELS+5),GetDlgItem(hwnd,IDC_MODELS+6),GetDlgItem(hwnd,IDC_MODELS+7),GetDlgItem(hwnd,IDC_MODELS+8),GetDlgItem(hwnd,IDC_MODELS+9),GetDlgItem(hwnd,IDC_MODELS+10),GetDlgItem(hwnd,IDC_MODELS+11),GetDlgItem(hwnd,IDC_MODELS+12),GetDlgItem(hwnd,IDC_MODELS+13),GetDlgItem(hwnd,IDC_MODELS+14),
         GetDlgItem(hwnd,1202),GetDlgItem(hwnd,1204),GetDlgItem(hwnd,1207),GetDlgItem(hwnd,1208),GetDlgItem(hwnd,1209),GetDlgItem(hwnd,1222),GetDlgItem(hwnd,1224),GetDlgItem(hwnd,1226),GetDlgItem(hwnd,1227),GetDlgItem(hwnd,1228),GetDlgItem(hwnd,1229),GetDlgItem(hwnd,1242),GetDlgItem(hwnd,1244),GetDlgItem(hwnd,1247),GetDlgItem(hwnd,1248),GetDlgItem(hwnd,1249),GetDlgItem(hwnd,1251),GetDlgItem(hwnd,1252),GetDlgItem(hwnd,1253),GetDlgItem(hwnd,1254),GetDlgItem(hwnd,1255),GetDlgItem(hwnd,1256),GetDlgItem(hwnd,1246),GetDlgItem(hwnd,1257),GetDlgItem(hwnd,1258),GetDlgItem(hwnd,1259),
         g_corpus, GetDlgItem(hwnd,IDC_ADD), GetDlgItem(hwnd,IDC_REMOVE),
@@ -3893,7 +3961,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             case 1237: case 1238: budget_plan(LOWORD(wp)==1238); return 0;
             case 1219: start_g6_utility(1219); return 0;
             case 1211: case 1212: case 1213: case 1217:
-            case 1207: case 1208: case 1209: case 1227: case 1228: case 1229: case 1247: case 1248: case 1249: case 1251: case 1252: case 1255: case 1257: case 1258: case 1259:
+            case 1207: case 1208: case 1209: case 1227: case 1228: case 1229: case 1247: case 1248: case 1249: case 1250: case 1251: case 1252: case 1255: case 1257: case 1258: case 1259:
                 start_research(LOWORD(wp)); return 0;
             case IDC_EXPANDED_VALIDATION: start_g6_utility(IDC_EXPANDED_VALIDATION); return 0;
             case IDC_RESUME_SEARCH: start_g6_utility(IDC_RESUME_SEARCH); return 0;
@@ -4033,6 +4101,10 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         g_chat_send_when_ready=FALSE;
         g_chat_mode=FALSE;
         set_running(FALSE);
+        if(was_research && pending_stages[0]) {
+            if(wp==0) select_stage_folder(pending_stages);
+            pending_stages[0]=0;
+        }
         if(was_research && practice_pending[0]) {
             if(wp==0) ShellExecuteW(hwnd,L"open",practice_pending,NULL,NULL,SW_SHOWNORMAL);
             practice_pending[0]=0;
@@ -4307,9 +4379,21 @@ static int gui_self_test(HWND hwnd) {
     REQUIRE_GUI(test_option(L"--mode",L"capability") && test_option(L"--checkpoint-dir",NULL));
     test_click(hwnd,1251);
     REQUIRE_GUI(test_option(L"--mode",L"rate-search") && test_option(L"--corpus",NULL));
+    test_click(hwnd,1250);
+    g_test_command[0]=0;
     test_click(hwnd,1255);
-    REQUIRE_GUI(test_option(L"--mode",L"curriculum") && test_option(L"--corpus",NULL));
+    REQUIRE_GUI(test_option(L"--mode",L"curriculum") && !test_option(L"--corpus",NULL) &&
+                test_option(L"--practice-dir",L"C:\\test data\\practice-123") &&
+                test_option(L"--checkpoint-dir",NULL) && !wcsstr(g_test_command,L"sample.txt"));
     REQUIRE_GUI(!test_option(L"--confirm-seeds",NULL));
+    SendDlgItemMessageW(hwnd,IDC_CUSTOM_STAGES,BM_SETCHECK,BST_CHECKED,0);
+    LRESULT added=SendMessageW(g_corpus,LB_ADDSTRING,0,(LPARAM)L"C:\\test data\\extra.txt");
+    REQUIRE_GUI(added>=0);
+    g_test_command[0]=0;
+    test_click(hwnd,1255);
+    REQUIRE_GUI(test_option(L"--corpus",NULL) && !test_option(L"--practice-dir",NULL));
+    SendMessageW(g_corpus,LB_DELETESTRING,added,0);
+    SendDlgItemMessageW(hwnd,IDC_CUSTOM_STAGES,BM_SETCHECK,BST_UNCHECKED,0);
     SendDlgItemMessageW(hwnd,1256,BM_SETCHECK,BST_CHECKED,0);
     test_click(hwnd,1251);
     REQUIRE_GUI(test_option(L"--confirm-seeds",L"41"));
@@ -4387,6 +4471,8 @@ static int gui_self_test(HWND hwnd) {
         gui_layout_select_main_page(hwnd,page);
         if(page==1) set_advanced_expanded(hwnd,TRUE);
         REQUIRE_GUI(((GetWindowLongPtrW(g_compare_runs_button,GWL_STYLE)&WS_VISIBLE)!=0)==(page==4));
+        REQUIRE_GUI(((GetWindowLongPtrW(GetDlgItem(hwnd,IDC_STAGE_SOURCE),GWL_STYLE)&WS_VISIBLE)!=0)==(page==8));
+        REQUIRE_GUI(((GetWindowLongPtrW(GetDlgItem(hwnd,IDC_CUSTOM_STAGES),GWL_STYLE)&WS_VISIBLE)!=0)==(page==8));
         REQUIRE_GUI(((GetWindowLongPtrW(GetDlgItem(hwnd,IDC_CHAT_ROLES),GWL_STYLE)&WS_VISIBLE)!=0)==(page==6));
         for(int id=IDC_ASK_100;id<=IDC_FIX_SCREEN;id++)
             REQUIRE_GUI(((GetWindowLongPtrW(GetDlgItem(hwnd,id),GWL_STYLE)&WS_VISIBLE)!=0)==(page==8));

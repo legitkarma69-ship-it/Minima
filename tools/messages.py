@@ -39,7 +39,7 @@ def examples(record):
 def read_records(path):
     question = None
     with path.open(encoding="utf-8-sig") as stream:
-        for line in stream:
+        for number,line in enumerate(stream,1):
             line = line.strip()
             if not line:
                 continue
@@ -48,7 +48,8 @@ def read_records(path):
                 continue
             role, sep, value = line.partition(":")
             if not sep or role != ("Human" if question is None else "Assistant"):
-                raise ValueError(f"Expected alternating Human and Assistant in {path.name}")
+                raise ValueError(f"{path.name}, line {number} is not dialogue. Use alternating Human: and Assistant: lines "
+                                 "or version 1 JSON messages. For stage comparison choose a practice set on Fine-tune.")
             if question is None:
                 question = value.strip()
             else:
