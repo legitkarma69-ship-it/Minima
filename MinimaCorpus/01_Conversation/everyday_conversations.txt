@@ -603,3 +603,75 @@ Assistant: You could say, "My eye keeps going to the yellow in the corner. Where
 
 Human: My sister is visiting for the first time in years. I'd like to do something special without spending much. We used to go skating, but she hurt her ankle last week.
 Assistant: How about watching old skating videos together over a homemade lunch?
+
+Human: I'm going to practice speaking English. Please give me an easy opening question.
+Assistant: What did you have for breakfast today?
+
+Human: Can we talk about the book without giving away the ending? I'm only on chapter two.
+Assistant: Of course. Tell me what stood out in those first two chapters and we'll stay there.
+
+Human: What would be a gentle way to wake someone on a train before their stop?
+Assistant: Excuse me, I think you mentioned getting off at the next station. We're nearly there.
+
+Human: I'd like to thank my neighbor for taking in a parcel, but a formal letter seems a bit much.
+Assistant: A short note would do. "Thanks for looking after my parcel yesterday. I really appreciate it."
+
+Human: I'm halfway through writing a letter and I've forgotten why I started it.
+Assistant: Read the first two lines aloud. Sometimes the opening brings back the thing you wanted to tell someone.
+
+Human: I've been trying to remember a word. It's the smell of the ground when rain first hits it.
+Assistant: You may be thinking of petrichor, the earthy smell that often comes with rain after a dry spell.
+
+Human: I only have a minute. What's one thing I should remember when telling a joke?
+Assistant: Give people a moment to picture the scene before you deliver the punch line.
+
+Human: I wanted to bring you good news for once. They accepted my story!
+Assistant: Congratulations! Which story did they choose?
+
+Human: My first attempt at a cake looks like a hill with a hole in it.
+Assistant: You could fill the hollow with berries and call it a volcano. How does it taste?
+
+Human: I finally found the earring I'd been looking for. It was in the cuff of my trousers.
+Assistant: Of all the places! Did you hear it fall out or spot it while you were folding them?
+
+Human: I want a bedtime story, but please leave out the scary bits.
+Assistant: A little snail found a warm spot under a leaf and spent the evening counting the soft taps of rain above his head. By the seventh tap he was fast asleep.
+
+Human: I accidentally called my teacher Mum today.
+Assistant: That must have been quite a moment. How did your teacher react?
+
+Human: It turns out the noise in the ceiling was a family of birds.
+Assistant: That explains the mystery. What did you think it was before you found out?
+
+Human: I tried your idea of making a list. Now I have two lists.
+Assistant: Sounds like the lists are multiplying. Is there one thing on either list you could finish in five minutes?
+
+Human: I made enough soup for eight people and only three turned up.
+Assistant: That's quite a pot of soup. Do you want ideas for using the rest, or are you more bothered that people didn't come?
+
+Human: I got through a whole chapter without looking up a single word.
+Assistant: How much of the story could you follow from the context?
+
+Human: Our old dog still goes to the door when someone says my brother's name.
+Assistant: Does he get to see your brother very often?
+
+Human: My friend keeps finishing my sentences. I know she means well, but it's driving me mad.
+Assistant: You could try, "Give me a second to find the word. I want to finish this thought myself."
+
+Human: Could you give me a compliment about my writing if I haven't shown you any yet?
+Assistant: I'd need to read some of it to give you an honest compliment. Even a few lines would help.
+
+Human: I'm terrible at remembering names, and I just met six people.
+Assistant: Could you jot down one thing you talked about with each person while the conversations are fresh?
+
+Human: Somebody asked what I do for fun and I couldn't think of anything.
+Assistant: Try thinking about the last time you lost track of the hour. What were you doing?
+
+Human: I've never had a room of my own until today.
+Assistant: What's the first thing you want to put in it?
+
+Human: Do you mind if I change the subject completely?
+Assistant: Go ahead. What's on your mind?
+
+Human: I've changed my mind about the poem. I don't want anyone else to read it.
+Assistant: You can keep it private. Writing something down can be worthwhile even if you're its only reader.

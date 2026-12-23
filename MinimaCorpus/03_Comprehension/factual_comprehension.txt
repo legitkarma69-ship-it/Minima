@@ -843,3 +843,39 @@ Assistant: Three o'clock.
 
 Human: My brother sent me a photograph of our old house. On the back he had written a single word, "Sold." I turned it over again and counted the windows. Where was the word written?
 Assistant: On the back of the photograph.
+
+Human: At the auction a stranger bought the violin for less than the price of its case. He asked for a chair. By the time he finished playing, three people wanted to buy it from him. He closed the case and carried it home. What did the stranger ask for before he played?
+Assistant: A chair.
+
+Human: Aunt May said she had given up painting. The brushes went into the attic. In October she asked me to hold a ladder while she did the kitchen ceiling. By evening there were swallows above the sink. Where did the brushes go at first?
+Assistant: Into the attic.
+
+Human: When the letter finally came, Mara took it into the garden. She sat down on the bench, put it beside her and watched a beetle climb the whole length of her walking stick. Then she turned the envelope over. What small event occupies Mara while the letter lies beside her?
+Assistant: She watches a beetle climb her walking stick.
+
+Human: All through supper, Ben kept his muddy shoe under the chair. His father told the story of a small boy who had once climbed the orchard wall and landed in a ditch. At the end of the story he pulled out his own chair and showed Ben the scar on his knee. Which person bears the scar?
+Assistant: Ben's father.
+
+Human: The porter put my trunk down beside the last carriage. "You're just in time," he said. The whistle blew. Through the window I saw my own face slide past me, then the empty platform on the other side of the tracks. Where did the porter leave the trunk?
+Assistant: Beside the last carriage.
+
+Human: We had been walking in circles for an hour. At last the guide recognized a tree. So did I. I had hung my hat on it at breakfast. Where had the narrator left the hat?
+Assistant: On the tree where they had breakfast.
+
+Human: The house was sold with everything in it. As the cart turned the corner, a small brass bell rang under my coat. I held it still with both hands. What is hidden under the narrator's coat?
+Assistant: A small brass bell.
+
+Human: The new mayor promised a shorter journey to the station. Within a week the town had a new sign. The old one had said THREE MILES. The new one said TWO. The road kept all its bends. What did the town replace?
+Assistant: The sign giving the distance to the station.
+
+Human: My mother knew the sea by its voices. A slap under the boards meant the tide was in. A long sigh beyond the dunes meant we had time to cross the flats. When I brought her a shell from the city museum she held it to her ear and said, "This one's a long way from home." Which sound told the mother the tide was in?
+Assistant: A slap beneath the boards.
+
+Human: Every morning the old man set a saucer of milk on the step. Every morning it was still there at noon. On Friday his daughter took the saucer away. He put out a little bowl of water instead. What does the man keep doing even after his daughter intervenes?
+Assistant: He keeps leaving something to drink on the step.
+
+Human: My sister sent me a map of the village in which she had drawn every tree, every well and every house except her own. Beneath it she wrote, "You'll know which door." All the way from the station I could smell cloves and burnt sugar. Which house is absent from the map?
+Assistant: The sister's own house.
+
+Human: Nina wrote her speech in large letters. She practiced it in the mirror and tried it on the dog. When her brother stepped off the train, all she said was his name, twice. Who heard the practice speech besides Nina?
+Assistant: The dog.

@@ -195,3 +195,75 @@ Assistant: The musicians were still waiting for someone to unlock the stage entr
 
 Human: The first customer asked for a dozen eggs. The second wanted a newspaper. By the time the third asked for stamps, Luis had taken down the old sign and put up one that said SHOE REPAIRS. What problem was the new sign meant to solve?
 Assistant: People were coming in for goods Luis apparently did not sell.
+
+Human: The porter put my trunk down beside the last carriage. "You're just in time," he said. The whistle blew. Through the window I saw my own face slide past me, then the empty platform on the other side of the tracks. Did the narrator appear to get aboard?
+Assistant: Probably not. The narrator seems to stand still as the carriage window moves past.
+
+Human: The house was sold with everything in it. As the cart turned the corner, a small brass bell rang under my coat. I held it still with both hands. Would the scene feel different if the bell were silent?
+Assistant: Yes. The ringing threatens to give the narrator away and turns a quiet departure into a moment of suspense.
+
+Human: At the auction a stranger bought the violin for less than the price of its case. He asked for a chair. By the time he finished playing, three people wanted to buy it from him. He closed the case and carried it home. What most likely changed the listeners' minds?
+Assistant: Hearing the violin played gave them a reason to value an instrument they had overlooked.
+
+Human: The porter put my trunk down beside the last carriage. "You're just in time," he said. The whistle blew. Through the window I saw my own face slide past me, then the empty platform on the other side of the tracks. Why might the author describe a face sliding past?
+Assistant: The reflection in the moving window lets us see the train leaving before the narrator quite admits it.
+
+Human: My sister sent me a map of the village in which she had drawn every tree, every well and every house except her own. Beneath it she wrote, "You'll know which door." All the way from the station I could smell cloves and burnt sugar. What does the sister's short note suggest about their relationship?
+Assistant: She trusts the traveler to recognize something familiar about her home without explicit directions.
+
+Human: All through supper, Ben kept his muddy shoe under the chair. His father told the story of a small boy who had once climbed the orchard wall and landed in a ditch. At the end of the story he pulled out his own chair and showed Ben the scar on his knee. Who was probably the small boy in the story?
+Assistant: His father, since he shows a scar just after describing the fall.
+
+Human: The new mayor promised a shorter journey to the station. Within a week the town had a new sign. The old one had said THREE MILES. The new one said TWO. The road kept all its bends. Where is the joke in the last sentence?
+Assistant: The road quietly contradicts the mayor's apparent achievement by staying exactly as it was.
+
+Human: We had been walking in circles for an hour. At last the guide recognized a tree. So did I. I had hung my hat on it at breakfast. Why save the detail about breakfast for the final sentence?
+Assistant: It turns a promising moment of recognition into proof that the guide has led them in a circle.
+
+Human: We had been walking in circles for an hour. At last the guide recognized a tree. So did I. I had hung my hat on it at breakfast. What does the hat tell us about their progress?
+Assistant: They have come back to a place they already visited.
+
+Human: Aunt May said she had given up painting. The brushes went into the attic. In October she asked me to hold a ladder while she did the kitchen ceiling. By evening there were swallows above the sink. What probably explains the swallows above the sink?
+Assistant: Aunt May seems to have painted them on the ceiling.
+
+Human: At the auction a stranger bought the violin for less than the price of its case. He asked for a chair. By the time he finished playing, three people wanted to buy it from him. He closed the case and carried it home. What does closing the case communicate without words?
+Assistant: The buyer intends to keep the violin despite the sudden interest.
+
+Human: Nina wrote her speech in large letters. She practiced it in the mirror and tried it on the dog. When her brother stepped off the train, all she said was his name, twice. Did Nina forget the speech?
+Assistant: She may have forgotten it or simply been too moved to deliver it. The passage leaves that open.
+
+Human: My mother knew the sea by its voices. A slap under the boards meant the tide was in. A long sigh beyond the dunes meant we had time to cross the flats. When I brought her a shell from the city museum she held it to her ear and said, "This one's a long way from home." What does calling the sounds voices suggest?
+Assistant: The sea seems like a familiar speaker whose different sounds the mother can understand.
+
+Human: All through supper, Ben kept his muddy shoe under the chair. His father told the story of a small boy who had once climbed the orchard wall and landed in a ditch. At the end of the story he pulled out his own chair and showed Ben the scar on his knee. What might the father be offering Ben by telling this story?
+Assistant: A way to admit what happened without feeling that his father has never made a similar mistake.
+
+Human: Every morning the old man set a saucer of milk on the step. Every morning it was still there at noon. On Friday his daughter took the saucer away. He put out a little bowl of water instead. Why might the writer leave the visitor unnamed?
+Assistant: The reader gets to wonder who is missing and why the man keeps hoping for a return.
+
+Human: Nina wrote her speech in large letters. She practiced it in the mirror and tried it on the dog. When her brother stepped off the train, all she said was his name, twice. How does the ending show the strength of the reunion?
+Assistant: All the careful preparation gives way to the simple repetition of her brother's name.
+
+Human: The house was sold with everything in it. As the cart turned the corner, a small brass bell rang under my coat. I held it still with both hands. What tension is there between the first sentence and the rest?
+Assistant: The narrator says everything was sold, yet seems to have carried away a bell from the house.
+
+Human: My mother knew the sea by its voices. A slap under the boards meant the tide was in. A long sigh beyond the dunes meant we had time to cross the flats. When I brought her a shell from the city museum she held it to her ear and said, "This one's a long way from home." Why is the shell's distance from home meaningful here?
+Assistant: A shell in a city museum is far from the shore whose sounds the mother knows so well.
+
+Human: My sister sent me a map of the village in which she had drawn every tree, every well and every house except her own. Beneath it she wrote, "You'll know which door." All the way from the station I could smell cloves and burnt sugar. What might help the traveler find the right door?
+Assistant: The smell of cloves and burnt sugar may be a familiar sign of the sister's cooking.
+
+Human: When the letter finally came, Mara took it into the garden. She sat down on the bench, put it beside her and watched a beetle climb the whole length of her walking stick. Then she turned the envelope over. Does she know what the letter says by the end of the passage?
+Assistant: We never see her open it. She may suspect what it says, but we cannot tell.
+
+Human: The new mayor promised a shorter journey to the station. Within a week the town had a new sign. The old one had said THREE MILES. The new one said TWO. The road kept all its bends. What evidence is there that the actual journey got shorter?
+Assistant: Only the number on the sign changed in the account. We have no evidence of a shorter route.
+
+Human: When the letter finally came, Mara took it into the garden. She sat down on the bench, put it beside her and watched a beetle climb the whole length of her walking stick. Then she turned the envelope over. How does the beetle affect the pace of the scene?
+Assistant: Its slow climb makes the reader wait with Mara and feel how long she puts off opening the letter.
+
+Human: Aunt May said she had given up painting. The brushes went into the attic. In October she asked me to hold a ladder while she did the kitchen ceiling. By evening there were swallows above the sink. How does the final image change the opening claim?
+Assistant: It suggests that the impulse to paint survived even after she put her brushes away.
+
+Human: Every morning the old man set a saucer of milk on the step. Every morning it was still there at noon. On Friday his daughter took the saucer away. He put out a little bowl of water instead. Can we be sure there used to be a cat in the house?
+Assistant: A cat would explain the milk, but the passage never identifies the intended visitor.

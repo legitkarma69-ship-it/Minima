@@ -27,3 +27,147 @@ Assistant: A flashlight. A beam held low can make the earring shine or cast a sh
 
 Human: How could two people read a single newspaper at the same time if they want different sections?
 Assistant: Separate the sections and give each reader the one they want.
+
+Human: The florist has roses and lilies. The roses are red or white. All the lilies are white. I chose a red flower. What did I choose?
+Assistant: A rose. None of the lilies are red.
+
+Human: A trail splits at an oak. The left path goes to the beach. The right path leads to a farm. Only the farm path passes a well. I want to reach the beach from the oak. Which way do I turn?
+Assistant: Take the left path.
+
+Human: A rehearsal lasts an hour and an interview lasts half an hour. They take place in the same room. Rehearsal starts at two and the interview at three. Do they overlap?
+Assistant: They meet exactly at three, with no time between them.
+
+Human: The bus to Hill Street stops outside the museum on weekdays. At weekends it stops by the fountain instead. It's Wednesday. Do I still need to walk to the fountain?
+Assistant: The museum stop serves Hill Street on Wednesday.
+
+Human: The little suitcase is inside the big one. My passport is zipped into the little suitcase. If I carry the big suitcase upstairs as it is, where will the passport be?
+Assistant: Upstairs, inside the little suitcase within the big one.
+
+Human: The front entrance has steps. The side entrance has a ramp and opens at noon. The front entrance opens at ten. It's eleven and I need the ramp. How long until I can use it?
+Assistant: An hour. The side entrance opens at noon.
+
+Human: The parcel counter closes at six. It takes ten minutes to walk there. It's five to six. Will I make it on foot?
+Assistant: At that pace you'd arrive five minutes after closing.
+
+Human: I have one long shelf and one short shelf. The atlas fits only on the long one. The diary fits on either. The short shelf just broke. Can I still give each book its own shelf?
+Assistant: Only one shelf is left, so the books would have to share.
+
+Human: A sign at the market says empty jars go in the crate and lids go in the basket. Where does the empty glass container belong?
+Assistant: In the crate.
+
+Human: The first train goes straight to Green Bay. The second calls at Pine Hill on the way to Green Bay. I want to get off at Pine Hill. Which train should I take?
+Assistant: The second train stops there.
+
+Human: I promised to water the garden if it stayed dry overnight. The watering can is full. The night was completely dry. What did I promise to do?
+Assistant: Water the garden.
+
+Human: The hall has two rows. In each row the seats run from one to six. My ticket says seat four. Can you tell me exactly where to sit?
+Assistant: I still need the row. Both rows have a seat numbered four.
+
+Human: The florist has roses and lilies. The roses are red or white. All the lilies are white. I picked a white flower. Can you tell which kind?
+Assistant: It could be a rose or a lily.
+
+Human: I marked my lunch with a star and my brother marked his with a circle. We used identical bags. Both marks rubbed off. Can you identify mine from the markings?
+Assistant: There are no marks left to distinguish the bags.
+
+Human: We need a quiet room with a piano. Room A has a piano but faces a noisy building site. Room B is quiet and has no instruments. We can bring our own piano. Which room would you book?
+Assistant: Room B, since bringing your own instrument solves its only drawback.
+
+Human: There are two ways to reach the island. The ferry carries cars and the footbridge takes pedestrians only. I need to bring my van across. Which way should I go?
+Assistant: Check whether the ferry takes your size of van. The footbridge is for people on foot.
+
+Human: A ticket lets you enter the garden once. A stamp on your hand lets you return the same day. Will a stamp from yesterday get me back in today?
+Assistant: Yesterday's stamp was only good for that day.
+
+Human: I have a green pencil, a blue pencil and a red pencil. I lend one to a friend. I know I still have blue but haven't checked the others. What can we rule out?
+Assistant: You didn't lend the blue pencil. Either of the other two is possible.
+
+Human: The parcel is wider than the mail slot but narrower than the doorway. It must stay flat. Can I slide it through the slot without turning it or bending it?
+Assistant: It's too wide to fit that way.
+
+Human: A recipe says to chill the dough for an hour before rolling it. I put it in the fridge at four. It's just turned five. Which step comes next?
+Assistant: You can roll out the dough now.
+
+Human: The parcel counter closes at six. It takes ten minutes to walk there. It's a quarter to six. Can I get there in time if I leave now?
+Assistant: You should arrive at five to six, with five minutes to spare.
+
+Human: A shop packs cups in boxes of four. Each person needs one cup. There are eight of us. How many full boxes should I buy?
+Assistant: Two boxes give you exactly eight cups.
+
+Human: The hall has two rows. In each row the seats run from one to six. My ticket says seat four. I just found the word BACK on my ticket. Where is my seat?
+Assistant: Seat four in the back row.
+
+Human: A shop will exchange unworn shoes within a week if I show the receipt. I bought mine yesterday and have the receipt. I've only looked at them in the box. Do I meet those conditions?
+Assistant: Yes. The shoes are unworn, you have proof of purchase and you're within the week.
+
+Human: A cafe offers a free drink with breakfast before nine. After nine a drink costs extra. I'm ordering at half past nine. Is the drink included?
+Assistant: At that hour the drink costs extra.
+
+Human: The parcel is wider than the mail slot but narrower than the doorway. It must stay flat. Which opening gives me enough width to carry it through flat?
+Assistant: The doorway is wide enough.
+
+Human: A trail splits at an oak. The left path goes to the beach. The right path leads to a farm. Only the farm path passes a well. I passed the well just after the oak. Where am I headed?
+Assistant: Toward the farm.
+
+Human: The lost scarf has a striped border and a plain center. One scarf on the rack is striped all over. The other has stripes only around the edge. The owner now says the whole scarf was striped. Which would you show them first?
+Assistant: I'd show them the first scarf, which is striped all over.
+
+Human: A recipe says to chill the dough for an hour before rolling it. I put it in the fridge at four. It's now half past four. What should I do next if I follow the recipe?
+Assistant: Leave the dough in the fridge for another half hour.
+
+Human: A shop will exchange unworn shoes within a week if I show the receipt. I bought mine yesterday and have the receipt. I wore them to work. Which condition is a problem?
+Assistant: The shoes have been worn.
+
+Human: The first train goes straight to Green Bay. The second calls at Pine Hill on the way to Green Bay. I need to reach Green Bay. Do I have to take the second train?
+Assistant: Either train will take you to Green Bay.
+
+Human: The choir meets on the first and third Mondays of each month. Today is the second Monday. When is the next scheduled meeting?
+Assistant: Next Monday, the third Monday of the month.
+
+Human: A ticket lets you enter the garden once. A stamp on your hand lets you return the same day. I want to leave for lunch and come back this afternoon. What should I get before I leave?
+Assistant: Ask for a hand stamp so you can come back after lunch.
+
+Human: A sign at the market says empty jars go in the crate and lids go in the basket. I have a jar with the lid still on. What should I do with the lid?
+Assistant: Unscrew it and put it in the basket.
+
+Human: I have one long shelf and one short shelf. The atlas fits only on the long one. The diary fits on either. Where should I put the diary if both books must go on separate shelves?
+Assistant: On the short shelf. The atlas needs the long one.
+
+Human: I have a green pencil, a blue pencil and a red pencil. I lend one to a friend. I still have blue and green. Which one did I lend?
+Assistant: The red pencil is missing, so that's the one you lent.
+
+Human: The bus to Hill Street stops outside the museum on weekdays. At weekends it stops by the fountain instead. I'm going on a Sunday. Where should I wait?
+Assistant: By the fountain, since Sunday is part of the weekend.
+
+Human: The choir meets on the first and third Mondays of each month. Today is the second Monday. Is there a meeting today?
+Assistant: The choir skips the second Monday.
+
+Human: A rehearsal lasts an hour and an interview lasts half an hour. They take place in the same room. The interview starts at half past two, during the two o'clock rehearsal. How much of the interview overlaps?
+Assistant: All thirty minutes of it.
+
+Human: There are two ways to reach the island. The ferry carries cars and the footbridge takes pedestrians only. The ferry has stopped for the day. Can I cross on foot?
+Assistant: You can still walk across the footbridge.
+
+Human: The lost scarf has a striped border and a plain center. One scarf on the rack is striped all over. The other has stripes only around the edge. Which one matches the description?
+Assistant: The second scarf has the right pattern.
+
+Human: I marked my lunch with a star and my brother marked his with a circle. We used identical bags. One mark rubbed off, but I can still see a circle on the other bag. Which bag is mine?
+Assistant: The one with the missing mark. The circle belongs to your brother.
+
+Human: A shop packs cups in boxes of four. Each person needs one cup. There are nine of us. Can two boxes cover everyone?
+Assistant: Two boxes leave you one cup short. You'll need a third box if the shop only sells full boxes.
+
+Human: The little suitcase is inside the big one. My passport is zipped into the little suitcase. If I take the little suitcase out and carry only the big one upstairs, does my passport go upstairs too?
+Assistant: It stays behind with the little suitcase.
+
+Human: A cafe offers a free drink with breakfast before nine. After nine a drink costs extra. I'm ordering breakfast at ten past eight. What do I pay for the drink?
+Assistant: The drink comes free with your breakfast.
+
+Human: The front entrance has steps. The side entrance has a ramp and opens at noon. The front entrance opens at ten. I'm pushing a heavy cart and it's one in the afternoon. Which way looks easier?
+Assistant: Use the side entrance. The ramp is open by then.
+
+Human: I promised to water the garden if it stayed dry overnight. The watering can is full. It rained until dawn. Does my promise require me to water today?
+Assistant: The condition was a dry night, so your promise doesn't require it today.
+
+Human: We need a quiet room with a piano. Room A has a piano but faces a noisy building site. Room B is quiet and has no instruments. Which room meets both needs as it stands?
+Assistant: Neither room does. Each has just one of the two things you need.

@@ -24,7 +24,7 @@ def read_split(path, mapping):
             stream.read(m)
             digest = hashlib.sha256(messages.normalize(opening).encode()).hexdigest()
             if digest in mapping:
-                result[int(i >= train)].add(mapping[digest])
+                result[int(i >= train)].add(digest)
     return result
 
 
@@ -41,12 +41,14 @@ class LibrarySplit(unittest.TestCase):
             for name in ("full", "staged", "shuffled"):
                 train, valid = read_split(folder / (name + ".sft"), mapping)
                 self.assertTrue(valid)
-                self.assertFalse(train & valid)
+                self.assertFalse({mapping[h] for h in train} & {mapping[h] for h in valid})
                 if name == "full":
                     self.assertTrue(train)
-                    self.assertEqual(train | valid, set(mapping.values()))
+                    self.assertEqual(train | valid, set(mapping))
+                    full_train, full_valid = train, valid
                 else:
-                    self.assertEqual(valid, read_split(folder / "full.sft", mapping)[1])
+                    self.assertEqual(valid, full_valid)
+                    self.assertTrue(train <= full_train)
 
     def test_external_corpus(self):
         with tempfile.TemporaryDirectory() as temp:
