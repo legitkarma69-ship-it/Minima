@@ -192,7 +192,11 @@ def run(exe, work):
     del materials["stage_sha256"]
     (folder/"summary.json").write_text(json.dumps(materials))
     stages=lab("curriculum","order","--steps","9",*seeds,"--practice-dir",folder)
-    assert stages["sources"]==list(map(str,files)) and stages["parent_step"]==8
+    assert stages["parent_step"]==8
+    # Windows may expand the temp directory's short name during resolve().
+    assert len(stages["sources"])==len(files)
+    for actual, expected in zip(stages["sources"],files):
+        assert Path(actual).samefile(expected),(actual,expected)
     assert len(stages["results"])==2 and stages["results"][0]["targets"]==stages["results"][1]["targets"]
     assert stages["confirmation"]["pairs"]==3 and stages["confirmation"]["preferred"]=="inconclusive"
     assert (work/"order/confirmation/report.html").is_file()
