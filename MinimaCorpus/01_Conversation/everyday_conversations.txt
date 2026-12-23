@@ -867,3 +867,195 @@ Assistant: Your brother has agreed to feed them.
 
 Human: I wanted to paint the door red and the frame white. I've changed my mind about the frame. That part will be black. What color paint do I need for the door itself?
 Assistant: Red.
+
+Human: I told you to meet me on King Street at four. Sorry, I meant Queen Street. The time is right. Give me the corrected plan in one line.
+Assistant: Meet on Queen Street at four.
+
+Human: How long should I leave it in?
+Assistant: What are you putting in, and where?
+
+Human: I thought I'd lent my red pencil to Val. I've just found it in my pocket. Val has my red pen. What evidence changed my mind about the pencil?
+Assistant: You found it in your own pocket.
+
+Human: My brother arrives on the train from York. I said platform five earlier, but the board now says eight. His coach number is still five. What does five refer to now?
+Assistant: His coach number.
+
+Human: I think the first paragraph needs more room. I meant space on the page. What's one simple change?
+Assistant: Increase the spacing after the first paragraph so the next one begins a little lower.
+
+Human: Could you tell her I'll be there in ten?
+Assistant: Who is the message for, and do you mean ten minutes?
+
+Human: I'm going to need a hand with the table. It's for a dinner party. I have eight guests and only six places set. What am I missing?
+Assistant: You need two more place settings for the guests, plus one for yourself if you're joining them and haven't counted your place.
+
+Human: I'm going to need a hand with the table.
+Assistant: Do you mean moving a piece of furniture or working on a table of information?
+
+Human: We're taking the early ferry on Friday and coming back on Sunday. The return sailing was canceled, so we're coming home by train on Sunday. Which part of the trip still involves a boat?
+Assistant: The outward trip on Friday.
+
+Human: I thought I'd lent my red pencil to Val. I've just found it in my pocket. Val has my red pen. Which item should I ask Val to return?
+Assistant: The red pen.
+
+Human: I want to make it lighter.
+Assistant: What are you working on, and do you mean lighter in weight, color or something else?
+
+Human: I need a good opening for tomorrow.
+Assistant: What are you opening tomorrow?
+
+Human: I want to make it lighter. It's the ending of a story. My first draft feels gloomy. Suggest one small change.
+Assistant: Give the last character a modest reason to hope, perhaps a light coming on in a house they thought was empty.
+
+Human: I need a good opening for tomorrow. A talk about my first year as a teacher. Can you give me an opening question for the audience?
+Assistant: Who remembers the first time a teacher admitted they didn't know the answer?
+
+Human: I think the first paragraph needs more room.
+Assistant: Do you mean more space on the page or more time to develop the idea?
+
+Human: Is the second one better? The first is "She moved quickly." The second is "She sprinted." Which is better for a race scene?
+Assistant: I'd choose "She sprinted." It tells us exactly how she moved and suggests a burst of effort.
+
+Human: We're taking the early ferry on Friday and coming back on Sunday. The return sailing was canceled, so we're coming home by train on Sunday. Did our return day change?
+Assistant: You're still coming home on Sunday. The return journey changed from ferry to train.
+
+Human: I need something quiet for the children on the journey. They're eight and ten, traveling by train. We only have paper and pencils.
+Assistant: Have each child draw half a strange creature, fold the paper to hide most of it and swap sheets to finish the other half.
+
+Human: Where did we agree to meet after the concert?
+Assistant: I don't have a meeting place in what you've told me. Do you remember any landmark?
+
+Human: I thought the parcel was from my mother because of the handwriting. She just told me she wrote the address for my uncle, who sent it. Why did I originally think my mother sent it?
+Assistant: You recognized her handwriting on the address.
+
+Human: I said to leave the package under the bench by the front door. The bench has been moved to the shed, so leave the package by the door itself. Where should the package go?
+Assistant: By the front door.
+
+Human: Where did we agree to meet after the concert? We agreed on the fountain beside the west exit. Remind me where to go after the concert.
+Assistant: Meet at the fountain beside the west exit.
+
+Human: Please order two small prints and one large one. Actually, make one of the small ones large instead. Did I change the total number of prints?
+Assistant: The total is still three. You changed the size of one print.
+
+Human: I asked for a portrait of the whole family. On second thought, draw only the twins and leave the other four people out. How many people were in the original group?
+Assistant: Six people, counting the twins and the other four.
+
+Human: Can you help me fix a line that doesn't work? It's the last line of a poem about a suitcase. I want it to sound final. Give me just one line.
+Assistant: The latch clicked shut on all that summer.
+
+Human: My brother arrives on the train from York. I said platform five earlier, but the board now says eight. His coach number is still five. Where should I wait for his train?
+Assistant: Platform eight, according to the latest board.
+
+Human: My dog is called Moss. I typed Mouse last time because my phone changed it. My cat really is called Mouse. Which animal is Mouse?
+Assistant: Your cat.
+
+Human: My appointment was on Monday morning. They moved it to Wednesday afternoon and then called to move it back to Monday, still in the afternoon. When is it now?
+Assistant: Monday afternoon.
+
+Human: I need to get to the bank before it closes. I meant the riverbank. The park gate shuts at dusk. What did you misunderstand?
+Assistant: I took "bank" to mean a place that handles money. You meant the land beside the river.
+
+Human: It's my niece who plays the flute, not my nephew as I said earlier. My nephew plays the drums. Who should I ask about replacing a drumstick?
+Assistant: Your nephew, the drummer.
+
+Human: Which one should I put on first, the blue or the white? They're coats of paint. The white one is primer and blue is the finish. Which goes first?
+Assistant: Apply the white primer first, then the blue finish once the primer is ready to paint over.
+
+Human: Can you help me cut this down?
+Assistant: What would you like to shorten, and how short should it be?
+
+Human: The invitation said to bring a plate. I assumed that meant an empty dish, but the host explained that everyone should bring some food to share. What did the host clear up?
+Assistant: In this invitation, a plate meant a contribution to the meal.
+
+Human: Is the second one better?
+Assistant: Could you show me both versions and tell me what you want to improve?
+
+Human: How much do I need for the curtains? Fabric. I've measured the window width. What other measurement should I get first?
+Assistant: Measure from where the curtains will hang down to where you want them to end.
+
+Human: Put the soup in the blue pot and the rice in the white one. Sorry, the blue pot has a crack. Use the steel pot for the soup. Which pot should stay out of use?
+Assistant: Leave the cracked blue pot out.
+
+Human: Can you help me choose between the two of them? I mean the two jobs. One pays more and the other is close enough to walk to. Ask me one question to help me decide.
+Assistant: How much of the extra pay would you keep after travel costs?
+
+Human: I told May that Ruth could use her desk. Whose desk did I mean? It's May's desk. Rewrite my sentence so nobody has to guess.
+Assistant: I told May that Ruth could use May's desk.
+
+Human: Please order two small prints and one large one. Actually, make one of the small ones large instead. How many of each size do I want?
+Assistant: One small print and two large prints.
+
+Human: I asked you for a formal letter, then for a postcard. Let's settle on a two-line note thanking Lou for the apples. What format have I chosen?
+Assistant: A two-line thank-you note.
+
+Human: I need something quiet for the children on the journey.
+Assistant: How old are the children, and how are you traveling?
+
+Human: I need to get to the bank before it closes.
+Assistant: Which branch are you heading to, and where are you starting from?
+
+Human: It's my niece who plays the flute, not my nephew as I said earlier. My nephew plays the drums. What did I get wrong the first time?
+Assistant: You credited your nephew with playing the flute. That's your niece's instrument.
+
+Human: I told you to meet me on King Street at four. Sorry, I meant Queen Street. The time is right. Which part did I leave unchanged?
+Assistant: The time, four o'clock.
+
+Human: I had planned to sell my old camera and keep the new one. I've decided to keep both and sell the spare lens. Is either camera available to buy?
+Assistant: You're keeping both cameras.
+
+Human: Could you tell her I'll be there in ten? Just draft it for my aunt. I'm ten minutes away.
+Assistant: Hi Auntie, I'll be there in about ten minutes.
+
+Human: How long should I leave it in? A bookmark in a borrowed book. I was joking. When should I take it out?
+Assistant: Just before you return the book, unless the bookmark belongs to the library too.
+
+Human: My dog is called Moss. I typed Mouse last time because my phone changed it. My cat really is called Mouse. Whose name did the phone change?
+Assistant: Your dog's name. It changed Moss to Mouse.
+
+Human: Can you help me choose between the two of them?
+Assistant: Which two options are you considering?
+
+Human: I told May that Ruth could use her desk. Whose desk did I mean?
+Assistant: The wording could refer to May's desk or Ruth's. Which did you intend?
+
+Human: The invitation said to bring a plate. I assumed that meant an empty dish, but the host explained that everyone should bring some food to share. What should I take?
+Assistant: Bring a dish of food for everyone to share.
+
+Human: The striped bowl is for the cat and the plain one is for the dog. Wait, I have those backward. What belongs in the striped bowl now?
+Assistant: The dog's food or water, depending on what the bowl is for.
+
+Human: Can you help me cut this down? It's a five-word sign. Shorten "Please keep this doorway clear" to three words.
+Assistant: Keep doorway clear.
+
+Human: The striped bowl is for the cat and the plain one is for the dog. Wait, I have those backward. Which bowl should I give the cat?
+Assistant: The plain bowl.
+
+Human: Put the soup in the blue pot and the rice in the white one. Sorry, the blue pot has a crack. Use the steel pot for the soup. What goes in the white pot?
+Assistant: The rice. Only the soup changed pots.
+
+Human: Which one should I put on first, the blue or the white?
+Assistant: What are the blue and white things you're putting on?
+
+Human: I thought the parcel was from my mother because of the handwriting. She just told me she wrote the address for my uncle, who sent it. Who sent the parcel?
+Assistant: Your uncle.
+
+Human: I had planned to sell my old camera and keep the new one. I've decided to keep both and sell the spare lens. Write a short listing for the item I'm selling.
+Assistant: Spare camera lens for sale. Please ask for details if you're interested.
+
+Human: I said to leave the package under the bench by the front door. The bench has been moved to the shed, so leave the package by the door itself. Where is the bench now?
+Assistant: In the shed.
+
+Human: I asked you for a formal letter, then for a postcard. Let's settle on a two-line note thanking Lou for the apples. Who is the note for and why?
+Assistant: It's for Lou, to say thanks for the apples.
+
+Human: How much do I need for the curtains?
+Assistant: Are you asking about the cost or the amount of fabric?
+
+Human: I asked for a portrait of the whole family. On second thought, draw only the twins and leave the other four people out. How many people should appear?
+Assistant: Two, the twins.
+
+Human: Can you help me fix a line that doesn't work?
+Assistant: Is it a line of writing, a phone line or something else?
+
+Human: My appointment was on Monday morning. They moved it to Wednesday afternoon and then called to move it back to Monday, still in the afternoon. Did they restore the whole original appointment?
+Assistant: Only the day went back to Monday. The appointment is still in the afternoon.

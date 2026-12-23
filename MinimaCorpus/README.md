@@ -6,15 +6,15 @@ This is the starter collection. The [catalog](catalog.csv) lists the 30 English 
 
 The library is separate from the default data folder. Nothing here is automatically selected. This collection is a small pilot for testing imports and behavior. Its subject proportions are provisional.
 
-## Seventh expansion toward V0.1
+## Eighth expansion toward V0.1
 
-The seventh expansion brings the collection to 467,250 UTF-8 bytes with LF line endings. All 12 pretraining files were accepted together with a 280-token vocabulary, maximum context 512 and sequence length 128 on a disposable model. Larger vocabularies or longer sequences may still leave too little validation text. Check the engine log for skipped sources.
+The eighth expansion brings the collection to 518,947 UTF-8 bytes with LF line endings. All 12 pretraining files were accepted together with a 280-token vocabulary, maximum context 512 and sequence length 128 on a disposable model. Larger vocabularies or longer sequences may still leave too little validation text. Check the engine log for skipped sources.
 
-The 18 supervised files contain 2,100 questions including the previous Minima-English-1000 collection. Avoid loading that standalone file alongside these texts. Some exercises deliberately vary just one detail. Similar questions can cross the automatic validation split, so use independent tests to assess transfer. Sample sizes by subject vary substantially. Keep the pilot separate from production runs.
+The 18 supervised files contain 2,260 questions including the previous Minima-English-1000 collection. Avoid loading that standalone file alongside these texts. Some exercises deliberately vary just one detail. Similar questions can cross the automatic validation split, so use independent tests to assess transfer. Sample sizes by subject vary substantially. Keep the pilot separate from production runs.
 
-This installment adds 50 practical explanations, 32 paired cause-and-effect situations and 40 pairs of descriptive vocabulary exercises. The new original prose includes a linked story about a department store, correspondence between sisters, fables, comic sketches and literary fiction. A collection of 15 poems adds both rhyme and free verse. See [sources.csv](sources.csv) for the literary records.
+This installment adds 80 pairs about conversational implications, clarification, corrections, evidence and responding to requests for support. Each prompt supplies its own context. The 14 extended dialogues are continuous pretraining text. The six scenes of The Other Column continue Sal and Mo's ferry story from contemporary_stories.txt. Keep both works together when making document-level splits.
 
-The [split register](split_groups.csv) assigns 1,907 prompts to 697 groups. The other 193 prompts use the ordinary opening-message split. Selecting all 18 supervised files gives 1,884 training examples and 216 validation examples. Use the same held-out set when comparing checkpoints across expansions.
+The [split register](split_groups.csv) assigns 2,067 prompts to 777 groups. The other 193 prompts use the ordinary opening-message split. Selecting all 18 supervised files gives 2,030 training examples and 230 validation examples. Only three of the new pairs are in that validation sample. Use the same held-out set when comparing checkpoints across expansions.
 
 This grouping applies to assistant preparation and curriculum comparisons that include files under the repository's MinimaCorpus directory. Standalone copies elsewhere retain the standard prompt split. To register a group, use one stable group name and one row per question. Hash the question alone after messages.normalize with SHA-256 over UTF-8 bytes. Update these entries when editing the corresponding prompts. Run `python tests/library_split_test.py` to check the resulting SFT files.
 
@@ -22,7 +22,7 @@ The second installment added 480 supervised examples. Forty words occur in two s
 
 The first borrowed passages come from [George Fyler Townsend’s translation of Aesop](https://www.gutenberg.org/ebooks/21). The fables file contains a short classical ending and two modern retellings. Keep the three selections together when assigning works to splits. The checker requires an edition and reuse basis for registered passages, a URL for adaptations and excerpts, and one matching opening line per record. It cannot verify permission or the accuracy of an adaptation.
 
-The checker rejects duplicate supervised prompts and full-line matches with the Ask 100 bank, short-answer diagnostics, logic core and behavioral probes generated with seed 2026. It normalizes case and whitespace. It also reports answer diversity and repetition. Paraphrases, embedded passages and other seeds still need separate review.
+The checker rejects duplicate supervised prompts and full-line matches with Conversation 20, the Ask 100 bank, short-answer diagnostics, logic core and behavioral probes generated with seed 2026. It normalizes case and whitespace. It also reports answer diversity and repetition. Paraphrases, embedded passages and other seeds still need separate review.
 
 * For base training, select the files marked **pretrain**. Keep each work together and separate independent works with a blank line. Extended dialogues use continuous prose so later turns can refer to earlier ones.
 * For **Fine-tune a copy**, select only files marked **sft**. Each example has one Human line and one Assistant line separated from the next example by a blank line. Put all required context in the question. The text reader treats each pair independently. Keep deliberate grammatical mistakes on the Human side.
@@ -54,3 +54,15 @@ git apply --check additions.patch
 ```
 
 Read the patch and check the source and group assignments. To accept a reviewed batch, use `git apply additions.patch`, then run `python MinimaCorpus/check.py` and `python tests/library_split_test.py`. Run `python tests/library_batch_test.py` to test the review workflow itself.
+
+## Conversation 20
+
+[Conversation 20](../data/evaluation/conversation20.jsonl) is a separate English exam with four cases each for implication, clarification, correction, evidence and support. Keep the prompts and reference answers out of training and correction batches. This tests responses to self-contained situations. Each case starts with an empty chat history.
+
+From the repository root, point the evaluator at a checkpoint folder and use a fresh output filename for each model. The default executable is x64/Release/Minima.exe.
+
+```sh
+python tools/evaluate_logic.py --checkpoint-dir checkpoints --dataset data/evaluation/conversation20.jsonl --output conversation-baseline.jsonl
+```
+
+Score replies manually against the scoring notes. Award one point for meeting the stated criterion without contradiction and zero otherwise. Accept natural paraphrases. Record each section out of four and the total out of 20. Report unavailable responses separately and rerun incomplete comparisons. A usable response means generation succeeded. Review the content before awarding points.

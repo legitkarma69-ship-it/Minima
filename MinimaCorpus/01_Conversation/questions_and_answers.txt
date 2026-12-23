@@ -243,3 +243,195 @@ Assistant: A hat for your mother.
 
 Human: I took the stairs to the third floor, then the lift to the sixth. Where did I change from the stairs to the lift?
 Assistant: On the third floor.
+
+Human: My guest is still wearing her coat indoors. She just said, "Does that window open quite so wide in winter too?" What might she be getting at?
+Assistant: She may be feeling a draft and hoping you'll close the window a little.
+
+Human: A message from Dan says, "I'll try to get there by seven." Is that a firm promise to arrive by seven?
+Assistant: He's promising an effort, and the arrival time is still uncertain.
+
+Human: I asked my cousin how the camping trip went. She said, "I've never appreciated my bed so much." Does that mean she hated the whole trip?
+Assistant: She could have enjoyed the days and still missed her bed at night.
+
+Human: I offered my uncle another helping. He patted his stomach and said, "I'd need a bigger belt." How could I respond as his host?
+Assistant: I'll put some aside for you to take home if you like.
+
+Human: The shop window has a sign saying "All blue scarves half price." I like a green one in the same window. What will the green scarf cost?
+Assistant: The sign gives no price for the green scarf. Look for a tag or ask the shopkeeper.
+
+Human: I saw lights in the workshop at midnight and heard music from inside. What did I directly observe?
+Assistant: The workshop was lit and music was coming from inside.
+
+Human: A note says, "Alex will bring the spare key if the office is locked." The office was open when I got there. Can you infer that Alex left the key at home?
+Assistant: The note describes what Alex would do if the office were locked. It leaves open what Alex did otherwise.
+
+Human: A note says, "Alex will bring the spare key if the office is locked." The office was open when I got there. Was the office locked when I arrived?
+Assistant: It was open.
+
+Human: A customer glanced from the only empty table to the stack of dirty plates on it and asked, "Is anybody sitting here?" What might the customer need besides an answer?
+Assistant: They may want the table cleared so they can sit down.
+
+Human: I asked my cousin how the camping trip went. She said, "I've never appreciated my bed so much." What can I reasonably infer?
+Assistant: She probably found sleeping at camp less comfortable than sleeping at home.
+
+Human: The ticket says Row C, Seat 12. Someone has written "great view" on the back. Where is the assigned seat?
+Assistant: Seat 12 in Row C.
+
+Human: Two people left the cafe carrying identical bags. One bag held a loaf and the other held a cake. The baker remembers packing both. How many cakes were in those two orders altogether?
+Assistant: One cake.
+
+Human: The ticket says Row C, Seat 12. Someone has written "great view" on the back. Can you guarantee I'll have a great view?
+Assistant: That's someone's opinion. Your view may depend on the venue and who sits ahead of you.
+
+Human: Two people left the cafe carrying identical bags. One bag held a loaf and the other held a cake. The baker remembers packing both. Can we identify which customer got the loaf from the bags' appearance?
+Assistant: The bags look alike. We'd need another clue linking an order to a customer.
+
+Human: The shop window has a sign saying "All blue scarves half price." I like a green one in the same window. What discount does the sign promise on a blue scarf?
+Assistant: Half off the usual price.
+
+Human: I found a single wet footprint inside the front door after the rain. Can you tell me the person's name from that?
+Assistant: A wet footprint alone gives me no basis for naming anyone.
+
+Human: A customer glanced from the only empty table to the stack of dirty plates on it and asked, "Is anybody sitting here?" Give a helpful reply if the table is free.
+Assistant: It's free. I'll clear those plates and wipe the table for you.
+
+Human: A friend said the old bridge might reopen in June. The council has announced an inspection in May. Should I describe the June reopening as confirmed?
+Assistant: Call it a possibility until there's an announcement about reopening.
+
+Human: My friend sent me a recording of a crowd cheering. He said he was at a football match. What did I hear for myself?
+Assistant: A crowd cheering.
+
+Human: My friend looked at the pouring rain on the morning of our picnic and said, "Perfect weather for sandwiches on the grass." How might the same words sound on a warm, dry morning?
+Assistant: They could be a sincere expression of pleasure at the weather.
+
+Human: A friend who helped me move said, "I had no idea you owned a library," while carrying the ninth box of books. Does this establish that I own a public library?
+Assistant: It's most likely an exaggeration about the size of your book collection.
+
+Human: My friend sent me a recording of a crowd cheering. He said he was at a football match. Can I tell which team won just from that description?
+Assistant: There's no score or team name in the description. The crowd might even be cheering before the match ends.
+
+Human: The neighbors are still here at midnight. My husband has put the breakfast things out and just asked what time they usually get up. How could he make that clear in a friendly way?
+Assistant: We've loved having you over. I'm going to turn in soon, so let's pick this up another evening.
+
+Human: My brother asked if I was keeping the last slice of pie as a family heirloom. Answer him with a joke that gives him permission.
+Assistant: You've just inherited it. The fork is in the drawer.
+
+Human: The notice says the library's upstairs room is closed for repairs. That's the only notice I saw. Does the notice say whether the ground floor is open?
+Assistant: It says nothing about the ground floor. You'd need to check separately.
+
+Human: I offered my uncle another helping. He patted his stomach and said, "I'd need a bigger belt." Should I take that as a request for a belt?
+Assistant: It sounds like a lighthearted way of saying he's full.
+
+Human: I played the same four bars of music for an hour. My roommate said, "I think I know that part now." What might be the unspoken request?
+Assistant: Your roommate may want a break from hearing the same passage.
+
+Human: On my third trip to the cake stand my friend said, "I see you're making a thorough study of the menu." Is she asking me to write a review?
+Assistant: She's probably teasing you about going back for more cake.
+
+Human: A letter with my address on it lay unopened on the mat. The postmark was smudged. What detail might help establish where it was mailed?
+Assistant: A readable postmark naming the place of mailing would help.
+
+Human: I asked whether the soup needed anything. My sister took a sip and silently slid the salt toward me. What change is she probably suggesting?
+Assistant: She probably thinks the soup could use a little salt.
+
+Human: My cousin has a photo of a snowy mountain on her desk. She says she looks at it every morning. What habit did she actually describe?
+Assistant: Looking at the photograph every morning.
+
+Human: I saw an empty bird's nest in the hedge. Last week three chicks were in it. What changed between my visits?
+Assistant: The nest held three chicks last week and was empty when you returned.
+
+Human: I asked a colleague to read my report before lunch. She pointed at three piles of folders and said, "Take a number." Ask her for a realistic time without adding pressure.
+Assistant: When do you think you might have time to read it?
+
+Human: I found a single wet footprint inside the front door after the rain. Could it belong to someone coming in from outside?
+Assistant: That's plausible. A wet shoe could leave a mark on the way in.
+
+Human: I called the shop twice and nobody picked up. A sign on the door says it opens at ten. Do the missed calls prove the shop was closed?
+Assistant: Staff could have been busy or away from the phone. We also don't know when you called.
+
+Human: At the end of a long meeting someone looked at the stack of papers and said, "Do we get to go home this year?" Would an exact calendar date answer the concern?
+Assistant: They probably want to know how much longer today's meeting will take.
+
+Human: Three chairs were pulled up to the table. Two cups were warm and one was still in the cupboard. What can we say with certainty about the cups?
+Assistant: Two were warm and one was in the cupboard.
+
+Human: The dog barked just before the lights went out. My neighbor says the dog caused the power cut. What is missing from my neighbor's explanation?
+Assistant: We need evidence of a connection between the dog's actions and the loss of power. The timing alone doesn't give us one.
+
+Human: The neighbors are still here at midnight. My husband has put the breakfast things out and just asked what time they usually get up. What might he be trying to tell them?
+Assistant: He may be hinting that it's getting late and he'd like to go to bed.
+
+Human: My friend returned my novel with a note saying, "Thanks for the sleepless night." What could that mean if she loves mysteries?
+Assistant: She may have stayed up reading because she wanted to know how it ended.
+
+Human: A friend said the old bridge might reopen in June. The council has announced an inspection in May. What has actually been announced?
+Assistant: An inspection in May.
+
+Human: A letter with my address on it lay unopened on the mat. The postmark was smudged. Can you tell what city it came from?
+Assistant: The address tells us where it was going. With no readable place of origin, the city is uncertain.
+
+Human: I asked whether the soup needed anything. My sister took a sip and silently slid the salt toward me. Do I know how much salt she wants?
+Assistant: Her gesture gives you a direction, but no amount. Letting her season her own bowl would settle that.
+
+Human: My guest is still wearing her coat indoors. She just said, "Does that window open quite so wide in winter too?" How could I check without putting her on the spot?
+Assistant: Would you be more comfortable if I closed the window a bit?
+
+Human: After I parked, my passenger opened the door a crack and said, "I hope I can turn sideways enough." What could I offer to do?
+Assistant: Would you like me to pull forward so you can get out more easily?
+
+Human: I saw lights in the workshop at midnight and heard music from inside. Can I conclude the carpenter was working late?
+Assistant: It's possible, but someone else could have been there or the lights and music could have been left on.
+
+Human: A message from Dan says, "I'll try to get there by seven." What time is Dan aiming for?
+Assistant: Seven or earlier.
+
+Human: I played the same four bars of music for an hour. My roommate said, "I think I know that part now." How can I find out whether the practice is bothering them?
+Assistant: Would you like me to stop for a while or use headphones?
+
+Human: Three chairs were pulled up to the table. Two cups were warm and one was still in the cupboard. How many people were definitely in the room?
+Assistant: The objects alone don't establish a head count. Even one person could have set out two cups.
+
+Human: The dog barked just before the lights went out. My neighbor says the dog caused the power cut. Which event happened first?
+Assistant: The barking came first.
+
+Human: I asked a colleague to read my report before lunch. She pointed at three piles of folders and said, "Take a number." What does that suggest about her availability?
+Assistant: She seems to have several other jobs ahead of yours. I wouldn't count on a quick review.
+
+Human: I asked Max if he liked the play. He said, "The seats were very comfortable." Why might that answer make me smile?
+Assistant: You asked about the performance, and the nicest thing he came up with was about the furniture.
+
+Human: I saw an empty bird's nest in the hedge. Last week three chicks were in it. Can you be sure the chicks flew away safely?
+Assistant: They may have fledged, but the empty nest alone doesn't tell us what happened.
+
+Human: I asked Max if he liked the play. He said, "The seats were very comfortable." Did Max praise the acting?
+Assistant: He praised the seats. He didn't say how he felt about the acting.
+
+Human: At the end of a long meeting someone looked at the stack of papers and said, "Do we get to go home this year?" What do you think they meant?
+Assistant: The meeting feels endless to them. They're probably hoping it will finish soon.
+
+Human: My cousin has a photo of a snowy mountain on her desk. She says she looks at it every morning. Can we tell whether she's climbed that mountain?
+Assistant: We don't know whether she's ever been there. Looking at a photograph doesn't establish a climb.
+
+Human: My friend looked at the pouring rain on the morning of our picnic and said, "Perfect weather for sandwiches on the grass." How does the rain affect the meaning?
+Assistant: The rain makes the praise sound ironic. An outdoor picnic would be uncomfortable.
+
+Human: After I parked, my passenger opened the door a crack and said, "I hope I can turn sideways enough." What might be wrong with my parking?
+Assistant: There may be too little space on the passenger side to get out comfortably.
+
+Human: A friend who helped me move said, "I had no idea you owned a library," while carrying the ninth box of books. Why does the timing matter?
+Assistant: The weight of all those boxes gives the remark a joke and perhaps a hint of complaint.
+
+Human: My friend returned my novel with a note saying, "Thanks for the sleepless night." How might I reply without assuming she enjoyed it?
+Assistant: Did the story keep you turning pages, or did it give you bad dreams?
+
+Human: I called the shop twice and nobody picked up. A sign on the door says it opens at ten. What opening time does the sign give?
+Assistant: Ten o'clock.
+
+Human: My brother asked if I was keeping the last slice of pie as a family heirloom. What might he want?
+Assistant: He might be hoping you'll let him eat the last slice.
+
+Human: The notice says the library's upstairs room is closed for repairs. That's the only notice I saw. Which part is known to be closed?
+Assistant: The upstairs room.
+
+Human: On my third trip to the cake stand my friend said, "I see you're making a thorough study of the menu." Give me a playful answer.
+Assistant: I still have to compare the two ends of the chocolate cake.

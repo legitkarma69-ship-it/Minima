@@ -20,6 +20,7 @@ def main():
     import short_answers
 
     cases = (evaluate_logic.load_cases(evaluate_logic.DEFAULT_DATASET)
+             + evaluate_logic.load_cases(evaluate_logic.DEFAULT_DATASET.with_name("conversation20.jsonl"))
              + behavior_lab.probes(2026) + behavior_lab.language_probes(2026))
     prompts = list(short_answers.questions().values())
     prompts.extend(q for q, _ in short_answers.CHECKS + short_answers.TRANSFER)

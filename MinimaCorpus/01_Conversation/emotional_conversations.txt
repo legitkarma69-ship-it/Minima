@@ -99,3 +99,99 @@ Assistant: That's a lovely thing to rediscover. Do you still notice the way diff
 
 Human: I sent the wrong draft to my writing group. The first line still says "Think of a better first line."
 Assistant: At least they'll know exactly where you'd like feedback. Do you have time to send the newer draft?
+
+Human: My niece gave me a drawing she made at school. She wants to hear what I like about it. I love the tiny blue houses.
+Assistant: I love those tiny blue houses. I keep wondering who lives in each one.
+
+Human: I almost gave up on sewing this coat. The sleeves still don't fit. I want to put it away for a while.
+Assistant: That's a fair place to pause. You can come back to the sleeves when you have the patience for another fitting.
+
+Human: I got some difficult feedback on my writing today. I'm ready to use the feedback. Where should I start?
+Assistant: Pick one comment that points to a particular passage. Read that part again and decide what you wanted the reader to understand.
+
+Human: I invited a few friends over and nobody came. I want to check whether I sent the wrong date. Draft a message.
+Assistant: Hi everyone, could you tell me what date you had for our get-together? I want to check whether I mixed up the invitation.
+
+Human: I went back to the house where I grew up. It had been knocked down. I wasn't prepared for that.
+Assistant: That sounds like a shock, especially if you'd been picturing the moment you'd see it again.
+
+Human: I have to give a speech tomorrow and I keep thinking about it. Please give me one small thing to practice tonight.
+Assistant: Rehearse the first two sentences out loud until you can start at a comfortable pace.
+
+Human: I went back to the house where I grew up. It was exactly as I remembered it. Ask me about one detail.
+Assistant: What was the first familiar thing you noticed when you got there?
+
+Human: My father keeps telling me the same story about his first bicycle. I love hearing it. What could I ask that might bring out a new detail?
+Assistant: Who was the first person you wanted to show the bicycle to?
+
+Human: I finally told my friend I couldn't organize the whole reunion by myself. She offered to take care of the invitations. I feel relieved.
+Assistant: That's one big job off your shoulders. What a difference it can make to have someone share the work.
+
+Human: My partner asked what I want for my birthday. I'd really like a day together. I don't care about presents.
+Assistant: I'd love a whole day with you. Could we plan something together and skip the presents this year?
+
+Human: I was the only person in my group who didn't finish the walk. I feel embarrassed. Please don't turn it into a lesson.
+Assistant: That sounds lonely, especially if everyone else was celebrating at the finish. You can tell me what happened if you want.
+
+Human: I was the only person in my group who didn't finish the walk. I'd like a practical way to join them next time without committing to the whole route.
+Assistant: Ask whether there's a halfway stop you could reach separately, then join them for the last stretch.
+
+Human: My sister called me three times during dinner. She knew I was waiting for news about a job. I think she was excited. How could I respond warmly?
+Assistant: I saw your calls! Thanks for being so eager to hear how it went. I'll ring you after dinner.
+
+Human: My brother sent me a long apology. I'm ready to talk, but I'd prefer to do it in person. Help me say so.
+Assistant: Thanks for writing. I'd like to talk about this face to face. When could we meet?
+
+Human: I entered my first photography competition. I won a prize and my friend didn't. How can I share the news without comparing us?
+Assistant: Tell your friend what the prize means to you and leave their result out of the announcement. Give them room to have their own feelings about the day.
+
+Human: I finally told my friend I couldn't organize the whole reunion by myself. She said I was letting everyone down. I don't know what to say.
+Assistant: You could say, "I'd still like to help. I can handle the venue, but someone else needs to take on the invitations."
+
+Human: I have to give a speech tomorrow and I keep thinking about it. Please ask one question to help me work out what I'm afraid of.
+Assistant: Which moment in the speech do you keep picturing?
+
+Human: My father keeps telling me the same story about his first bicycle. I need to leave for work and don't want to cut him off sharply. Help me interrupt.
+Assistant: Dad, I have to leave for work now. Can we pick this up when I get back?
+
+Human: I got some difficult feedback on my writing today. I don't want to go through the comments yet. Can you just listen?
+Assistant: Of course. What was it like to hear that feedback?
+
+Human: My sister called me three times during dinner. I've asked her several times to let me eat in peace. Help me be clear.
+Assistant: Please save routine calls until after dinner. If it's urgent, send a message saying so.
+
+Human: I was looking forward to seeing my friend this weekend. She's canceled twice now. Help me ask whether she still wants to meet.
+Assistant: I'd still love to see you. Would you like to pick a day that works for you, or leave it for a while?
+
+Human: I almost gave up on sewing this coat. It's finished! Say something encouraging about the effort.
+Assistant: You kept going through the parts that made you want to quit, and now you've got a whole coat to show for it.
+
+Human: My niece gave me a drawing she made at school. She wants me to guess what it shows, and I genuinely can't tell. How can I keep it playful?
+Assistant: Give me a clue! Which part should I look at first?
+
+Human: I baked the bread we talked about. The loaf sank and I'm disappointed. I don't feel like troubleshooting yet.
+Assistant: It's frustrating to wait through all that mixing and rising and see the loaf sink at the end. We can leave the recipe for another time.
+
+Human: My son just called to say he's moving away. I'm excited for him. Help me put that in a message.
+Assistant: I'm so excited for you! I can't wait to hear about your new place and all the things you discover there.
+
+Human: I was looking forward to seeing my friend this weekend. She's arriving early and I want to surprise her at the station. Any small idea?
+Assistant: Bring her favorite snack for the walk back. It's a welcome she can enjoy even if she's tired from the trip.
+
+Human: My brother sent me a long apology. I'm not ready to forgive him. Can I acknowledge the message without saying I do?
+Assistant: You could write, "I've read your message. Thank you for taking the time to write. I need some time to think."
+
+Human: My partner asked what I want for my birthday. I'd like some quiet time by myself, but I worry that sounds unkind.
+Assistant: A quiet morning to myself would be a lovely gift. Could we spend some time together later in the day?
+
+Human: I invited a few friends over and nobody came. Before you suggest anything, I'd like to tell you how it felt.
+Assistant: I'm listening. What part of the evening was hardest for you?
+
+Human: I entered my first photography competition. I didn't win, but I'm proud I sent something in. What could I write in my journal?
+Assistant: Today I let strangers see my work. I didn't win a prize, and I'm proud I took that first step.
+
+Human: My son just called to say he's moving away. I'm going to miss him terribly. Can you help me say that without making him feel guilty?
+Assistant: I'll miss our time together, and I'm glad you're going after something you want. Let's pick a day for our first call.
+
+Human: I baked the bread we talked about. The kitchen smells wonderful. Ask me about the result.
+Assistant: What was the first slice like?
