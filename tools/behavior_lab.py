@@ -11,7 +11,7 @@ import statistics
 import subprocess
 import sys
 from pathlib import Path
-from evaluate_logic import DEFAULT_DATASET, load_cases, sha256_file
+from evaluate_logic import DEFAULT_DATASET, load_cases, sha256_file, patterns, show_patterns
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -183,6 +183,9 @@ def compare_previous(output, cases, rows, summary, objective):
     wins=[r["id"] for r in paired if r["correct"] and not before[r["id"]]["correct"]]
     losses=[r["id"] for r in paired if not r["correct"] and before[r["id"]]["correct"]]
     previous={r["id"]:r for r in old}
+    missing=[r["id"] for r in rows if previous[r["id"]]["usable"] and not r["usable"]]
+    if losses or missing:
+        print(f"Regression warning. Lost objective cases {losses}. Newly unusable cases {missing}.",flush=True)
     with (output/"checkpoint_comparison.jsonl").open("x",encoding="utf8") as f:
         for r in rows:
             parent=previous[r["id"]]
@@ -191,7 +194,7 @@ def compare_previous(output, cases, rows, summary, objective):
     print(f"G5 compared with {path}: {len(paired)} paired usable objective cases, "
           f"{len(wins)} newly correct, {len(losses)} newly incorrect. Open answers need human review.",flush=True)
     return dict(baseline=str(path),checkpoint_sha256=prior["identity"]["checkpoint_sha256"],
-                paired_usable=len(paired),excluded=len(objective)-len(paired),gained=wins,lost=losses)
+                paired_usable=len(paired),excluded=len(objective)-len(paired),gained=wins,lost=losses,newly_unusable=missing)
 
 
 # Alternate wording, used only after an explicit context failure.
@@ -286,6 +289,12 @@ def main():
             for c,r in zip(cases,rows):
                 if "pair" not in c:
                     writer.writerow([c["id"],c["category"],r["status"],"","","","",""])
+        # Objective tasks often require repeated one-word labels by design.
+        core={case["id"] for case in cases if "pair" not in case}
+        if core:
+            summary["patterns"]=patterns([dict(id=r["id"],status=r["status"],answer=r["generated_answer"])
+                                          for r in rows if r["id"] in core])
+            show_patterns("Open answers",summary["patterns"])
         summary["comparison"]=compare_previous(output,cases,rows,summary,objective)
         save(summary)
         o = summary["objective"]

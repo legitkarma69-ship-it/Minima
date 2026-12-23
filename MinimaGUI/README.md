@@ -9,6 +9,14 @@
 5. Read `comparison.json` for all 100 before and after responses. In `summary.json`, practice matches ignore capitalization and whitespace. They measure recall of the corrections. The separate ten-question loss is a small diagnostic. Run G5 on both models to assess transfer.
 6. To try the new model, choose the fix folder's `checkpoints/minima.model` in **Models → Choose model → Use model**. The parent is unchanged and remains selected until you switch. The candidate has its own fine-tuning optimizer and step counter. Keep the parent for resuming pretraining.
 
+### Compare candidates
+
+**Compare fixes** takes the same corrected JSON as Fix answers. Each of four trials uses the original checkpoint. For a starting rate of 0.00003 and one pass the other rate is 0.000015 and the other pass count is two. Allow space for four candidate checkpoints. Look at `trials.csv` first. A blank recommendation in `summary.json` means keep the parent. Each trial has a `checkpoints` subfolder. Practice matches, loss on ten separate examples and 12 paired transfer checks measure different things. Run G5 on the parent and any promising candidate using this release.
+
+**Make 5,400 exercises** creates three English stage files. Select them in numeric order on Training, select the original model, then use **Compare stage order** with a short pilot before increasing Updates. Earlier exercises are replayed in later stages. The files are synthetic and share templates. See [answer quality checks](../README.md#check-answer-quality-before-changing-models) for the scoring rules.
+
+For a fresh model only, **Data → Chat roles on rebuild** enables dedicated user and assistant IDs when you click **Rebuild tokenizer**. Use a new run and keep the rebuilt tokenizer selected. Previous releases cannot open this format. Leave this off to retain BPE1. Existing checkpoints use their saved tokenizer automatically.
+
 ## Reviewing a completed run
 
 1. Check the training log for validation trends, clipping and remaining steps. The metrics report JSON includes per-source loss changes and progress per million source targets. A plateau warning compares two groups of three fresh readings with a 0.001 nat tolerance.

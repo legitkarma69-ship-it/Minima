@@ -25,6 +25,7 @@ typedef struct {
 typedef struct {
     int      vocab_size;
     int      n_merges;
+    bool chat_roles; // BPR1 reserves the final two IDs for Human and Assistant.
     ArenaBudget* memory_budget; // shared runtime budget; not serialized
 
     // token id → null-terminated string (owned by arena)
@@ -39,6 +40,12 @@ typedef struct {
     void* merge_rank_index;
     uint32_t merge_rank_capacity;
 } Tokenizer;
+
+bool tokenizer_add_chat_roles(Tokenizer* tok, Arena* arena);
+
+static inline int tokenizer_output_vocab(const Tokenizer* tok) {
+    return tok->vocab_size - (tok->chat_roles ? 2 : 0);
+}
 
 // Fit-only restrictions. Legal merges are completely represented by BPE1.
 typedef struct {

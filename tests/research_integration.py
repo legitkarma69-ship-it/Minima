@@ -148,7 +148,20 @@ def run(exe, work):
                         "--exe",exe,"--checkpoint-dir",parent,"--threads","1",
                         "--output",folder,*opts],check=True)
         return json.loads((folder/"summary.json").read_bytes())
-    lab("practice","materials")
+    import short_answers as practice
+    from evaluate_logic import load_cases, DEFAULT_DATASET
+    assert "Cora chooses pear" in next(c for c in load_cases(DEFAULT_DATASET) if c["id"]=="L023")["reference_answer"]
+    rows=[dict(id=str(i),answer=" The box is in it. The box is in it. The box is in it.",status="ok")
+          for i in range(100)]
+    issues=practice.patterns(rows)
+    assert issues["opening_count"]==100 and len(issues["loops"])==100 and len(issues["warnings"])==3
+    assert practice.transfer_score([dict(answer=y+".",status="ok") for _,y in practice.TRANSFER])["pairs"]==12
+    materials=lab("practice","materials")
+    assert materials["unique_prompts"]==5400 and materials["stage_rows"]==[1800,1980,2160]
+    prompts={json.loads(line)["messages"][0]["content"].casefold()
+             for path in (work/"materials").glob("stage-*.txt")
+             for line in path.read_text(encoding="utf8").splitlines()}
+    assert len(prompts)==5400 and not prompts.intersection(q.casefold() for q,_ in practice.TRANSFER)
     tuned=lab("assistant","scaled","--steps","6","--schedule","wsd","--ema",".95",
               "--attention-scale","0.8","--embedding-scale","0.5","--ffn-scale","1.2",
               "--corpus",work/"materials/stage-1.txt")
@@ -188,17 +201,34 @@ def run(exe, work):
         cp=work/f"ctx-{capacity}"
         shape=[exe,"--checkpoint-dir",cp,"--threads","1","--vocab-size","300","--dim","32",
                "--layers","1","--heads","4","--ffn-dim","64","--batch-size","1"]
+        if capacity==512:
+            # Two role IDs and zero merges give an exact prompt length oracle.
+            shape[shape.index("--vocab-size")+1]="262"
         train_args=shape+["--sequence-length",str(window),"--steps","1","--total-steps","3","--warmup","1",
                           "--validation-batches","1","--tokenizer-sample-bytes","8192"]
         for resume in (False,True):
             metrics=work/f"ctx-{capacity}-{resume}.csv"
             flags=["--resume"] if resume else ([] if capacity==512 else ["--max-seq",str(capacity)])
+            if capacity==512 and not resume:
+                flags.append("--chat-roles")
             output=subprocess.run(train_args+flags+["--metrics",metrics,long_text],cwd=work,capture_output=True,timeout=120)
             assert output.returncode==0,(output.stdout[-1400:],output.stderr)
             info=json.loads(Path(str(metrics)+".meta.json").read_bytes())
             assert info["model"]["max_seq"]==capacity and info["training"]["sequence_length"]==window
             assert checkpoint_dimensions(cp/"minima.model")["max_seq"]==capacity
         if capacity==512:
+            from evaluate_logic import bpe_fingerprint
+            import struct
+            bpe=(cp/"minima.bpe").read_bytes()
+            assert struct.unpack("<III",bpe[:12])==(0x42505231,262,0)
+            assert bpe_fingerprint(cp/"minima.bpe")==int(info["tokenizer_hash"],16)
+            damaged=work/"invalid.bpe"
+            damaged.write_bytes(bpe.replace(b"<assistant>",b"<assistanX>"))
+            try:
+                bpe_fingerprint(damaged)
+                raise AssertionError("Invalid role accepted")
+            except ValueError:
+                pass
             parent_bytes=(cp/"minima.model").read_bytes()
             tool=[sys.executable,ROOT/"tools/short_answers.py"]
             common=["--exe",exe,"--threads","1","--checkpoint-dir",cp]
@@ -208,6 +238,10 @@ def run(exe, work):
             assert len(review["items"])==100 and all(item["correction"]=="" for item in review["items"])
             raw=(export.parent/"original/answers.jsonl").read_text(encoding="utf8").splitlines()
             assert len(raw)==100 and all(json.loads(line)["generated_tokens"]<=24 for line in raw)
+            for line in raw:
+                row=json.loads(line)
+                assert row["prompt_tokens"]==len(row["prompt"].encode())+4
+                assert "<assistant>" not in row["generated_answer"] and "<user>" not in row["generated_answer"]
             def reject(name,source=cp):
                 path=work/(name+".json")
                 path.write_text(json.dumps(review),encoding="utf8")
@@ -227,11 +261,21 @@ def run(exe, work):
             subprocess.run(tool+["fix",*common,"--output",dest,"--review",returned,"--passes","2"],
                            check=True,cwd=work,timeout=180)
             outcome=json.loads((dest/"summary.json").read_bytes())
+            assert len(outcome["transfer_after"]["hits"])==24 and (dest/"transfer.json").is_file()
+            assert outcome["patterns_before"]==practice.patterns(review["items"])
             assert outcome["corrections"]==2 and outcome["training"]["updates"]==4
             assert outcome["training"]["masked"]>0 and outcome["training"]["targets"]>0
             assert len(json.loads((dest/"comparison.json").read_bytes()))==100
             assert (dest/"checkpoints/minima.model").read_bytes()!=parent_bytes==(cp/"minima.model").read_bytes()
             assert (dest/"checkpoints/minima.bpe").read_bytes()==(cp/"minima.bpe").read_bytes()
+            grid=work/"grid"
+            subprocess.run(tool+["screen",*common,"--output",grid,"--review",returned],
+                           check=True,cwd=work,timeout=300,stdout=subprocess.DEVNULL)
+            results=json.loads((grid/"summary.json").read_bytes())
+            assert (grid/"trials.csv").is_file()
+            assert {(r["lr"],r["passes"]) for r in results["trials"]}=={(lr,n) for lr in (3e-5,1.5e-5) for n in (1,2)}
+            assert all(r["parent"]==review["checkpoint_sha256"] for r in results["trials"])
+            assert parent_bytes==(cp/"minima.model").read_bytes()
         if capacity>=1024:
             msg=b"Z"*(capacity-100)
             chat=subprocess.run(shape+["--resume","--chat","--evaluation-protocol","--sequence-length","8",

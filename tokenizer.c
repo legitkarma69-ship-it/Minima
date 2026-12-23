@@ -23,6 +23,18 @@ static void add_token(Tokenizer* tok, Arena* arena, const char* s, int len) {
     tok->vocab_size++;
 }
 
+#define BPE1_MAGIC 0x42504531u
+#define BPR1_MAGIC 0x42505231u
+
+bool tokenizer_add_chat_roles(Tokenizer* tok, Arena* arena) {
+    if (!tok || !arena || tok->chat_roles || tok->vocab_size != 260 + tok->n_merges ||
+        tok->vocab_size > TOK_MAX_VOCAB - 2) return false;
+    add_token(tok, arena, "<user>", 6);
+    add_token(tok, arena, "<assistant>", 11);
+    tok->chat_roles = true;
+    return true;
+}
+
 // Very small open-address hash for pair counting during training
 typedef struct {
     uint32_t key;     // (left << 16) | right
@@ -1203,6 +1215,7 @@ uint64_t tokenizer_fingerprint(const Tokenizer* tok) {
     uint64_t hash = 14695981039346656037ULL;
     const uint32_t vocab_size = (uint32_t)tok->vocab_size;
     const uint32_t n_merges = (uint32_t)tok->n_merges;
+    if (tok->chat_roles) hash = tokenizer_hash_bytes(hash, "BPR1", 4);
     hash = tokenizer_hash_bytes(hash, &vocab_size, sizeof(vocab_size));
     hash = tokenizer_hash_bytes(hash, &n_merges, sizeof(n_merges));
 
@@ -1245,7 +1258,7 @@ bool tokenizer_save(const Tokenizer* tok, const char* path) {
     FILE* f = fopen(temp_path, "wb");
     if (!f) { arena_budget_free(temp_path); return false; }
 
-    uint32_t magic = 0x42504531;
+    uint32_t magic = tok->chat_roles ? BPR1_MAGIC : BPE1_MAGIC;
     bool ok = fwrite(&magic, sizeof(magic), 1, f) == 1 &&
         fwrite(&tok->vocab_size, sizeof(tok->vocab_size), 1, f) == 1 &&
         fwrite(&tok->n_merges, sizeof(tok->n_merges), 1, f) == 1;
@@ -1291,7 +1304,7 @@ bool tokenizer_load(Tokenizer* tok, Arena* arena, const char* path) {
     int vocab_size = 0;
     int n_merges = 0;
     if (fread(&magic, sizeof(magic), 1, f) != 1 ||
-        magic != 0x42504531 ||
+        (magic != BPE1_MAGIC && magic != BPR1_MAGIC) ||
         fread(&vocab_size, sizeof(vocab_size), 1, f) != 1 ||
         fread(&n_merges, sizeof(n_merges), 1, f) != 1 ||
         vocab_size < 260 || vocab_size > TOK_MAX_VOCAB ||
@@ -1301,6 +1314,8 @@ bool tokenizer_load(Tokenizer* tok, Arena* arena, const char* path) {
 
     loaded = (Tokenizer*)arena_budget_calloc(arena->budget, 1, sizeof(*loaded));
     if (!loaded) goto fail;
+    loaded->chat_roles = magic == BPR1_MAGIC;
+    if (loaded->chat_roles && vocab_size != 262 + n_merges) goto fail;
     loaded->vocab_size = vocab_size;
     loaded->n_merges = n_merges;
 
@@ -1355,6 +1370,10 @@ bool tokenizer_load(Tokenizer* tok, Arena* arena, const char* path) {
             goto fail;
     }
 
+    if (loaded->chat_roles &&
+        (loaded->token_len[vocab_size-2]!=6 || loaded->token_len[vocab_size-1]!=11 ||
+         memcmp(loaded->token_str[vocab_size-2],"<user>",6) ||
+         memcmp(loaded->token_str[vocab_size-1],"<assistant>",11))) goto fail;
     if (!tokenizer_build_merge_rank_index(loaded, arena))
         goto fail;
 

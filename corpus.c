@@ -141,14 +141,26 @@ static int corpus_encode_chat_lines(const Tokenizer* tokenizer,
         }
         if (blank_line) continue; /* Blank lines delimit conversations. */
 
-        const size_t line_length = position - start;
-        const int encoded = tokenizer_encode(tokenizer, text + start,
-            line_length, out + written, out_capacity - written);
-        if (encoded < 0) return -1;
-        written += encoded;
-
         const bool assistant_line =
             corpus_line_starts_with(text, start, end, "Assistant:", 10);
+        size_t payload=start, limit=position;
+        if (tokenizer->chat_roles) {
+            bool human=corpus_line_starts_with(text,start,end,"Human:",6);
+            if (human || assistant_line) {
+                if (written>=out_capacity) return -1;
+                out[written++]=(uint16_t)(tokenizer->vocab_size-(human?2:1));
+                payload+=human?6:10;
+                // Answer targets end directly in EOS, including replayed turns.
+                if (assistant_line) limit=content_end;
+            }
+        }
+        if (payload<limit) {
+            int encoded=tokenizer_encode(tokenizer,text+payload,limit-payload,
+                out+written,out_capacity-written);
+            if (encoded<0) return -1;
+            written+=encoded;
+        }
+
         const bool final_open_assistant = leave_final_assistant_open &&
             assistant_line && !has_newline && position == length &&
             end - start == 10u;

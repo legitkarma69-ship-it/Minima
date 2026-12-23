@@ -528,7 +528,7 @@ def main():
         if a.mode=="capability":
             capability.evaluate(a,report,command)
         elif a.mode=="practice":
-            capability.practice(a.output,a.seed)
+            report.update(capability.practice(a.output,a.seed))
             report.update(seed=a.seed,stages=3)
         elif a.mode=="prepare":
             data_workspace.prepare(a,report)

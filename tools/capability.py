@@ -26,32 +26,111 @@ def probes():
 
 
 def practice(folder, seed):
-    # Practice uses different names and templates from every evaluation pair.
+    """Generate distinct English exercises, then replay 10% of each earlier stage."""
+    from messages import normalize
+    from short_answers import CHECKS, TRANSFER, questions
+    from evaluate_logic import DEFAULT_DATASET, load_cases
     rng=random.Random(seed)
-    names="Nora Finn Cora Eli Leo Zara Max Otto Lily Rose Paul Dean".split()
+    blocked={normalize(q) for q,_ in CHECKS+TRANSFER}
+    blocked.update(map(normalize,questions().values()))
+    blocked.update(normalize(row["prompt"]) for row in load_cases(DEFAULT_DATASET))
+    seen=set()
+    names="Nora Finn Cora Eli Leo Zara Max Otto Lily Rose Paul Dean Isla Mateo Arlo Dawn Iris Felix Ezra Ada Oscar Elise Emma George Alice Hugo Henry Mina Clara Pedro".split()
+    nouns="boat coin shell feather kite scarf lamp flower basket seed stone button ribbon drum bell candle letter vase violin pencil flag ring leaf book ticket".split()
+    colors="red blue green gold black white purple brown yellow silver".split()
+    places="garden attic library kitchen courtyard hallway cellar barn studio meadow".split()
+    verbs=dict(zip("sing run write swim eat sleep stand speak see take find read draw sit leave bring make give ride drink".split(),
+                   "sang ran wrote swam ate slept stood spoke saw took found read drew sat left brought made gave rode drank".split()))
+    opposites="hot/cold tall/short fast/slow full/empty loud/quiet soft/hard light/dark young/old high/low clean/dirty early/late happy/sad wet/dry open/closed near/far strong/weak smooth/rough bright/dim long/short deep/shallow".split()
+    rhymes="boat/goat stone/bone kite/night cloud/loud moon/tune bell/shell star/far wing/sing bear/chair lake/cake door/floor rain/train book/look hill/still rose/nose key/tree town/brown day/play blue/new small/tall".split()
     stages=[[],[],[]]
-    for x in names:
-        for y in names:
-            if x==y:
+
+    def draw(index,count,make):
+        for _ in range(count*50):
+            q,y=make()
+            key=normalize(q)
+            if key in seen or key in blocked:
                 continue
-            z=rng.choice([v for v in names if v not in (x,y)])
-            clauses=[f"{x} sings",f"{y} reads"]
-            rng.shuffle(clauses)
-            stages[0].append((f"Name the singer. {clauses[0]} and {clauses[1]}.",x))
-            older=rng.choice([True,False])
-            relation="older" if older else "younger"
-            stages[1].append((f"Who is younger? {x} is {relation} than {y}.",y if older else x))
-            direction=rng.choice(["highest","lowest"])
-            stages[2].append((f"{x} is above {z}. {y} is below {z}. Which is {direction}?",x if direction=="highest" else y))
+            seen.add(key)
+            stages[index].append((q,y))
+            count-=1
+            if not count:
+                return
+        raise ValueError("Not enough distinct practice prompts")
+
+    def grammar():
+        x=rng.choice(names)
+        verb=rng.choice(list(verbs))
+        return f"Put this in the past tense. {x} will {verb}.",f"{x} {verbs[verb]}."
+    def agreement():
+        x,y=rng.sample(names,2)
+        who,verb=rng.choice([(x,"is"),(x+" and "+y,"are")])
+        return f"Complete with is or are. {who} ___ in the {rng.choice(places)}.",verb.capitalize()+"."
+    def contrast():
+        word,target=rng.choice(opposites).split("/")
+        other=rng.choice(["round","wooden","striped","square","metallic","purple","blue","green","red","golden","pink","yellow","woolen","spotted","silky","triangular","orange","curved","plastic","dotted"])
+        choices=" or ".join(rng.sample([target,other],2))
+        return f"Which means the opposite of {word}, {choices}?",target.capitalize()+"."
+    def rhyme():
+        a,b=rng.choice(rhymes).split("/")
+        other=rng.choice([p.split("/")[0] for p in rhymes if p.split("/")[0]!=a])
+        choices=" or ".join(rng.sample([b,other],2))
+        return f"Which rhymes with {a}, {choices}?",b.capitalize()+"."
+    def politeness():
+        x=rng.choice(names)
+        n=rng.choice(nouns)
+        return rng.choice([
+            (f"Ask {x} politely for the {n}.",f"{x}, may I have the {n}, please?"),
+            (f"Thank {x} for the {n}.",f"Thank you for the {n}, {x}!"),
+            (f"Apologize to {x} for losing the {n}.",f"I'm sorry I lost the {n}, {x}.")])
+    for make in (grammar,agreement,contrast,rhyme,politeness):
+        draw(0,360,make)
+
+    def reading():
+        x,y=rng.sample(names,2)
+        n,m=rng.sample(nouns,2)
+        color,other=rng.sample(colors,2)
+        place=rng.choice(places)
+        return rng.choice([
+            (f"{x} lent the {n} to {y}. Who lent it?",x+"."),
+            (f"{y} borrowed the {n} from {x}. Who received it?",y+"."),
+            (f"{x} left the {n} in the {place}. Where is it?",f"In the {place}."),
+            (f"{x} kept the {n} but sold the {m}. What did {x} sell?",m.capitalize()+"."),
+            (f"{x} saw a {color} {n} and a {other} {m}. What color was the {n}?",color.capitalize()+"."),
+            (f"{x} carried the {n} and {y} carried the {m}. Who had the {m}?",y+"."),
+            (f"{x} hid the {n}. What color was it?",rng.choice(["We aren't told.","I don't know.","No color was given."])),
+            (f"Give this tale a title. {x} finds a lost {n} in the {place}.",f"{x} and the Lost {n.title()}"),
+            (f"Describe the {place} using the word {n}.",f"A single {n} lay in the {place}.")])
+    draw(1,1800,reading)
+
+    def reason():
+        x,y,z=rng.sample(names,3)
+        n=rng.choice(nouns)
+        place=rng.choice(places)
+        first=rng.choice([True,False])
+        return rng.choice([
+            (f"{x} left before {y}. {z} left after {y}. Who left {'first' if first else 'last'}?",(x if first else z)+"."),
+            (f"{x} is above {y}. {y} is above {z}. Who is {'lowest' if first else 'highest'}?",(z if first else x)+"."),
+            (f"Either {x} or {y} lost the {n}. It was not {x if first else y}. Who lost it?",(y if first else x)+"."),
+            (f"{x} is older than {y}. Is {x if first else y} older than {y if first else x}?", "Yes." if first else "No."),
+            (f"Everyone in the {place} is singing. {x} is there. Is {x} singing?","Yes."),
+            (f"Nobody in the {place} is asleep. {x} is there. Is {x} asleep?","No."),
+            (f"{x} is taller than {y}. How old is {x}?",rng.choice(["Their ages are unknown.","We cannot tell.","Height does not tell us age."])),
+            (f"{x} put the {n} in a box and took the box to the {place}. Where is the {n} now?",f"Inside the box in the {place}.")])
+    draw(2,1800,reason)
+    counts=[]
     for i,stage in enumerate(stages):
         rows=stage[:]
         for earlier in stages[:i]:
-            rows.extend(rng.sample(earlier,len(earlier)//4))
+            rows.extend(rng.sample(earlier,len(earlier)//10))
         rng.shuffle(rows)
+        counts.append(len(rows))
         with (folder/f"stage-{i+1}.txt").open("x",encoding="utf8") as f:
             for prompt,reply in rows:
                 f.write(json.dumps(dict(version=1,messages=[dict(role="user",content=prompt),
                     dict(role="assistant",content=reply)]))+"\n")
+    print(f"{len(seen)} distinct English prompts. Stage sizes including replay: {counts}")
+    return dict(unique_prompts=len(seen),stage_rows=counts)
 
 
 def dashboard(folder, title, rows):

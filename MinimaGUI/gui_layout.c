@@ -47,7 +47,9 @@ static BOOL CALLBACK apply_page_visibility(HWND child, LPARAM page_parameter) {
     BOOL visible;
     if (child == g_status_bar)
         visible = TRUE;
-    else if (GetDlgCtrlID(child)>=IDC_ASK_100 && GetDlgCtrlID(child)<=IDC_PRACTICE_NOTE)
+    else if (GetDlgCtrlID(child)==IDC_CHAT_ROLES)
+        visible=page==6;
+    else if (GetDlgCtrlID(child)>=IDC_ASK_100 && GetDlgCtrlID(child)<=IDC_FIX_SCREEN)
         visible=page==8;
     else if (GetDlgCtrlID(child)>=IDC_DATA_LAB && GetDlgCtrlID(child)<IDC_MODELS+20)
         visible=page==6+(GetDlgCtrlID(child)-IDC_DATA_LAB)/20;
@@ -173,8 +175,11 @@ void gui_layout_layout_controls(HWND hwnd) {
                 place(GetDlgItem(hwnd,IDC_ASK_100+i),pad+scale_px(24+216*i),scale_px(104),scale_px(202),scale_px(34));
             place(GetDlgItem(hwnd,IDC_FIX_PASSES_LABEL),pad+scale_px(678),scale_px(111),scale_px(110),scale_px(24));
             place(GetDlgItem(hwnd,IDC_FIX_PASSES),pad+scale_px(792),scale_px(106),scale_px(78),scale_px(28));
-            place(GetDlgItem(hwnd,IDC_PRACTICE_NOTE),pad+scale_px(24),scale_px(149),scale_px(870),scale_px(46));
+            place(GetDlgItem(hwnd,IDC_FIX_SCREEN),pad+scale_px(24),scale_px(149),scale_px(202),scale_px(34));
+            place(GetDlgItem(hwnd,IDC_PRACTICE_NOTE),pad+scale_px(240),scale_px(146),scale_px(650),scale_px(50));
         }
+        if(g_active_page==6)
+            place(GetDlgItem(hwnd,IDC_CHAT_ROLES),pad+scale_px(615),scale_px(192),scale_px(275),scale_px(28));
         int base=IDC_DATA_LAB+20*(g_active_page-6);
         for(int i=0;i<20;i++) {
             HWND control=GetDlgItem(hwnd,base+i);
@@ -186,6 +191,7 @@ void gui_layout_layout_controls(HWND hwnd) {
                 int field=(i-1)/2;
                 x=i%2?24:260; y=112+field*40;
                 w=i%2?220:610; h=28;
+                if(g_active_page==6 && i==6) w=345;
             } else if(i>=7 && i<=9) {
                 x=24+285*(i-7); y=250; w=270; h=36;
             } else if(i==10) { y=303; h=64; }

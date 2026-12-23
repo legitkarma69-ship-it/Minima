@@ -97,6 +97,7 @@ typedef struct {
     bool beta1_explicit, beta2_explicit, epsilon_explicit;
     bool tokenizer_spread;
     BpePolicy bpe;
+    bool chat_roles;
     bool tokenizer_only;
     bool preflight_only;
     bool adaptive_clip;
@@ -148,7 +149,7 @@ static void print_usage(const char* exe) {
     printf("  --tokenizer-sample-bytes N --vocab-size N --dim N --layers N\n");
     printf("  --accumulation-steps N (1-64, default 1) microbatches per optimizer update\n");
     printf("  --heads N --ffn-dim N --max-seq N --batch-size N --sequence-length N\n");
-    printf("  --tokenizer-mode raw_bytes|whitespace_pieces --split-digits --max-token-bytes 1..64 (new fits only)\n");
+    printf("  --tokenizer-mode raw_bytes|whitespace_pieces --chat-roles --split-digits --max-token-bytes 1..64 (new fits only)\n");
     printf("  --lr-schedule cosine|constant|wsd --tokenizer-sampling spread|prefix\n");
     printf("  --corpus-mix proportional|sqrt|equal (default: sqrt)\n");
     printf("  --optimizer adamw|lion (Lion uses less optimizer memory; tune --lr)\n");
@@ -441,6 +442,7 @@ static bool write_run_metadata(const char* metrics_path,
     write_json_string(file, metrics_path);
     META_PRINT(",\n  \"tokenizer_hash\": \"%016llx\",\n  \"resumed\": %s,\n",
         (unsigned long long)tokenizer_hash, resumed ? "true" : "false");
+    if (options->chat_roles) META_PRINT("  \"chat_roles\": true,\n");
     if (!resumed && !options->use_existing_tokenizer) {
         META_PRINT("  \"bpe_fit\": {\"mode\":\"%s\",\"split_digits\":%s,\"max_token_bytes\":%d},\n",
             options->bpe.whitespace_pieces?"whitespace_pieces":"raw_bytes",
@@ -549,6 +551,7 @@ static void default_options(TrainOptions* o) {
     o->checkpoint_interval=DEFAULT_CHECKPOINT_INTERVAL; o->checkpoint_retention=3; o->seed=1234;
     o->tokenizer_sample_bytes=DEFAULT_TOKENIZER_SAMPLE_BYTES;
     o->bpe=(BpePolicy){false,false,TOK_MAX_TOKEN_LEN};
+    o->chat_roles=false;
     o->threads=0; o->memory_budget_gb=0;
     o->metrics_path="minima_metrics.csv"; o->checkpoint_dir=MINIMA_CHECKPOINT_DIRECTORY; o->stop_file=NULL; o->pause_file=NULL; o->source_weights=NULL; o->save_file=NULL;
     o->temperature=0.8f; o->top_k=40; o->top_p=0.9f;
@@ -579,7 +582,7 @@ static void validate_options(TrainOptions* o, bool* resume, bool* diagnostics_on
             o->chat_mode=true; // checkpoint-only startup, no ordinary corpus fit or archive rotation
         }
         if ((*resume || o->use_existing_tokenizer || o->chat_mode) &&
-            (o->bpe.whitespace_pieces || o->bpe.split_digits || o->bpe.max_bytes!=TOK_MAX_TOKEN_LEN))
+            (o->chat_roles || o->bpe.whitespace_pieces || o->bpe.split_digits || o->bpe.max_bytes!=TOK_MAX_TOKEN_LEN))
             die("BPE fit options require a new tokenizer");
         if (o->window_from && (!*resume || !path_count || o->chat_mode || *diagnostics_only ||
             o->preflight_only || o->expanded_windows || o->trial_clip>=0 || o->allow_training_change ||
@@ -855,6 +858,7 @@ static int parse_arguments(int argc, char** argv, bool* resume,
                 die("Expected raw_bytes or whitespace_pieces");
             o->bpe.whitespace_pieces=!strcmp(argv[i],"whitespace_pieces");
         }
+        else if (!strcmp(argv[i],"--chat-roles")) o->chat_roles=true;
         else if (!strcmp(argv[i],"--split-digits")) o->bpe.split_digits=true;
         else if (!strcmp(argv[i],"--max-token-bytes")) {
             if(++i>=argc) die("Missing --max-token-bytes value");
@@ -1575,10 +1579,14 @@ static double fit_tokenizer(Tokenizer* tok, Arena* arena, const TrainOptions* op
     printf("BPE fit: %s, split digits %s, maximum %d bytes\n",
         options->bpe.whitespace_pieces?"whitespace_pieces":"raw_bytes",
         options->bpe.split_digits?"yes":"no",options->bpe.max_bytes);
+    if (options->chat_roles && options->model.vocab_size < 262)
+        die("--chat-roles requires vocabulary >= 262");
     if (!tokenizer_train_policy(tok, arena, tokenizer_sample,
         sample_len, tokenizer_sample_segment_ends,
-        tokenizer_sample_segment_count, options->model.vocab_size,options->bpe))
+        tokenizer_sample_segment_count, options->model.vocab_size-(options->chat_roles?2:0),options->bpe))
         die("tokenizer_train failed");
+    if (options->chat_roles && !tokenizer_add_chat_roles(tok,arena))
+        die("Failed to reserve chat role IDs");
     const double elapsed = now_seconds() - tokenizer_train_started;
     printf("Tokenizer preflight: valid tokenizer produced %d / %d requested vocabulary entries.\n",
         tok->vocab_size, options->model.vocab_size);
@@ -1958,6 +1966,10 @@ int main(int argc, char** argv) {
             tokenizer_sample_segment_count, corpus, corpus_len);
     }
 
+    options.chat_roles=tok.chat_roles;
+    if (tok.chat_roles)
+        printf("BPR1 chat roles: user %d, assistant %d, end of turn %d\n",
+            tok.vocab_size-2,tok.vocab_size-1,TOK_EOS_ID);
     const uint64_t tokenizer_hash = tokenizer_fingerprint(&tok);
     if (!tokenizer_hash) die("failed to fingerprint tokenizer");
     printf("vocab size = %d\n", tok.vocab_size);

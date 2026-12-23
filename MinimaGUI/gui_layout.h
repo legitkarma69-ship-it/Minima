@@ -179,4 +179,6 @@ extern HWND g_status_bar;
 #define IDC_FIX_PASSES_LABEL 1154
 #define IDC_FIX_PASSES 1155
 #define IDC_PRACTICE_NOTE 1156
+#define IDC_FIX_SCREEN 1157
+#define IDC_CHAT_ROLES 1158
 #endif

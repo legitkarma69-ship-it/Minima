@@ -7,6 +7,8 @@ to Minima. The chat engine's /clear command keeps cases independent.
 """
 from __future__ import annotations
 import argparse
+import re
+from collections import Counter
 import hashlib
 import json
 import subprocess
@@ -33,22 +35,58 @@ def sha256_file(path: Path) -> str:
             digest.update(chunk)
     return digest.hexdigest()
 
+def patterns(items):
+    starts, replies = Counter(), Counter()
+    loops, missing = [], []
+    for item in items:
+        text = " ".join(item["answer"].casefold().split())
+        if item["status"]!="ok" or not text:
+            missing.append(item["id"])
+            continue
+        replies[text]+=1
+        words=re.findall(r"[\w']+|[^\w\s]+",text)
+        starts[words[0]]+=1
+        if any(words[i:i+n]*3==words[i:i+n*3] for n in range(1,7)
+               for i in range(len(words)-3*n+1)):
+            loops.append(item["id"])
+    word,count=starts.most_common(1)[0] if starts else ("",0)
+    usable=sum(starts.values())
+    warnings=[]
+    if missing: warnings.append("missing replies")
+    if usable and count>=usable*.60: warnings.append("dominant opening")
+    if len(loops)>=len(items)*.10: warnings.append("repeated phrases")
+    if usable and len(replies)<=usable*.50: warnings.append("low answer diversity")
+    return dict(usable=usable,missing=missing,distinct=len(replies),opening=word,
+                opening_count=count,loops=loops,warnings=warnings)
+
+
+def show_patterns(label, stats):
+    print(f"{label} | {stats['usable']} usable, {stats['distinct']} distinct, "
+          f"most common opening {stats['opening']!r} ({stats['opening_count']}), "
+          f"{len(stats['loops'])} loops. "+", ".join(stats["warnings"]),flush=True)
+
+
 def bpe_fingerprint(path: Path) -> int:
     """Match the engine's BPE1 fingerprint on little-endian Windows."""
     data = path.read_bytes()
     if len(data) < 12:
         raise ValueError("truncated BPE1 header")
     magic, vocab, merges = struct.unpack_from("<III", data)
-    if magic != 0x42504531 or not 260 <= vocab <= 32768 or merges > vocab - 260:
+    roles = magic == 0x42505231
+    if (magic != 0x42504531 and not roles) or not 260 <= vocab <= 32768 or merges > vocab - 260:
         raise ValueError("invalid BPE1 header")
     h = 14695981039346656037
     def update(chunk: bytes):
         nonlocal h
         for b in chunk:
             h = ((h ^ b) * 1099511628211) & 0xffffffffffffffff
+    if roles:
+        if vocab != merges + 262:
+            raise ValueError("Invalid BPR1 vocabulary")
+        update(b"BPR1")
     update(data[4:12])
     pos = 12
-    for _ in range(vocab):
+    for index in range(vocab):
         if pos + 2 > len(data):
             raise ValueError("truncated BPE1 token length")
         length = struct.unpack_from("<H", data, pos)[0]
@@ -56,6 +94,8 @@ def bpe_fingerprint(path: Path) -> int:
         if not 1 <= length <= 64 or pos + length > len(data):
             raise ValueError("invalid BPE1 token")
         update(struct.pack("<I", length))
+        if roles and index>=vocab-2 and data[pos:pos+length]!=(b"<user>",b"<assistant>")[index-vocab+2]:
+            raise ValueError("Invalid BPR1 role token")
         update(data[pos:pos + length])
         pos += length
     if len(data) - pos != merges * 4:
