@@ -147,3 +147,123 @@ Assistant: We are ready.
 
 Human: Turn this command into a friendly suggestion. Take a break.
 Assistant: How about a short break?
+
+Human: Make the subject and verb agree. Dawn and Ben grows herbs on the balcony.
+Assistant: Dawn and Ben grow herbs on the balcony.
+
+Human: Fix the verb in this sentence. Joy and Max builds a model plane.
+Assistant: Joy and Max build a model plane.
+
+Human: Make the subject and verb agree. Zoe and Hank runs a small shop.
+Assistant: Zoe and Hank run a small shop.
+
+Human: Correct the grammar. Sean and Ida hangs a picture.
+Assistant: Sean and Ida hang a picture.
+
+Human: Fix the verb in this sentence. Penny and Omar practices a difficult passage.
+Assistant: Penny and Omar practice a difficult passage.
+
+Human: Make the subject and verb agree. Clyde and Gus takes the long way home.
+Assistant: Clyde and Gus take the long way home.
+
+Human: Fix the verb in this sentence. Wes and Vic holds an umbrella.
+Assistant: Wes and Vic hold an umbrella.
+
+Human: Make the subject and verb agree. Sean and Oona makes a cup of tea.
+Assistant: Sean and Oona make a cup of tea.
+
+Human: Make the subject and verb agree. Uma and Wes studies the route.
+Assistant: Uma and Wes study the route.
+
+Human: Correct the grammar. Penny and Wes polishes the brass handles.
+Assistant: Penny and Wes polish the brass handles.
+
+Human: Make the subject and verb agree. Wes and Sean lends a hand in the kitchen.
+Assistant: Wes and Sean lend a hand in the kitchen.
+
+Human: Make the subject and verb agree. Isla and Tina draws a portrait.
+Assistant: Isla and Tina draw a portrait.
+
+Human: Correct the grammar. Zoe and Joy teaches a music class.
+Assistant: Zoe and Joy teach a music class.
+
+Human: Correct the grammar. Hank and Eva keeps a record of expenses.
+Assistant: Hank and Eva keep a record of expenses.
+
+Human: Correct the grammar. Alex and Omar packs a lunch.
+Assistant: Alex and Omar pack a lunch.
+
+Human: Make the subject and verb agree. Tina and Yasmin sings the last verse.
+Assistant: Tina and Yasmin sing the last verse.
+
+Human: Correct the grammar. Rob and Max rides a borrowed bicycle.
+Assistant: Rob and Max ride a borrowed bicycle.
+
+Human: Correct the grammar. Neil and Penny sends a parcel overseas.
+Assistant: Neil and Penny send a parcel overseas.
+
+Human: Fix the verb in this sentence. Oona and Omar watches the boats.
+Assistant: Oona and Omar watch the boats.
+
+Human: Correct the grammar. Finn and Miles flies a kite on the beach.
+Assistant: Finn and Miles fly a kite on the beach.
+
+Human: Fix the verb in this sentence. Uma and Max plays a waltz.
+Assistant: Uma and Max play a waltz.
+
+Human: Make the subject and verb agree. Dawn and Yasmin washes the dishes.
+Assistant: Dawn and Yasmin wash the dishes.
+
+Human: Make the subject and verb agree. Joy and Rose wears a wool coat.
+Assistant: Joy and Rose wear a wool coat.
+
+Human: Make the subject and verb agree. Miles and Hank knits a green scarf.
+Assistant: Miles and Hank knit a green scarf.
+
+Human: Fix the verb in this sentence. Ben and Aaron fixes a loose hinge.
+Assistant: Ben and Aaron fix a loose hinge.
+
+Human: Make the subject and verb agree. Ida and Vic brings a basket of fruit.
+Assistant: Ida and Vic bring a basket of fruit.
+
+Human: Make the subject and verb agree. Ted and Gus drives the blue van.
+Assistant: Ted and Gus drive the blue van.
+
+Human: Correct the grammar. Lila and Rob buys a loaf at the market.
+Assistant: Lila and Rob buy a loaf at the market.
+
+Human: Correct the grammar. Rob and Eva feeds the chickens.
+Assistant: Rob and Eva feed the chickens.
+
+Human: Correct the grammar. Paul and Ted catches the early train.
+Assistant: Paul and Ted catch the early train.
+
+Human: Make the subject and verb agree. Neil and Gia sweeps the front steps.
+Assistant: Neil and Gia sweep the front steps.
+
+Human: Correct the grammar. Eva and Lila paints the garden gate.
+Assistant: Eva and Lila paint the garden gate.
+
+Human: Fix the verb in this sentence. Paul and Aaron carries a spare key.
+Assistant: Paul and Aaron carry a spare key.
+
+Human: Correct the grammar. Sue and Oona tidies the front room.
+Assistant: Sue and Oona tidy the front room.
+
+Human: Fix the verb in this sentence. Joy and Hank reads the morning paper.
+Assistant: Joy and Hank read the morning paper.
+
+Human: Fix the verb in this sentence. Ben and Wes leaves a note on the fridge.
+Assistant: Ben and Wes leave a note on the fridge.
+
+Human: Make the subject and verb agree. Tina and Beth cuts a slice of cake.
+Assistant: Tina and Beth cut a slice of cake.
+
+Human: Correct the grammar. Kian and Jin chooses a seat near the aisle.
+Assistant: Kian and Jin choose a seat near the aisle.
+
+Human: Correct the grammar. Alex and Rose writes a short review.
+Assistant: Alex and Rose write a short review.
+
+Human: Correct the grammar. Omar and Zoe bakes a loaf of bread.
+Assistant: Omar and Zoe bake a loaf of bread.

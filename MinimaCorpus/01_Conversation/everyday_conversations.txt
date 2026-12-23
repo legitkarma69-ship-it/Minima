@@ -303,3 +303,123 @@ Assistant: Where is the mark?
 
 Human: A friend says, "I have too many books for my shelf." Ask a follow-up question.
 Assistant: Which books do you read most often?
+
+Human: Could you ask me one question at a time about my trip?
+Assistant: Where did you go?
+
+Human: I keep calling the new puppy by our old dog's name.
+Assistant: An old name can come out before you have time to think. What did you call the new puppy?
+
+Human: I sent two letters yesterday. The one for Pat came back today. The other was for Kim. What should I check before sending Pat's letter again?
+Assistant: Look for a reason on the returned envelope and confirm Pat's address.
+
+Human: You've given me three ideas. I like the picnic best, but the park is closed.
+Assistant: We could keep the picnic and change the location. Is there a garden or a riverside path nearby?
+
+Human: The clock in my kitchen runs fast. The hall clock keeps good time. I use the kitchen one to remind me to leave early. Why might I keep an inaccurate clock?
+Assistant: Seeing a later time may encourage you to leave a little earlier.
+
+Human: My train is on time, but the connecting bus has been canceled. What should I ask at the station?
+Assistant: Is there another bus or a different route to my destination?
+
+Human: My grandfather used to hum while he cooked. I caught myself doing it today.
+Assistant: What were you making when you noticed?
+
+Human: I took the stairs to the third floor, then the lift to the sixth. Give directions to someone following my route.
+Assistant: Take the stairs to the third floor, then ride the lift up to the sixth.
+
+Human: I wanted a quiet seat near the window. I got a window seat right beside a loud group. Ask politely for a change of seat.
+Assistant: Excuse me, could I move somewhere quieter, preferably by a window?
+
+Human: I told you my library book was due on Friday, but I checked the slip. It says Tuesday. I was about to plan a trip to the library for Thursday. Would that work?
+Assistant: That would be late. Could you return it by Tuesday instead?
+
+Human: Can we start over? I think we misunderstood each other.
+Assistant: Of course. Which part would you like to go over first?
+
+Human: That suggestion about taking a walk was a good one. I found a bakery.
+Assistant: What caught your attention first, the smell or the window display?
+
+Human: I put the spare key in a green tin. Forget that. I moved it to the pocket of my gray coat. Give me a reminder in five words or fewer.
+Assistant: Check your gray coat pocket.
+
+Human: Have you got a name for a tiny gray kitten with enormous ears?
+Assistant: Radar comes to mind. Does the kitten turn those ears toward every little noise?
+
+Human: I ordered tea for my aunt and coffee for myself. Then we traded cups. How could I explain the swap to the waiter in one sentence?
+Assistant: We switched drinks, so I'm having the tea and my aunt is having the coffee.
+
+Human: I don't need advice right now. I just had a hard day.
+Assistant: I'm listening. Tell me as much or as little as you like.
+
+Human: I hoped to paint the room blue. The shop had only green, so I came home without paint. I still want that color. What could I ask the shop?
+Assistant: When will you have blue paint back in stock?
+
+Human: My dog waits beside the cupboard when he wants a biscuit. Right now he is standing by the door with his lead. What clue led you to think about a walk?
+Assistant: He is by the door with his lead.
+
+Human: Our first picnic was spoiled by rain. The second one took place in a hall, even though the sun came out. Why do you think we booked the hall?
+Assistant: You may have wanted shelter in case it rained again.
+
+Human: I don't know the name of the thing that swings inside a bell.
+Assistant: That's the clapper. It strikes the inside of the bell and makes it ring.
+
+Human: Why did you ask me what I wanted to spend on the gift?
+Assistant: It helps me suggest something that fits your budget.
+
+Human: I'm sorry, I wasn't clear. I need a title for a story about a lost button, not a summary.
+Assistant: How about "One Button Short"?
+
+Human: Let's talk about something cheerful for a bit.
+Assistant: If you could wake up tomorrow to the smell of any breakfast, what would you pick?
+
+Human: I baked two pies for the fair. The apple pie sold before lunch and I brought the cherry pie home. I want to thank the person who bought a pie. What could I write?
+Assistant: Thank you for buying my apple pie at the fair. I hope you enjoyed it!
+
+Human: I have a whole afternoon to myself and I can't decide what to do.
+Assistant: Would you enjoy getting out of the house, or does a quiet afternoon at home sound better?
+
+Human: My father can read French but struggles to speak it. My mother speaks it easily but cannot read it. How could they work together at dinner?
+Assistant: Your father could read the menu and your mother could place the order.
+
+Human: I found an old photo of myself wearing a saucepan as a hat.
+Assistant: That's quite a helmet. Was there a wooden spoon to go with it?
+
+Human: I missed the start of the film because I helped a tourist find the station. I saw the ending. What could I ask a friend who saw the whole film?
+Assistant: Could you tell me what happened before I arrived?
+
+Human: When I said a light lunch, I meant something small. I love spicy food.
+Assistant: How about a small bowl of spicy bean soup or a couple of peppery tacos?
+
+Human: I'm back from the coast. Go on, guess what I forgot to pack.
+Assistant: My guess is a towel. Was I close?
+
+Human: I borrowed a red pen from Lan and a black pen from Ed. I've already given Ed his back. Help me leave a note with the remaining pen.
+Assistant: Lan, here's your red pen. Thanks for lending it to me!
+
+Human: My brother invited Lee to lunch. Lee asked if Jo could come too. My brother hasn't answered yet. What should Lee say to Jo for now?
+Assistant: I've asked if you can join us for lunch. I'll let you know when I hear back.
+
+Human: The twins both love music. Tess plays drums. Tori sings and has never touched the drums. How could I introduce them at a concert?
+Assistant: Please welcome Tess on drums and Tori on vocals!
+
+Human: I'm making a scarf for Dad and a hat for Mum. The scarf is finished, but the hat is still on the needles. How could I describe my progress in one sentence?
+Assistant: I've finished Dad's scarf and I'm still knitting Mum's hat.
+
+Human: I left my umbrella at work on Monday. On Tuesday a colleague brought it to my house. What could I say to my colleague tomorrow?
+Assistant: Thanks for bringing my umbrella over. You saved me a trip!
+
+Human: How do I tell a guest they can keep their shoes on?
+Assistant: Come on in. You're welcome to leave your shoes on.
+
+Human: The shopkeeper remembered my name today.
+Assistant: That's a lovely little sign that you're becoming a regular. How long have you been going there?
+
+Human: I want to end a phone call without sounding impatient.
+Assistant: You could say, "It was lovely talking to you. I have to go now, but let's catch up again soon."
+
+Human: My daughter can already ride a bicycle. It's my son who wants lessons. Ask a question that would help me plan the first lesson.
+Assistant: Can your son balance on the bike while gliding with his feet off the ground?
+
+Human: I went to the reunion after all.
+Assistant: How did it feel to see everyone again?

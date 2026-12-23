@@ -4,13 +4,17 @@ This is the starter collection. The [catalog](catalog.csv) lists the 30 English 
 
 ## Using the collection
 
-The library is separate from the default data folder. Nothing here is automatically selected. The first expansion is a small pilot for testing imports and behavior. Its subject proportions are provisional.
+The library is separate from the default data folder. Nothing here is automatically selected. This collection is a small pilot for testing imports and behavior. Its subject proportions are provisional.
 
-## First expansion toward V0.1
+## Second expansion toward V0.1
 
-The first expansion contains 154,266 UTF-8 bytes with LF line endings. All 12 pretraining files were accepted together with a 280-token vocabulary, maximum context 512 and sequence length 32 on a disposable model. Larger vocabularies or longer sequences may still leave too little validation text. Check the engine log for skipped sources.
+The second expansion brings the collection to 226,225 UTF-8 bytes with LF line endings. All 12 pretraining files were accepted together with a 280-token vocabulary, maximum context 512 and sequence length 32 on a disposable model. Larger vocabularies or longer sequences may still leave too little validation text. Check the engine log for skipped sources.
 
-The 18 supervised files contain 1,084 questions including the previous Minima-English-1000 collection. Avoid loading that standalone file alongside these texts. Some exercises deliberately vary just one detail. Similar questions can cross the automatic validation split, so use independent tests to assess transfer. Sample sizes by subject vary substantially. Keep the pilot separate from production runs.
+The 18 supervised files contain 1,564 questions including the previous Minima-English-1000 collection. Avoid loading that standalone file alongside these texts. Some exercises deliberately vary just one detail. Similar questions can cross the automatic validation split, so use independent tests to assess transfer. Sample sizes by subject vary substantially. Keep the pilot separate from production runs.
+
+The second installment adds 480 supervised examples. Forty words occur in two senses apiece. Verb exercises use controlled changes in tense, agreement and question form. Twenty everyday situations each support three requests. The grammar exercises are intentionally concentrated in this pilot. Do not use these file proportions as final sampling weights.
+
+The first borrowed passages come from [George Fyler Townsend’s translation of Aesop](https://www.gutenberg.org/ebooks/21). The fables file contains a short classical ending and two modern retellings. Keep the three selections together when assigning works to splits. The checker requires an edition and reuse basis for registered passages, a URL for adaptations and excerpts, and one matching opening line per record. It cannot verify permission or the accuracy of an adaptation.
 
 The checker rejects duplicate supervised prompts and full-line matches with the Ask 100 bank, short-answer diagnostics, logic core and behavioral probes generated with seed 2026. It normalizes case and whitespace. It also reports answer diversity and repetition. Paraphrases, embedded passages and other seeds still need separate review.
 

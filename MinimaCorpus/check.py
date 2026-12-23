@@ -29,6 +29,22 @@ def main():
     actual = {p.relative_to(ROOT).as_posix() for p in ROOT.rglob("*.txt")}
     if len(rows) != 30 or len(actual) != 30 or {r["path"] for r in rows} != actual:
         raise ValueError("Expected the same 30 distinct text files on disk and in catalog.csv")
+    # Match each registered excerpt to exactly one opening in its catalog file.
+    sources = {}
+    with (ROOT / "sources.csv").open(encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream)
+        for entry in reader:
+            kind = entry["treatment"]
+            key = (entry["target_file"], entry["opening_words"])
+            if (None in entry or not all((entry[k] or "").strip() for k in
+                    ("work_id", "author", "title", "edition", "passage", "reuse_basis", "opening_words"))
+                    or kind not in {"original", "classical", "modernized"}
+                    or (kind != "original" and not (entry["source_url"] or "").strip())
+                    or key[0] not in actual or key in sources):
+                raise ValueError(f"Invalid or duplicate source at CSV line {reader.line_num}")
+            sources[key] = 0
+    if not sources:
+        raise ValueError("Expected source records")
     targets = Counter()
     sizes = Counter()
     conversations = []
@@ -40,12 +56,16 @@ def main():
             raise ValueError(f"Invalid catalog entry for {path}")
         targets[path.parent.name] += target
         sizes[path.parent.name] += path.stat().st_size
+        openings = [k for k in sources if k[0] == row["path"]]
         found = False
         with path.open(encoding="utf-8") as stream:
             for number, line in enumerate(stream, 1):
                 if not line.strip():
                     continue
                 found = True
+                for opening in openings:
+                    if line.startswith(opening[1]):
+                        sources[opening] += 1
                 question = line[len("Human: "):] if line.startswith("Human: ") else line
                 key = messages.normalize(question)
                 if key in reserved:
@@ -64,6 +84,10 @@ def main():
             raise ValueError(f"Empty file {path}")
         if mode == "sft":
             conversations.append(path)
+    for key, count in sources.items():
+        if count != 1:
+            raise ValueError(f"Expected one source opening for {key}, found {count}")
+    print(f"Matched {len(sources)} source records.")
     if len(targets) != 9 or sum(targets.values()) != 300:
         raise ValueError("Expected nine subjects totaling 300 MB")
     with tempfile.TemporaryDirectory() as tmp:

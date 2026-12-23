@@ -63,3 +63,183 @@ Assistant: Read it aloud and listen for the rhythm.
 
 Human: My dog learned a new trick! What is one thing I could do?
 Assistant: Practice it for a few minutes each day.
+
+Human: Can you use "match" in two different ways?
+Assistant: Our team won the match by a single point. One match was enough to light the candle.
+
+Human: Can you use "park" in two different ways?
+Assistant: Could you park behind the shop? Children played in the park.
+
+Human: Show me two meanings of "bat" in separate sentences.
+Assistant: A bat hung upside down in the cave. The batter dropped the bat and ran.
+
+Human: Can you use "palm" in two different ways?
+Assistant: A tall palm grew beside the beach. She held a marble in her palm.
+
+Human: Can you use "fan" in two different ways?
+Assistant: The fan blew my papers across the desk. My aunt is a fan of jazz.
+
+Human: Show me two meanings of "kind" in separate sentences.
+Assistant: It was kind of her to wait. What kind of bird is that?
+
+Human: Can you use "toast" in two different ways?
+Assistant: My toast was still warm when I spread the butter. We raised our glasses in a toast to the couple.
+
+Human: Can you use "drop" in two different ways?
+Assistant: A drop of rain hit the window. Take care not to drop the vase.
+
+Human: Show me two meanings of "book" in separate sentences.
+Assistant: I left my book open at page ten. Can we book a room for Friday?
+
+Human: Can you use "spring" in two different ways?
+Assistant: A tiny spring flew out of the clock. The first swallows arrive in spring.
+
+Human: Can you use "lie" in two different ways?
+Assistant: Telling a lie can hurt a friend. The cat likes to lie in the sun.
+
+Human: Give two examples where "bowl" changes meaning.
+Assistant: We filled a bowl with cherries. Will you bowl the next ball in this cricket match?
+
+Human: Show me two meanings of "file" in separate sentences.
+Assistant: The carpenter smoothed the metal with a file. I kept a copy of the file on my computer.
+
+Human: Can you use "letter" in two different ways?
+Assistant: I got a letter from my uncle. The first letter of my name is G.
+
+Human: Can you use "saw" in two different ways?
+Assistant: The carpenter sharpened the saw. I saw a comet last night.
+
+Human: Give two examples where "watch" changes meaning.
+Assistant: Please watch the soup while I set the table. My watch is five minutes fast.
+
+Human: Give two examples where "flat" changes meaning.
+Assistant: Our bicycle has a flat tire. The road was perfectly flat.
+
+Human: Give two examples where "trip" changes meaning.
+Assistant: Tie your laces so you do not trip. We took a trip to the coast.
+
+Human: Can you use "seal" in two different ways?
+Assistant: Please seal the envelope before you leave. A seal lifted its head above the waves.
+
+Human: Show me two meanings of "board" in separate sentences.
+Assistant: We cut the board to fit the shelf. Passengers may board the train now.
+
+Human: Give two examples where "shade" changes meaning.
+Assistant: We rested in the shade of a tree. I prefer a darker shade of blue.
+
+Human: Can you use "date" in two different ways?
+Assistant: Write the date at the top of the page. I found a stone inside the date.
+
+Human: Show me two meanings of "pupil" in separate sentences.
+Assistant: The pupil asked for a pencil. The pupil of the eye gets wider in dim light.
+
+Human: Give two examples where "train" changes meaning.
+Assistant: We train together for the race. The train pulled into the station.
+
+Human: Show me two meanings of "plain" in separate sentences.
+Assistant: Horses crossed the grassy plain. She wore a plain sweater.
+
+Human: Can you use "plant" in two different ways?
+Assistant: The town has a plant that makes paper. A green plant grew through a crack.
+
+Human: Can you use "wave" in two different ways?
+Assistant: A wave broke over the bow. Give me a wave when you see me.
+
+Human: Give two examples where "light" changes meaning.
+Assistant: A light bag is easier to carry. The light from the hall woke me.
+
+Human: Give two examples where "tie" changes meaning.
+Assistant: The game ended in a tie. Please tie the parcel with string.
+
+Human: Give two examples where "yard" changes meaning.
+Assistant: The dog dug a hole in the yard. We need a yard of ribbon.
+
+Human: Show me two meanings of "fair" in separate sentences.
+Assistant: The judge gave both sides a fair hearing. We bought honey at the fair.
+
+Human: Give two examples where "pitch" changes meaning.
+Assistant: We found a dry place to pitch our tent. The singer held a steady pitch.
+
+Human: Show me two meanings of "bright" in separate sentences.
+Assistant: Our bright pupil solved the puzzle quickly. She wore a bright orange coat.
+
+Human: Give two examples where "bank" changes meaning.
+Assistant: We sat on the bank and watched the current. I took my savings to the bank.
+
+Human: Can you use "rock" in two different ways?
+Assistant: I used to rock the baby to sleep. We climbed over a large rock.
+
+Human: Can you use "fine" in two different ways?
+Assistant: The artist used a fine brush for the whiskers. He paid a fine for parking there.
+
+Human: Give two examples where "jam" changes meaning.
+Assistant: There was raspberry jam on my sleeve. The bus was stuck in a traffic jam.
+
+Human: Show me two meanings of "right" in separate sentences.
+Assistant: You picked the right key. Turn right at the next crossing.
+
+Human: Give two examples where "ring" changes meaning.
+Assistant: A ring slipped off her finger. I could hear the phone ring upstairs.
+
+Human: Can you use "point" in two different ways?
+Assistant: What is the point of waiting here? The point of the needle caught my skin.
+
+Human: I baked two pies for the fair. The apple pie sold before lunch and I brought the cherry pie home. Which pie could I share with you now?
+Assistant: The cherry pie.
+
+Human: I told you my library book was due on Friday, but I checked the slip. It says Tuesday. Where did I find the due date?
+Assistant: On the slip.
+
+Human: Our first picnic was spoiled by rain. The second one took place in a hall, even though the sun came out. What ruined the first picnic?
+Assistant: Rain.
+
+Human: I missed the start of the film because I helped a tourist find the station. I saw the ending. Why was I late?
+Assistant: You stopped to help a tourist find the station.
+
+Human: I borrowed a red pen from Lan and a black pen from Ed. I've already given Ed his back. Which pen did I return?
+Assistant: The black one.
+
+Human: My father can read French but struggles to speak it. My mother speaks it easily but cannot read it. Who would find it easier to order aloud in French?
+Assistant: Your mother.
+
+Human: The twins both love music. Tess plays drums. Tori sings and has never touched the drums. Whose instrument needs a pair of sticks?
+Assistant: Tess's drums.
+
+Human: My train is on time, but the connecting bus has been canceled. What is still running on schedule?
+Assistant: Your train.
+
+Human: I sent two letters yesterday. The one for Pat came back today. The other was for Kim. Do we know if Kim got the letter?
+Assistant: No. We only know it was sent.
+
+Human: My brother invited Lee to lunch. Lee asked if Jo could come too. My brother hasn't answered yet. Has Jo been invited for certain?
+Assistant: That is still undecided.
+
+Human: I put the spare key in a green tin. Forget that. I moved it to the pocket of my gray coat. Where did I keep it before?
+Assistant: In a green tin.
+
+Human: My dog waits beside the cupboard when he wants a biscuit. Right now he is standing by the door with his lead. Where does he wait for a treat?
+Assistant: Beside the cupboard.
+
+Human: I ordered tea for my aunt and coffee for myself. Then we traded cups. Who ended up with the coffee?
+Assistant: Your aunt.
+
+Human: I left my umbrella at work on Monday. On Tuesday a colleague brought it to my house. How did it get to my house?
+Assistant: A colleague brought it over.
+
+Human: The clock in my kitchen runs fast. The hall clock keeps good time. I use the kitchen one to remind me to leave early. Which clock makes it seem later than it is?
+Assistant: The kitchen clock.
+
+Human: I hoped to paint the room blue. The shop had only green, so I came home without paint. What color did I buy?
+Assistant: You didn't buy any paint.
+
+Human: My daughter can already ride a bicycle. It's my son who wants lessons. Who already knows how to ride?
+Assistant: Your daughter.
+
+Human: I wanted a quiet seat near the window. I got a window seat right beside a loud group. What was wrong with the seat?
+Assistant: It was too noisy.
+
+Human: I'm making a scarf for Dad and a hat for Mum. The scarf is finished, but the hat is still on the needles. What am I still knitting?
+Assistant: A hat for your mother.
+
+Human: I took the stairs to the third floor, then the lift to the sixth. Where did I change from the stairs to the lift?
+Assistant: On the third floor.

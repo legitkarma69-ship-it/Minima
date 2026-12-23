@@ -243,3 +243,243 @@ Assistant: My brother was eager to try the new swing.
 
 Human: Use "lift" in a sentence.
 Assistant: Can you lift the lid a little?
+
+Human: She wore a plain sweater. Explain "plain" in this sentence.
+Assistant: Simple and free of decoration.
+
+Human: What does "kind" mean here? It was kind of her to wait.
+Assistant: Thoughtful and considerate.
+
+Human: How is the word "bank" used in "We sat on the bank and watched the current."?
+Assistant: The sloping ground beside a river.
+
+Human: How is the word "spring" used in "A tiny spring flew out of the clock."?
+Assistant: A piece of metal that returns to its shape after being bent or squeezed.
+
+Human: In this example, give the meaning of "pitch". The singer held a steady pitch.
+Assistant: How high or low a sound is.
+
+Human: How is the word "board" used in "Passengers may board the train now."?
+Assistant: Get onto a vehicle.
+
+Human: We filled a bowl with cherries. Explain "bowl" in this sentence.
+Assistant: A deep round dish.
+
+Human: How is the word "fair" used in "We bought honey at the fair."?
+Assistant: A public event with stalls or attractions.
+
+Human: What does "seal" mean here? Please seal the envelope before you leave.
+Assistant: Close it securely.
+
+Human: What does "park" mean here? Could you park behind the shop?
+Assistant: Leave a vehicle in a particular spot.
+
+Human: What does "light" mean here? The light from the hall woke me.
+Assistant: The brightness that lets us see.
+
+Human: What does "saw" mean here? The carpenter sharpened the saw.
+Assistant: A cutting tool with teeth.
+
+Human: She wore a bright orange coat. Explain "bright" in this sentence.
+Assistant: Strong and vivid in color.
+
+Human: The carpenter smoothed the metal with a file. Explain "file" in this sentence.
+Assistant: A rough tool for shaping a surface.
+
+Human: How is the word "palm" used in "She held a marble in her palm."?
+Assistant: The inside surface of the hand.
+
+Human: How is the word "bowl" used in "Will you bowl the next ball in this cricket match?"?
+Assistant: Deliver the ball to the batter.
+
+Human: In this example, give the meaning of "wave". A wave broke over the bow.
+Assistant: A moving ridge of water.
+
+Human: Children played in the park. Explain "park" in this sentence.
+Assistant: An outdoor space set aside for people to enjoy.
+
+Human: The point of the needle caught my skin. Explain "point" in this sentence.
+Assistant: The sharp end.
+
+Human: Our bicycle has a flat tire. Explain "flat" in this sentence.
+Assistant: Lacking enough air.
+
+Human: In this example, give the meaning of "fine". The artist used a fine brush for the whiskers.
+Assistant: Thin enough for small details.
+
+Human: Give me a wave when you see me. Explain "wave" in this sentence.
+Assistant: A greeting made by moving your hand.
+
+Human: In this example, give the meaning of "date". Write the date at the top of the page.
+Assistant: The day, month and year.
+
+Human: The fan blew my papers across the desk. Explain "fan" in this sentence.
+Assistant: A device that moves air.
+
+Human: How is the word "lie" used in "Telling a lie can hurt a friend."?
+Assistant: A deliberately false statement.
+
+Human: The cat likes to lie in the sun. Explain "lie" in this sentence.
+Assistant: Rest in a stretched out position.
+
+Human: How is the word "watch" used in "My watch is five minutes fast."?
+Assistant: A small timepiece.
+
+Human: What does "letter" mean here? I got a letter from my uncle.
+Assistant: A written message sent to someone.
+
+Human: How is the word "right" used in "Turn right at the next crossing."?
+Assistant: Toward the side opposite the left.
+
+Human: How is the word "flat" used in "The road was perfectly flat."?
+Assistant: Level and even.
+
+Human: How is the word "right" used in "You picked the right key."?
+Assistant: Correct for the purpose.
+
+Human: In this example, give the meaning of "point". What is the point of waiting here?
+Assistant: The purpose or benefit.
+
+Human: Please watch the soup while I set the table. Explain "watch" in this sentence.
+Assistant: Keep an eye on it.
+
+Human: In this example, give the meaning of "toast". My toast was still warm when I spread the butter.
+Assistant: Bread browned by heat.
+
+Human: In this example, give the meaning of "yard". The dog dug a hole in the yard.
+Assistant: An outdoor area beside a house.
+
+Human: What does "jam" mean here? The bus was stuck in a traffic jam.
+Assistant: A long line of vehicles moving slowly or standing still.
+
+Human: How is the word "train" used in "We train together for the race."?
+Assistant: Practice to improve a skill.
+
+Human: How is the word "jam" used in "There was raspberry jam on my sleeve."?
+Assistant: A sweet spread made from fruit.
+
+Human: What does "pitch" mean here? We found a dry place to pitch our tent.
+Assistant: Put up or erect.
+
+Human: We climbed over a large rock. Explain "rock" in this sentence.
+Assistant: A solid mass of stone.
+
+Human: In this example, give the meaning of "toast". We raised our glasses in a toast to the couple.
+Assistant: A gesture of celebration or good wishes.
+
+Human: In this example, give the meaning of "palm". A tall palm grew beside the beach.
+Assistant: A tree with a crown of large leaves.
+
+Human: What does "seal" mean here? A seal lifted its head above the waves.
+Assistant: A marine mammal.
+
+Human: How is the word "shade" used in "We rested in the shade of a tree."?
+Assistant: An area sheltered from direct sunlight.
+
+Human: The train pulled into the station. Explain "train" in this sentence.
+Assistant: A set of connected vehicles that travel on rails.
+
+Human: How is the word "trip" used in "We took a trip to the coast."?
+Assistant: A journey.
+
+Human: How is the word "plant" used in "The town has a plant that makes paper."?
+Assistant: A factory.
+
+Human: What does "plant" mean here? A green plant grew through a crack.
+Assistant: A living thing such as a grass or shrub.
+
+Human: In this example, give the meaning of "ring". A ring slipped off her finger.
+Assistant: A circular piece of jewelry.
+
+Human: In this example, give the meaning of "bright". Our bright pupil solved the puzzle quickly.
+Assistant: Quick to learn and understand.
+
+Human: How is the word "saw" used in "I saw a comet last night."?
+Assistant: Noticed something with my eyes.
+
+Human: In this example, give the meaning of "trip". Tie your laces so you do not trip.
+Assistant: Catch your foot and stumble.
+
+Human: In this example, give the meaning of "board". We cut the board to fit the shelf.
+Assistant: A flat piece of wood.
+
+Human: How is the word "bank" used in "I took my savings to the bank."?
+Assistant: A place that looks after money.
+
+Human: How is the word "match" used in "Our team won the match by a single point."?
+Assistant: A contest between players or teams.
+
+Human: In this example, give the meaning of "spring". The first swallows arrive in spring.
+Assistant: The season between winter and summer.
+
+Human: In this example, give the meaning of "bat". A bat hung upside down in the cave.
+Assistant: A flying mammal.
+
+Human: How is the word "drop" used in "A drop of rain hit the window."?
+Assistant: A small bead of liquid.
+
+Human: How is the word "plain" used in "Horses crossed the grassy plain."?
+Assistant: A wide area of flat land.
+
+Human: In this example, give the meaning of "book". I left my book open at page ten.
+Assistant: A collection of pages to read.
+
+Human: What does "fan" mean here? My aunt is a fan of jazz.
+Assistant: Someone who enjoys or admires something.
+
+Human: What does "file" mean here? I kept a copy of the file on my computer.
+Assistant: A named collection of stored information.
+
+Human: What does "fair" mean here? The judge gave both sides a fair hearing.
+Assistant: Impartial and just.
+
+Human: Can we book a room for Friday? Explain "book" in this sentence.
+Assistant: Reserve in advance.
+
+Human: The game ended in a tie. Explain "tie" in this sentence.
+Assistant: An equal score.
+
+Human: How is the word "yard" used in "We need a yard of ribbon."?
+Assistant: A length of three feet.
+
+Human: I used to rock the baby to sleep. Explain "rock" in this sentence.
+Assistant: Move gently back and forth.
+
+Human: He paid a fine for parking there. Explain "fine" in this sentence.
+Assistant: Money charged as a penalty.
+
+Human: One match was enough to light the candle. Explain "match" in this sentence.
+Assistant: A small stick used to start a fire.
+
+Human: What does "tie" mean here? Please tie the parcel with string.
+Assistant: Fasten by making a knot.
+
+Human: How is the word "drop" used in "Take care not to drop the vase."?
+Assistant: Let it fall.
+
+Human: How is the word "ring" used in "I could hear the phone ring upstairs."?
+Assistant: Make a sound to signal a call.
+
+Human: How is the word "letter" used in "The first letter of my name is G."?
+Assistant: A symbol in the alphabet.
+
+Human: In this example, give the meaning of "bat". The batter dropped the bat and ran.
+Assistant: A piece of equipment used to hit a ball.
+
+Human: What does "pupil" mean here? The pupil of the eye gets wider in dim light.
+Assistant: The opening at the center of the iris.
+
+Human: What does "light" mean here? A light bag is easier to carry.
+Assistant: Low in weight.
+
+Human: What does "pupil" mean here? The pupil asked for a pencil.
+Assistant: A student.
+
+Human: I found a stone inside the date. Explain "date" in this sentence.
+Assistant: A sweet fruit that grows on a palm.
+
+Human: What does "kind" mean here? What kind of bird is that?
+Assistant: A type or variety.
+
+Human: I prefer a darker shade of blue. Explain "shade" in this sentence.
+Assistant: A particular version of a color.

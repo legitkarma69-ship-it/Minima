@@ -303,3 +303,723 @@ Assistant: Bea caught the last bus.
 
 Human: Put this in the future using "will". Eve found a quiet spot.
 Assistant: Eve will find a quiet spot.
+
+Human: Replace Harry with "They" and adjust the verb. Harry keeps a record of expenses.
+Assistant: They keep a record of expenses.
+
+Human: Say that this did not happen. Elise wrote a short review yesterday.
+Assistant: Elise did not write a short review yesterday.
+
+Human: Turn the statement into a question. Elise paints the garden gate.
+Assistant: Does Elise paint the garden gate?
+
+Human: Replace Zoe with "They" and adjust the verb. Zoe sweeps the front steps.
+Assistant: They sweep the front steps.
+
+Human: Replace Kian with "They" and adjust the verb. Kian leaves a note on the fridge.
+Assistant: They leave a note on the fridge.
+
+Human: Say that this did not happen. Beth practiced a difficult passage yesterday.
+Assistant: Beth did not practice a difficult passage yesterday.
+
+Human: Use a contraction. Gia does not grow herbs on the balcony.
+Assistant: Gia doesn't grow herbs on the balcony.
+
+Human: Shorten the negative verb using an apostrophe. Eva does not play a waltz.
+Assistant: Eva doesn't play a waltz.
+
+Human: Replace Joy with "They" and adjust the verb. Joy chooses a seat near the aisle.
+Assistant: They choose a seat near the aisle.
+
+Human: Change the question into a positive statement. Did Dawn buy a loaf at the market?
+Assistant: Dawn bought a loaf at the market.
+
+Human: Put the sentence in the negative. Wes taught a music class yesterday.
+Assistant: Wes did not teach a music class yesterday.
+
+Human: Use a contraction. Hank does not choose a seat near the aisle.
+Assistant: Hank doesn't choose a seat near the aisle.
+
+Human: Use "is" and the -ing form. Vic studies the route.
+Assistant: Vic is studying the route.
+
+Human: Rewrite this as an action happening right now. Dora catches the early train.
+Assistant: Dora is catching the early train.
+
+Human: Use "is" and the -ing form. Wes cuts a slice of cake.
+Assistant: Wes is cutting a slice of cake.
+
+Human: Put the sentence in the negative. Finn watched the boats yesterday.
+Assistant: Finn did not watch the boats yesterday.
+
+Human: Put the sentence in the negative. Sue fixed a loose hinge yesterday.
+Assistant: Sue did not fix a loose hinge yesterday.
+
+Human: Replace Jin with "They" and adjust the verb. Jin tidies the front room.
+Assistant: They tidy the front room.
+
+Human: Rewrite this as an action happening right now. Eva knits a green scarf.
+Assistant: Eva is knitting a green scarf.
+
+Human: Use "is" and the -ing form. Kian hangs a picture.
+Assistant: Kian is hanging a picture.
+
+Human: Make this a question beginning with "Does". Lara keeps a record of expenses.
+Assistant: Does Lara keep a record of expenses?
+
+Human: Negate this statement using "did not". Zoe held an umbrella yesterday.
+Assistant: Zoe did not hold an umbrella yesterday.
+
+Human: Turn the statement into a question. Elise runs a small shop.
+Assistant: Does Elise run a small shop?
+
+Human: Use a contraction. Gia does not study the route.
+Assistant: Gia doesn't study the route.
+
+Human: Rewrite this as an action happening right now. Oona plays a waltz.
+Assistant: Oona is playing a waltz.
+
+Human: Turn the statement into a question. Paul takes the long way home.
+Assistant: Does Paul take the long way home?
+
+Human: Shorten the negative verb using an apostrophe. Dora does not fix a loose hinge.
+Assistant: Dora doesn't fix a loose hinge.
+
+Human: Use a contraction. Sean does not bake a loaf of bread.
+Assistant: Sean doesn't bake a loaf of bread.
+
+Human: Put the sentence in the negative. Ben hung a picture yesterday.
+Assistant: Ben did not hang a picture yesterday.
+
+Human: Use the present continuous. Miles packs a lunch.
+Assistant: Miles is packing a lunch.
+
+Human: Shorten the negative verb using an apostrophe. Ben does not wear a wool coat.
+Assistant: Ben doesn't wear a wool coat.
+
+Human: Replace Tina with "They" and adjust the verb. Tina carries a spare key.
+Assistant: They carry a spare key.
+
+Human: Replace Ida with "They" and adjust the verb. Ida plays a waltz.
+Assistant: They play a waltz.
+
+Human: Replace Oona with "They" and adjust the verb. Oona sends a parcel overseas.
+Assistant: They send a parcel overseas.
+
+Human: Make this a question beginning with "Does". Alex makes a cup of tea.
+Assistant: Does Alex make a cup of tea?
+
+Human: Make this a question beginning with "Does". Zoe sends a parcel overseas.
+Assistant: Does Zoe send a parcel overseas?
+
+Human: Use a contraction. Ida does not feed the chickens.
+Assistant: Ida doesn't feed the chickens.
+
+Human: Make this a question beginning with "Does". Aaron feeds the chickens.
+Assistant: Does Aaron feed the chickens?
+
+Human: Turn the statement into a question. Elise catches the early train.
+Assistant: Does Elise catch the early train?
+
+Human: Change the question into a positive statement. Did Elise bring a basket of fruit?
+Assistant: Elise brought a basket of fruit.
+
+Human: Negate this statement using "did not". Neil rode a borrowed bicycle yesterday.
+Assistant: Neil did not ride a borrowed bicycle yesterday.
+
+Human: Say that this did not happen. Nora flew a kite on the beach yesterday.
+Assistant: Nora did not fly a kite on the beach yesterday.
+
+Human: Replace Zoe with "They" and adjust the verb. Zoe writes a short review.
+Assistant: They write a short review.
+
+Human: Put the sentence in the negative. Miles drew a portrait yesterday.
+Assistant: Miles did not draw a portrait yesterday.
+
+Human: Turn the statement into a question. Vic wears a wool coat.
+Assistant: Does Vic wear a wool coat?
+
+Human: Rewrite this as an action happening right now. Dawn writes a short review.
+Assistant: Dawn is writing a short review.
+
+Human: Use the present continuous. Kian drives the blue van.
+Assistant: Kian is driving the blue van.
+
+Human: Replace Sue with "They" and adjust the verb. Sue flies a kite on the beach.
+Assistant: They fly a kite on the beach.
+
+Human: Turn the statement into a question. Harry sweeps the front steps.
+Assistant: Does Harry sweep the front steps?
+
+Human: Put the sentence in the negative. Harry carried a spare key yesterday.
+Assistant: Harry did not carry a spare key yesterday.
+
+Human: Shorten the negative verb using an apostrophe. Nora does not draw a portrait.
+Assistant: Nora doesn't draw a portrait.
+
+Human: Replace Elise with "They" and adjust the verb. Elise hangs a picture.
+Assistant: They hang a picture.
+
+Human: Negate this statement using "did not". Sue built a model plane yesterday.
+Assistant: Sue did not build a model plane yesterday.
+
+Human: Use the present continuous. Joy watches the boats.
+Assistant: Joy is watching the boats.
+
+Human: Turn this question into a statement in the past. Did Sean draw a portrait?
+Assistant: Sean drew a portrait.
+
+Human: Shorten the negative verb using an apostrophe. Elise does not drive the blue van.
+Assistant: Elise doesn't drive the blue van.
+
+Human: Say that this did not happen. Ben made a cup of tea yesterday.
+Assistant: Ben did not make a cup of tea yesterday.
+
+Human: Change the question into a positive statement. Did Alex teach a music class?
+Assistant: Alex taught a music class.
+
+Human: Turn the statement into a question. Dora builds a model plane.
+Assistant: Does Dora build a model plane?
+
+Human: Change the question into a positive statement. Did Paul paint the garden gate?
+Assistant: Paul painted the garden gate.
+
+Human: Use the present continuous. Vic draws a portrait.
+Assistant: Vic is drawing a portrait.
+
+Human: Put the sentence in the negative. Elise swept the front steps yesterday.
+Assistant: Elise did not sweep the front steps yesterday.
+
+Human: Ask a yes or no question about this. Zoe sings the last verse.
+Assistant: Does Zoe sing the last verse?
+
+Human: Shorten the negative verb using an apostrophe. Neil does not tidy the front room.
+Assistant: Neil doesn't tidy the front room.
+
+Human: Replace Yasmin with "They" and adjust the verb. Yasmin knits a green scarf.
+Assistant: They knit a green scarf.
+
+Human: Change the question into a positive statement. Did Sean tidy the front room?
+Assistant: Sean tidied the front room.
+
+Human: Ask a yes or no question about this. Sean packs a lunch.
+Assistant: Does Sean pack a lunch?
+
+Human: Say that this did not happen. Ida left a note on the fridge yesterday.
+Assistant: Ida did not leave a note on the fridge yesterday.
+
+Human: Replace Clyde with "They" and adjust the verb. Clyde bakes a loaf of bread.
+Assistant: They bake a loaf of bread.
+
+Human: Use a contraction. Sue does not pack a lunch.
+Assistant: Sue doesn't pack a lunch.
+
+Human: Ask a yes or no question about this. Yasmin lends a hand in the kitchen.
+Assistant: Does Yasmin lend a hand in the kitchen?
+
+Human: Say that this did not happen. Dawn polished the brass handles yesterday.
+Assistant: Dawn did not polish the brass handles yesterday.
+
+Human: Rewrite this as an action happening right now. Ida takes the long way home.
+Assistant: Ida is taking the long way home.
+
+Human: Change the question into a positive statement. Did Yasmin choose a seat near the aisle?
+Assistant: Yasmin chose a seat near the aisle.
+
+Human: Ask a yes or no question about this. Elise teaches a music class.
+Assistant: Does Elise teach a music class?
+
+Human: Shorten the negative verb using an apostrophe. Rob does not watch the boats.
+Assistant: Rob doesn't watch the boats.
+
+Human: Negate this statement using "did not". Sean cut a slice of cake yesterday.
+Assistant: Sean did not cut a slice of cake yesterday.
+
+Human: Replace Aaron with "They" and adjust the verb. Aaron grows herbs on the balcony.
+Assistant: They grow herbs on the balcony.
+
+Human: Use a contraction. Clyde does not keep a record of expenses.
+Assistant: Clyde doesn't keep a record of expenses.
+
+Human: Use a contraction. Penny does not leave a note on the fridge.
+Assistant: Penny doesn't leave a note on the fridge.
+
+Human: Put the sentence in the negative. Alex baked a loaf of bread yesterday.
+Assistant: Alex did not bake a loaf of bread yesterday.
+
+Human: Replace Alex with "They" and adjust the verb. Alex brings a basket of fruit.
+Assistant: They bring a basket of fruit.
+
+Human: Replace Jin with "They" and adjust the verb. Jin takes the long way home.
+Assistant: They take the long way home.
+
+Human: Put the sentence in the negative. Eva sent a parcel overseas yesterday.
+Assistant: Eva did not send a parcel overseas yesterday.
+
+Human: Put the sentence in the negative. Neil brought a basket of fruit yesterday.
+Assistant: Neil did not bring a basket of fruit yesterday.
+
+Human: Change the question into a positive statement. Did Yasmin grow herbs on the balcony?
+Assistant: Yasmin grew herbs on the balcony.
+
+Human: Use a contraction. Dawn does not ride a borrowed bicycle.
+Assistant: Dawn doesn't ride a borrowed bicycle.
+
+Human: Change the question into a positive statement. Did Nora send a parcel overseas?
+Assistant: Nora sent a parcel overseas.
+
+Human: Use a contraction. Beth does not lend a hand in the kitchen.
+Assistant: Beth doesn't lend a hand in the kitchen.
+
+Human: Put the sentence in the negative. Nora grew herbs on the balcony yesterday.
+Assistant: Nora did not grow herbs on the balcony yesterday.
+
+Human: Replace Nora with "They" and adjust the verb. Nora teaches a music class.
+Assistant: They teach a music class.
+
+Human: Change the question into a positive statement. Did Gia sing the last verse?
+Assistant: Gia sang the last verse.
+
+Human: Turn the statement into a question. Penny holds an umbrella.
+Assistant: Does Penny hold an umbrella?
+
+Human: Turn this question into a statement in the past. Did Miles leave a note on the fridge?
+Assistant: Miles left a note on the fridge.
+
+Human: Replace Miles with "They" and adjust the verb. Miles rides a borrowed bicycle.
+Assistant: They ride a borrowed bicycle.
+
+Human: Shorten the negative verb using an apostrophe. Ben does not bring a basket of fruit.
+Assistant: Ben doesn't bring a basket of fruit.
+
+Human: Use "is" and the -ing form. Uma tidies the front room.
+Assistant: Uma is tidying the front room.
+
+Human: Turn this question into a statement in the past. Did Finn fix a loose hinge?
+Assistant: Finn fixed a loose hinge.
+
+Human: Rewrite this as an action happening right now. Ida sweeps the front steps.
+Assistant: Ida is sweeping the front steps.
+
+Human: Shorten the negative verb using an apostrophe. Nora does not sing the last verse.
+Assistant: Nora doesn't sing the last verse.
+
+Human: Replace Lara with "They" and adjust the verb. Lara washes the dishes.
+Assistant: They wash the dishes.
+
+Human: Rewrite this as an action happening right now. Elise rides a borrowed bicycle.
+Assistant: Elise is riding a borrowed bicycle.
+
+Human: Put the sentence in the negative. Clyde painted the garden gate yesterday.
+Assistant: Clyde did not paint the garden gate yesterday.
+
+Human: Rewrite this as an action happening right now. Nora feeds the chickens.
+Assistant: Nora is feeding the chickens.
+
+Human: Use a contraction. Uma does not catch the early train.
+Assistant: Uma doesn't catch the early train.
+
+Human: Ask a yes or no question about this. Sue draws a portrait.
+Assistant: Does Sue draw a portrait?
+
+Human: Make this a question beginning with "Does". Gia hangs a picture.
+Assistant: Does Gia hang a picture?
+
+Human: Replace Lara with "They" and adjust the verb. Lara sings the last verse.
+Assistant: They sing the last verse.
+
+Human: Turn the statement into a question. Gia buys a loaf at the market.
+Assistant: Does Gia buy a loaf at the market?
+
+Human: Use "is" and the -ing form. Nora builds a model plane.
+Assistant: Nora is building a model plane.
+
+Human: Put the sentence in the negative. Isla bought a loaf at the market yesterday.
+Assistant: Isla did not buy a loaf at the market yesterday.
+
+Human: Ask a yes or no question about this. Rob tidies the front room.
+Assistant: Does Rob tidy the front room?
+
+Human: Shorten the negative verb using an apostrophe. Sue does not make a cup of tea.
+Assistant: Sue doesn't make a cup of tea.
+
+Human: Make this a question beginning with "Does". Lila bakes a loaf of bread.
+Assistant: Does Lila bake a loaf of bread?
+
+Human: Change the question into a positive statement. Did Penny cut a slice of cake?
+Assistant: Penny cut a slice of cake.
+
+Human: Say that this did not happen. Eva read the morning paper yesterday.
+Assistant: Eva did not read the morning paper yesterday.
+
+Human: Use the present continuous. Miles carries a spare key.
+Assistant: Miles is carrying a spare key.
+
+Human: Put the sentence in the negative. Vic packed a lunch yesterday.
+Assistant: Vic did not pack a lunch yesterday.
+
+Human: Negate this statement using "did not". Nora kept a record of expenses yesterday.
+Assistant: Nora did not keep a record of expenses yesterday.
+
+Human: Negate this statement using "did not". Ben played a waltz yesterday.
+Assistant: Ben did not play a waltz yesterday.
+
+Human: Use a contraction. Ted does not buy a loaf at the market.
+Assistant: Ted doesn't buy a loaf at the market.
+
+Human: Use a contraction. Paul does not read the morning paper.
+Assistant: Paul doesn't read the morning paper.
+
+Human: Turn this question into a statement in the past. Did Aaron practice a difficult passage?
+Assistant: Aaron practiced a difficult passage.
+
+Human: Turn this question into a statement in the past. Did Joy run a small shop?
+Assistant: Joy ran a small shop.
+
+Human: Ask a yes or no question about this. Harry chooses a seat near the aisle.
+Assistant: Does Harry choose a seat near the aisle?
+
+Human: Ask a yes or no question about this. Paul writes a short review.
+Assistant: Does Paul write a short review?
+
+Human: Change the question into a positive statement. Did Yasmin feed the chickens?
+Assistant: Yasmin fed the chickens.
+
+Human: Turn this question into a statement in the past. Did Dawn make a cup of tea?
+Assistant: Dawn made a cup of tea.
+
+Human: Change the question into a positive statement. Did Gia drive the blue van?
+Assistant: Gia drove the blue van.
+
+Human: Use "is" and the -ing form. Oona holds an umbrella.
+Assistant: Oona is holding an umbrella.
+
+Human: Replace Ida with "They" and adjust the verb. Ida makes a cup of tea.
+Assistant: They make a cup of tea.
+
+Human: Use a contraction. Elise does not carry a spare key.
+Assistant: Elise doesn't carry a spare key.
+
+Human: Use "is" and the -ing form. Sue wears a wool coat.
+Assistant: Sue is wearing a wool coat.
+
+Human: Turn this question into a statement in the past. Did Zoe fly a kite on the beach?
+Assistant: Zoe flew a kite on the beach.
+
+Human: Shorten the negative verb using an apostrophe. Alex does not sweep the front steps.
+Assistant: Alex doesn't sweep the front steps.
+
+Human: Replace Max with "They" and adjust the verb. Max studies the route.
+Assistant: They study the route.
+
+Human: Use a contraction. Sue does not knit a green scarf.
+Assistant: Sue doesn't knit a green scarf.
+
+Human: Use "is" and the -ing form. Aaron reads the morning paper.
+Assistant: Aaron is reading the morning paper.
+
+Human: Replace Nora with "They" and adjust the verb. Nora polishes the brass handles.
+Assistant: They polish the brass handles.
+
+Human: Replace Aaron with "They" and adjust the verb. Aaron packs a lunch.
+Assistant: They pack a lunch.
+
+Human: Rewrite this as an action happening right now. Uma chooses a seat near the aisle.
+Assistant: Uma is choosing a seat near the aisle.
+
+Human: Change the question into a positive statement. Did Uma wear a wool coat?
+Assistant: Uma wore a wool coat.
+
+Human: Change the question into a positive statement. Did Clyde carry a spare key?
+Assistant: Clyde carried a spare key.
+
+Human: Use a contraction. Rob does not build a model plane.
+Assistant: Rob doesn't build a model plane.
+
+Human: Use the present continuous. Uma makes a cup of tea.
+Assistant: Uma is making a cup of tea.
+
+Human: Ask a yes or no question about this. Penny reads the morning paper.
+Assistant: Does Penny read the morning paper?
+
+Human: Shorten the negative verb using an apostrophe. Miles does not cut a slice of cake.
+Assistant: Miles doesn't cut a slice of cake.
+
+Human: Say that this did not happen. Eva washed the dishes yesterday.
+Assistant: Eva did not wash the dishes yesterday.
+
+Human: Change the question into a positive statement. Did Ben read the morning paper?
+Assistant: Ben read the morning paper.
+
+Human: Turn this question into a statement in the past. Did Zoe build a model plane?
+Assistant: Zoe built a model plane.
+
+Human: Rewrite this as an action happening right now. Omar sends a parcel overseas.
+Assistant: Omar is sending a parcel overseas.
+
+Human: Use "is" and the -ing form. Kian flies a kite on the beach.
+Assistant: Kian is flying a kite on the beach.
+
+Human: Replace Uma with "They" and adjust the verb. Uma fixes a loose hinge.
+Assistant: They fix a loose hinge.
+
+Human: Turn this question into a statement in the past. Did Neil keep a record of expenses?
+Assistant: Neil kept a record of expenses.
+
+Human: Make this a question beginning with "Does". Sue polishes the brass handles.
+Assistant: Does Sue polish the brass handles?
+
+Human: Rewrite this as an action happening right now. Sean fixes a loose hinge.
+Assistant: Sean is fixing a loose hinge.
+
+Human: Change the question into a positive statement. Did Ida hold an umbrella?
+Assistant: Ida held an umbrella.
+
+Human: Replace Paul with "They" and adjust the verb. Paul wears a wool coat.
+Assistant: They wear a wool coat.
+
+Human: Put the sentence in the negative. Penny knitted a green scarf yesterday.
+Assistant: Penny did not knit a green scarf yesterday.
+
+Human: Make this a question beginning with "Does". Sean practices a difficult passage.
+Assistant: Does Sean practice a difficult passage?
+
+Human: Use "is" and the -ing form. Eva practices a difficult passage.
+Assistant: Eva is practicing a difficult passage.
+
+Human: Say that this did not happen. Max caught the early train yesterday.
+Assistant: Max did not catch the early train yesterday.
+
+Human: Negate this statement using "did not". Jin wore a wool coat yesterday.
+Assistant: Jin did not wear a wool coat yesterday.
+
+Human: Change the question into a positive statement. Did Oona lend a hand in the kitchen?
+Assistant: Oona lent a hand in the kitchen.
+
+Human: Negate this statement using "did not". Dora ran a small shop yesterday.
+Assistant: Dora did not run a small shop yesterday.
+
+Human: Replace Joy with "They" and adjust the verb. Joy draws a portrait.
+Assistant: They draw a portrait.
+
+Human: Use a contraction. Rose does not polish the brass handles.
+Assistant: Rose doesn't polish the brass handles.
+
+Human: Replace Uma with "They" and adjust the verb. Uma paints the garden gate.
+Assistant: They paint the garden gate.
+
+Human: Make this a question beginning with "Does". Hank cuts a slice of cake.
+Assistant: Does Hank cut a slice of cake?
+
+Human: Put the sentence in the negative. Sean sang the last verse yesterday.
+Assistant: Sean did not sing the last verse yesterday.
+
+Human: Turn the statement into a question. Vic plays a waltz.
+Assistant: Does Vic play a waltz?
+
+Human: Make this a question beginning with "Does". Finn rides a borrowed bicycle.
+Assistant: Does Finn ride a borrowed bicycle?
+
+Human: Change the question into a positive statement. Did Hank write a short review?
+Assistant: Hank wrote a short review.
+
+Human: Replace Isla with "They" and adjust the verb. Isla holds an umbrella.
+Assistant: They hold an umbrella.
+
+Human: Change the question into a positive statement. Did Sue watch the boats?
+Assistant: Sue watched the boats.
+
+Human: Make this a question beginning with "Does". Gia washes the dishes.
+Assistant: Does Gia wash the dishes?
+
+Human: Ask a yes or no question about this. Alex knits a green scarf.
+Assistant: Does Alex knit a green scarf?
+
+Human: Shorten the negative verb using an apostrophe. Isla does not send a parcel overseas.
+Assistant: Isla doesn't send a parcel overseas.
+
+Human: Change the question into a positive statement. Did Lara bake a loaf of bread?
+Assistant: Lara baked a loaf of bread.
+
+Human: Use "is" and the -ing form. Joy lends a hand in the kitchen.
+Assistant: Joy is lending a hand in the kitchen.
+
+Human: Change the question into a positive statement. Did Aaron polish the brass handles?
+Assistant: Aaron polished the brass handles.
+
+Human: Use a contraction. Elise does not fly a kite on the beach.
+Assistant: Elise doesn't fly a kite on the beach.
+
+Human: Shorten the negative verb using an apostrophe. Lara does not hang a picture.
+Assistant: Lara doesn't hang a picture.
+
+Human: Rewrite this as an action happening right now. Jin sings the last verse.
+Assistant: Jin is singing the last verse.
+
+Human: Use "is" and the -ing form. Rose bakes a loaf of bread.
+Assistant: Rose is baking a loaf of bread.
+
+Human: Say that this did not happen. Dawn studied the route yesterday.
+Assistant: Dawn did not study the route yesterday.
+
+Human: Turn this question into a statement in the past. Did Dora knit a green scarf?
+Assistant: Dora knitted a green scarf.
+
+Human: Rewrite this as an action happening right now. Dora teaches a music class.
+Assistant: Dora is teaching a music class.
+
+Human: Put the sentence in the negative. Paul tidied the front room yesterday.
+Assistant: Paul did not tidy the front room yesterday.
+
+Human: Turn this question into a statement in the past. Did Sue ride a borrowed bicycle?
+Assistant: Sue rode a borrowed bicycle.
+
+Human: Put the sentence in the negative. Uma fed the chickens yesterday.
+Assistant: Uma did not feed the chickens yesterday.
+
+Human: Turn the statement into a question. Miles drives the blue van.
+Assistant: Does Miles drive the blue van?
+
+Human: Replace Ted with "They" and adjust the verb. Ted lends a hand in the kitchen.
+Assistant: They lend a hand in the kitchen.
+
+Human: Replace Sean with "They" and adjust the verb. Sean buys a loaf at the market.
+Assistant: They buy a loaf at the market.
+
+Human: Turn this question into a statement in the past. Did Alex study the route?
+Assistant: Alex studied the route.
+
+Human: Replace Gia with "They" and adjust the verb. Gia builds a model plane.
+Assistant: They build a model plane.
+
+Human: Negate this statement using "did not". Eva took the long way home yesterday.
+Assistant: Eva did not take the long way home yesterday.
+
+Human: Make this a question beginning with "Does". Max fixes a loose hinge.
+Assistant: Does Max fix a loose hinge?
+
+Human: Replace Beth with "They" and adjust the verb. Beth drives the blue van.
+Assistant: They drive the blue van.
+
+Human: Turn this question into a statement in the past. Did Ted play a waltz?
+Assistant: Ted played a waltz.
+
+Human: Replace Clyde with "They" and adjust the verb. Clyde catches the early train.
+Assistant: They catch the early train.
+
+Human: Replace Elise with "They" and adjust the verb. Elise feeds the chickens.
+Assistant: They feed the chickens.
+
+Human: Use a contraction. Dawn does not run a small shop.
+Assistant: Dawn doesn't run a small shop.
+
+Human: Negate this statement using "did not". Aaron drove the blue van yesterday.
+Assistant: Aaron did not drive the blue van yesterday.
+
+Human: Change the question into a positive statement. Did Dawn hang a picture?
+Assistant: Dawn hung a picture.
+
+Human: Rewrite this as an action happening right now. Yasmin keeps a record of expenses.
+Assistant: Yasmin is keeping a record of expenses.
+
+Human: Use a contraction. Finn does not practice a difficult passage.
+Assistant: Finn doesn't practice a difficult passage.
+
+Human: Use the present continuous. Neil paints the garden gate.
+Assistant: Neil is painting the garden gate.
+
+Human: Use the present continuous. Max brings a basket of fruit.
+Assistant: Max is bringing a basket of fruit.
+
+Human: Change the question into a positive statement. Did Miles catch the early train?
+Assistant: Miles caught the early train.
+
+Human: Turn the statement into a question. Kian grows herbs on the balcony.
+Assistant: Does Kian grow herbs on the balcony?
+
+Human: Replace Harry with "They" and adjust the verb. Harry practices a difficult passage.
+Assistant: They practice a difficult passage.
+
+Human: Ask a yes or no question about this. Zoe watches the boats.
+Assistant: Does Zoe watch the boats?
+
+Human: Use a contraction. Nora does not wash the dishes.
+Assistant: Nora doesn't wash the dishes.
+
+Human: Turn this question into a statement in the past. Did Sean sweep the front steps?
+Assistant: Sean swept the front steps.
+
+Human: Change the question into a positive statement. Did Oona take the long way home?
+Assistant: Oona took the long way home.
+
+Human: Use "is" and the -ing form. Hank grows herbs on the balcony.
+Assistant: Hank is growing herbs on the balcony.
+
+Human: Turn the statement into a question. Eva brings a basket of fruit.
+Assistant: Does Eva bring a basket of fruit?
+
+Human: Replace Eva with "They" and adjust the verb. Eva watches the boats.
+Assistant: They watch the boats.
+
+Human: Rewrite this as an action happening right now. Elise polishes the brass handles.
+Assistant: Elise is polishing the brass handles.
+
+Human: Shorten the negative verb using an apostrophe. Finn does not teach a music class.
+Assistant: Finn doesn't teach a music class.
+
+Human: Replace Omar with "They" and adjust the verb. Omar reads the morning paper.
+Assistant: They read the morning paper.
+
+Human: Shorten the negative verb using an apostrophe. Ted does not paint the garden gate.
+Assistant: Ted doesn't paint the garden gate.
+
+Human: Turn the statement into a question. Ted carries a spare key.
+Assistant: Does Ted carry a spare key?
+
+Human: Say that this did not happen. Ida lent a hand in the kitchen yesterday.
+Assistant: Ida did not lend a hand in the kitchen yesterday.
+
+Human: Replace Joy with "They" and adjust the verb. Joy cuts a slice of cake.
+Assistant: They cut a slice of cake.
+
+Human: Turn this question into a statement in the past. Did Ben wash the dishes?
+Assistant: Ben washed the dishes.
+
+Human: Use the present continuous. Aaron runs a small shop.
+Assistant: Aaron is running a small shop.
+
+Human: Make this a question beginning with "Does". Wes flies a kite on the beach.
+Assistant: Does Wes fly a kite on the beach?
+
+Human: Use a contraction. Hank does not take the long way home.
+Assistant: Hank doesn't take the long way home.
+
+Human: Make this a question beginning with "Does". Finn leaves a note on the fridge.
+Assistant: Does Finn leave a note on the fridge?
+
+Human: Shorten the negative verb using an apostrophe. Isla does not write a short review.
+Assistant: Isla doesn't write a short review.
+
+Human: Use the present continuous. Hank washes the dishes.
+Assistant: Hank is washing the dishes.
+
+Human: Ask a yes or no question about this. Ted studies the route.
+Assistant: Does Ted study the route?
+
+Human: Replace Ted with "They" and adjust the verb. Ted runs a small shop.
+Assistant: They run a small shop.
+
+Human: Rewrite this as an action happening right now. Ted leaves a note on the fridge.
+Assistant: Ted is leaving a note on the fridge.
+
+Human: Use a contraction. Sean does not hold an umbrella.
+Assistant: Sean doesn't hold an umbrella.
+
+Human: Turn this question into a statement in the past. Did Elise pack a lunch?
+Assistant: Elise packed a lunch.
+
+Human: Negate this statement using "did not". Sean chose a seat near the aisle yesterday.
+Assistant: Sean did not choose a seat near the aisle yesterday.
+
+Human: Rewrite this as an action happening right now. Ida buys a loaf at the market.
+Assistant: Ida is buying a loaf at the market.

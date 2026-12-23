@@ -723,3 +723,63 @@ Assistant: Monday.
 
 Human: A candle was beside the drawer, and a postcard was inside it. Where was the postcard in relation to the drawer?
 Assistant: Inside the drawer.
+
+Human: The twins both love music. Tess plays drums. Tori sings and has never touched the drums. Who could sing the solo based on what I told you?
+Assistant: Tori.
+
+Human: I borrowed a red pen from Lan and a black pen from Ed. I've already given Ed his back. Who is still waiting for a pen?
+Assistant: Lan.
+
+Human: The clock in my kitchen runs fast. The hall clock keeps good time. I use the kitchen one to remind me to leave early. Which clock should I check for the actual time?
+Assistant: The hall clock.
+
+Human: I took the stairs to the third floor, then the lift to the sixth. How did I arrive at the sixth floor?
+Assistant: You took the lift.
+
+Human: I wanted a quiet seat near the window. I got a window seat right beside a loud group. Which part of my request was met?
+Assistant: You got a seat by the window.
+
+Human: I put the spare key in a green tin. Forget that. I moved it to the pocket of my gray coat. Where should I look first for the key?
+Assistant: In the pocket of your gray coat.
+
+Human: My train is on time, but the connecting bus has been canceled. Which part of my journey has gone wrong?
+Assistant: The bus connection.
+
+Human: I ordered tea for my aunt and coffee for myself. Then we traded cups. What am I drinking now?
+Assistant: Tea.
+
+Human: I told you my library book was due on Friday, but I checked the slip. It says Tuesday. When should I bring the book back?
+Assistant: By Tuesday.
+
+Human: I'm making a scarf for Dad and a hat for Mum. The scarf is finished, but the hat is still on the needles. Whose gift is ready?
+Assistant: Your father's.
+
+Human: My father can read French but struggles to speak it. My mother speaks it easily but cannot read it. Who could help me read a French menu?
+Assistant: Your father.
+
+Human: My dog waits beside the cupboard when he wants a biscuit. Right now he is standing by the door with his lead. What might he want now?
+Assistant: He may want to go for a walk.
+
+Human: I left my umbrella at work on Monday. On Tuesday a colleague brought it to my house. Where was the umbrella on Monday night?
+Assistant: At work.
+
+Human: My daughter can already ride a bicycle. It's my son who wants lessons. Which child is asking to learn?
+Assistant: Your son.
+
+Human: Our first picnic was spoiled by rain. The second one took place in a hall, even though the sun came out. Which picnic was held indoors?
+Assistant: The second one.
+
+Human: I sent two letters yesterday. The one for Pat came back today. The other was for Kim. Whose letter came back?
+Assistant: Pat's.
+
+Human: I hoped to paint the room blue. The shop had only green, so I came home without paint. What color did I want?
+Assistant: Blue.
+
+Human: I missed the start of the film because I helped a tourist find the station. I saw the ending. What did I miss?
+Assistant: The beginning of the film.
+
+Human: I baked two pies for the fair. The apple pie sold before lunch and I brought the cherry pie home. Which flavor sold?
+Assistant: Apple.
+
+Human: My brother invited Lee to lunch. Lee asked if Jo could come too. My brother hasn't answered yet. Who received the original invitation?
+Assistant: Lee.
