@@ -483,3 +483,243 @@ Assistant: A type or variety.
 
 Human: I prefer a darker shade of blue. Explain "shade" in this sentence.
 Assistant: A particular version of a color.
+
+Human: Use "coarse" in a sentence about a piece of rope.
+Assistant: The coarse rope left a pattern of red lines on his palm.
+
+Human: Explain "winding" in this example. The winding path passed the same stream three times.
+Assistant: It changed direction in a series of curves.
+
+Human: Use "tarnished" in a sentence about an old medal.
+Assistant: A tarnished medal lay at the bottom of the box, its lettering barely visible.
+
+Human: Explain "sluggish" in this example. A sluggish stream wound through the reeds.
+Assistant: The water moved slowly.
+
+Human: Describe a spider web using the word "delicate".
+Assistant: A delicate web stretched from the handle of the gate to a rose stem.
+
+Human: We took a brisk walk before breakfast. What does "brisk" tell us here?
+Assistant: We walked quickly and with energy.
+
+Human: Describe an old stone path using the word "uneven".
+Assistant: Rain gathered in the hollows of the uneven stone path.
+
+Human: Write one line about the cry of a bird. Include "raspy".
+Assistant: A raspy cry from the crow broke the quiet of the yard.
+
+Human: The coarse cloth scratched my cheek. Put the meaning of "coarse" in simple terms.
+Assistant: The fabric felt rough against the skin.
+
+Human: The crowd grew hushed as the curtain rose. What does "hushed" tell us here?
+Assistant: People became very quiet.
+
+Human: How should I understand "delicate" here? The cup had a delicate handle.
+Assistant: The handle looked fine and easily damaged.
+
+Human: Write one line about a horse waiting at a gate. Include "restless".
+Assistant: The restless horse pawed at the ground beside the gate.
+
+Human: Use "brisk" in a sentence about someone going to catch a bus.
+Assistant: At a brisk pace, June reached the stop just ahead of the bus.
+
+Human: Explain "muffled" in this example. A muffled voice came through the closed door.
+Assistant: The voice was softened and hard to make out.
+
+Human: Write one line about a narrow road up a hill. Include "winding".
+Assistant: From the top we watched the bus climb the winding road below.
+
+Human: Write one line about a magazine cover. Include "glossy".
+Assistant: The glossy cover flashed in the sun each time I turned the magazine.
+
+Human: A sticky patch on the counter caught my sleeve. What does "sticky" tell us here?
+Assistant: The surface clung to things that touched it.
+
+Human: Explain "restless" in this example. The restless audience kept shifting in their seats.
+Assistant: People had difficulty staying still.
+
+Human: The little house had a crooked chimney. What does "crooked" tell us here?
+Assistant: The chimney leaned or bent out of line.
+
+Human: Explain "flickering" in this example. A flickering light appeared between the trees.
+Assistant: Its brightness kept changing quickly.
+
+Human: A splintered board lay across the gate. Put the meaning of "splintered" in simple terms.
+Assistant: The wood had split into sharp narrow pieces.
+
+Human: The ridge made a jagged line against the sky. What does "jagged" tell us here?
+Assistant: The outline had sharp, uneven points.
+
+Human: The cheese had a pungent smell. What does "pungent" tell us here?
+Assistant: Its smell was strong and sharp.
+
+Human: Explain "barely" in this example. I could barely hear him over the rain.
+Assistant: I could hear him only with difficulty.
+
+Human: How should I understand "ragged" here? A ragged hole appeared in the sail.
+Assistant: The edges of the hole were rough and torn.
+
+Human: The attic was stifling by noon. Put the meaning of "stifling" in simple terms.
+Assistant: It felt oppressively hot and close.
+
+Human: Write one line about a jar of mustard. Include "pungent".
+Assistant: The pungent smell of mustard reached me as soon as the lid came off.
+
+Human: Write one line about a bite of apple. Include "crisp".
+Assistant: The first crisp bite of apple was loud enough to turn heads in the reading room.
+
+Human: Explain "distant" in this example. We heard distant bells across the fields.
+Assistant: The bells sounded far away.
+
+Human: The scuffed shoes had marks across the toes. Put the meaning of "scuffed" in simple terms.
+Assistant: Rubbing against other surfaces had left worn patches.
+
+Human: After the game my voice was hoarse. Put the meaning of "hoarse" in simple terms.
+Assistant: It sounded rough and strained.
+
+Human: Use "crooked" in a sentence about a line of fence posts.
+Assistant: A crooked row of fence posts wandered up the hill.
+
+Human: Describe a short refusal using the word "blunt".
+Assistant: His blunt refusal left no room for another offer.
+
+Human: How should I understand "blunt" here? Her blunt reply ended the discussion.
+Assistant: She spoke very directly, with little effort to soften the words.
+
+Human: The paper gave a crisp crackle as I unfolded it. What does "crisp" tell us here?
+Assistant: The sound was sharp and clear.
+
+Human: How should I understand "shrill" here? A shrill whistle cut through the chatter.
+Assistant: The whistle was high and piercing.
+
+Human: Describe footsteps on a thick carpet using the word "muffled".
+Assistant: I heard a few muffled steps on the carpet outside my room.
+
+Human: Write one line about a deserted station in winter. Include "bleak".
+Assistant: A single light burned on the bleak platform as snow blew across the tracks.
+
+Human: Describe an unused wardrobe using the word "stale".
+Assistant: A stale smell of dust and wool escaped from the wardrobe.
+
+Human: How should I understand "tarnished" here? The tarnished silver spoon looked almost black.
+Assistant: The surface had darkened and lost its shine.
+
+Human: A stale smell lingered in the closed room. What does "stale" tell us here?
+Assistant: The air smelled old and lacked freshness.
+
+Human: Use "ragged" in a sentence about a rip in a paper bag.
+Assistant: Two lemons escaped through a ragged tear in the bag.
+
+Human: A threadbare patch marked the elbow of his jacket. Put the meaning of "threadbare" in simple terms.
+Assistant: The fabric was worn so thin that its threads showed.
+
+Human: Describe the handle of a broken broom using the word "splintered".
+Assistant: A pale strip of wood stuck out from the splintered broom handle.
+
+Human: The underside of the leaf felt velvety. What does "velvety" tell us here?
+Assistant: It felt soft and finely textured, like velvet.
+
+Human: Write one line about a reed beside a pond. Include "slender".
+Assistant: A dragonfly settled on a slender reed at the water's edge.
+
+Human: Write one line about a knock on a wooden box. Include "hollow".
+Assistant: My knuckles made a hollow tap on the lid of the box.
+
+Human: How should I understand "sturdy" here? A sturdy stool stood beside the bench.
+Assistant: It was solidly built and could take weight.
+
+Human: Use "velvety" in a sentence about a flower petal.
+Assistant: A drop of water trembled on the velvety red petal.
+
+Human: Describe the edge of a well-used blanket using the word "frayed".
+Assistant: A row of loose blue threads hung from the frayed edge of the blanket.
+
+Human: My feet disappeared in the murky water. What does "murky" tell us here?
+Assistant: The water was too cloudy or dark to see through clearly.
+
+Human: Describe a bank of fog using the word "dense".
+Assistant: Dense fog covered the road beyond the first bend.
+
+Human: Explain "hollow" in this example. The empty drum made a hollow sound.
+Assistant: The sound seemed to echo inside an empty space.
+
+Human: How should I understand "faded" here? The faded sign was hard to read.
+Assistant: Its color had grown less vivid over time.
+
+Human: Explain "raspy" in this example. He answered in a raspy voice.
+Assistant: His voice sounded rough and scratchy.
+
+Human: Our chairs rocked on the uneven floor. Put the meaning of "uneven" in simple terms.
+Assistant: Parts of the surface were higher than others.
+
+Human: How should I understand "brittle" here? The brittle leaf broke in my palm.
+Assistant: It snapped easily instead of bending.
+
+Human: The frayed end of the rope brushed my wrist. What does "frayed" tell us here?
+Assistant: Its fibers had come loose through wear.
+
+Human: How should I understand "bleak" here? The bleak hillside offered little shelter.
+Assistant: The hillside looked bare and unwelcoming.
+
+Human: The dense hedge hid the house. Put the meaning of "dense" in simple terms.
+Assistant: The branches and leaves grew close together.
+
+Human: Describe a traveler's suitcase using the word "scuffed".
+Assistant: A scuffed brown suitcase stood alone beside the ticket window.
+
+Human: Write one line about a library before closing. Include "hushed".
+Assistant: In the hushed room I could hear the librarian turning a page.
+
+Human: Write one line about a train at night. Include "distant".
+Assistant: A distant whistle drifted through the bedroom window after midnight.
+
+Human: Write one line about a child's hands after eating jam. Include "sticky".
+Assistant: He left five sticky fingerprints on the clean glass.
+
+Human: Write one line about a light visible through mist. Include "barely".
+Assistant: We could barely see the harbor light through the mist.
+
+Human: How should I understand "glossy" here? The glossy floor reflected the windows.
+Assistant: Its smooth surface had a bright shine.
+
+Human: Describe an old photograph using the word "faded".
+Assistant: In the faded photograph the red bus had turned a gentle pink.
+
+Human: Use "sturdy" in a sentence about a wooden crate.
+Assistant: The sturdy crate held all six heavy pots without bending.
+
+Human: Use "hoarse" in a sentence about a tired announcer.
+Assistant: The announcer's hoarse voice cracked on the final name.
+
+Human: Describe a lampshade using the word "translucent".
+Assistant: The translucent shade turned the bare bulb into a soft circle of light.
+
+Human: Write one line about a packed bus. Include "stifling".
+Assistant: In the stifling bus, every open window drew a crowd.
+
+Human: Write one line about a rug in a busy hall. Include "threadbare".
+Assistant: A threadbare strip ran down the middle of the hall rug.
+
+Human: Use "jagged" in a sentence about a torn page.
+Assistant: A jagged edge ran down the page where someone had torn out a picture.
+
+Human: Describe a candle in a draft using the word "flickering".
+Assistant: The flickering candle made the shadows jump across the tiles.
+
+Human: Write one line about a dry twig. Include "brittle".
+Assistant: The brittle twig came apart with a little crack.
+
+Human: Use "sluggish" in a sentence about a sleepy dog.
+Assistant: The dog gave a sluggish wag of his tail and went back to sleep.
+
+Human: Describe a kettle beginning to boil using the word "shrill".
+Assistant: The kettle gave a shrill cry from the kitchen.
+
+Human: Describe a pond after rain using the word "murky".
+Assistant: The storm left the pond so murky that even the pale stones vanished.
+
+Human: The translucent curtain showed a vague shape moving outside. Put the meaning of "translucent" in simple terms.
+Assistant: Some light passed through, but the shape behind it was unclear.
+
+Human: A slender column held up one end of the roof. Put the meaning of "slender" in simple terms.
+Assistant: The column was long and thin.

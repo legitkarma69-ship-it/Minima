@@ -7,3 +7,103 @@ A map key explains the marks used on a map. A small drawing of a tent might stan
 When people give directions, they often use landmarks. A landmark is a feature that is easy to recognize, such as a tower or a bridge. If two streets look alike, a red gate on the corner can tell a visitor which way to turn. A useful landmark should be easy to see from the direction the visitor will come.
 
 A return address tells the postal service where to send a letter back if it cannot be delivered. The address of the person receiving the letter has a different purpose. It tells the postal service where the sender wants the letter to go. When the two people exchange letters, their roles change with each reply.
+
+A street address helps someone find a particular building. An apartment number may be needed to find a home inside that building. Several households can share the same street number and use separate mailboxes in the entrance hall. A visitor who knows only the street number may have to look for a name beside one of the bells.
+
+A shop can be open for business while one of its counters is closed. A sign by the front door may tell you when you can enter the building. A second sign over the returns desk may give shorter hours. If you are making a special trip to return something, the hours at the desk are the ones to check.
+
+An aisle is a passage between rows. In a theater the seats beside the aisle are easy to reach without asking people to stand up. In a grocery store the shelves on both sides of an aisle may hold different kinds of goods. A sign hanging above the passage usually names only a few of them.
+
+A shopping list says what a person intends to buy. A receipt records what was charged. If a bag of rice appears on the list but is missing from the cupboard, the receipt is a useful place to look next. A charge for the rice is evidence that it went through the checkout. It still leaves open the question of what happened to it on the way home.
+
+The price on a shelf may apply to a single item, a packet or a certain weight. Two bags can cost the same while one contains more rice than the other. To compare them, find the price for the same amount of rice in each bag. A price per kilogram is easier to compare with another price per kilogram than with a price per bag.
+
+A market trader sets an empty basket on a scale. The display shows the weight of the basket. The trader sets the display to zero with the basket still in place, then adds peaches. Now the number shows the weight of the fruit alone. If the trader lifts the whole basket off, the display may show a negative number until the scale is reset.
+
+When a shop takes an order for an item it does not have on the shelf, the customer may receive an order number. Several people might order the same kind of chair on the same afternoon. The number helps the clerk find the right order even when two customers happen to have the same last name.
+
+A deposit is a payment made in advance. At a shop it may count toward the price of an item being held for a customer. At a place that rents bicycles it may be money held until the bicycle is returned. The agreement tells you what the payment covers and when, if ever, it will be returned.
+
+A queue can keep its order even when no one stands in a line. At some counters each visitor takes a numbered ticket and sits down. When a number appears on a screen, the person holding that ticket goes to the counter. The person sitting nearest the counter may have arrived last.
+
+A reservation for four people tells a restaurant how many places to set aside. It helps to give the time, the day and a name as well. If a fifth person wants to join, the restaurant may need to find a larger table. Five empty chairs in different parts of a room do not guarantee that five people can sit together.
+
+A menu might offer soup by the cup or by the bowl. These names describe the servings at that restaurant. They need not match the sizes of the cups and bowls at home. A measuring cup in a recipe has a different job. It is meant to hold a specified volume when filled to the appropriate mark.
+
+A kitchen timer can tell you when ten minutes have passed even if you have no idea what time of day it is. A clock can help you do the same thing if you remember the starting time. When two dishes go into the oven at different times, a note beside the clock can help you remember which one went in first.
+
+The surface of a liquid tends to stay level when a container is tilted and held still. The marks on a measuring jug assume the jug is upright. Set the jug on a level surface and bring your eyes down near the mark to see where the liquid reaches. Looking from well above the mark can give a misleading impression.
+
+A funnel has a broad mouth and a narrow stem. The mouth gives a person pouring liquid a large target. The stem guides the liquid through a small opening. Pouring faster than the stem can drain will fill the funnel, even when there is plenty of room left in the bottle below.
+
+A sieve separates pieces according to size. Fine grains slip through the openings while larger pieces remain above. A second sieve with smaller openings can divide the fine grains again. What counts as a large piece depends on which sieve you are using.
+
+A spoon rests across the mouth of a narrow jar because its ends reach beyond the rim. Turn it so that one end points down and it may slip inside. This is why knowing only the length of an object rarely settles whether it will pass through an opening. The width, the thickness and the direction in which it moves matter too.
+
+A towel can feel dry at the edges and damp in the middle. Fold it over a rail and the two layers may touch, leaving little space for air between them. Spread it over a longer line and more of the cloth is exposed to moving air. On a humid day even a well-spread towel may take a long time to dry.
+
+A cold glass may have drops of water on the outside even when it has no crack. Air contains water vapor. Close to the cold surface the air cools, and some of that vapor can turn into liquid water. Wipe the glass dry and new drops may form while the drink is still cold.
+
+A draft under a closed door can set the corner of a loose sheet of paper moving. The gap at the bottom gives air a way through even when the latch holds the door firmly against its frame. A strip that covers the gap can reduce the draft. A new latch alone may make little difference.
+
+A curtain can look almost solid from the street during the day and reveal a clear outline of someone inside at night. In daylight the street is often much brighter than the room. In the evening a lamp inside can put a bright background behind a person standing near the window. The cloth is the same in both cases.
+
+A mirror in a narrow shop can give the impression of another aisle beyond the wall. Look at the writing on a box in the reflected aisle. Its letters appear reversed. Move a hand in front of the mirror and the hand in the other aisle moves at the same instant.
+
+In a room with bare walls and a hard floor, a clap may seem to linger. Sound reaches the listener directly and also after bouncing off nearby surfaces. Rugs, heavy curtains and soft furniture absorb some of that sound. A room often sounds different on moving day after the furniture has gone.
+
+The short hand of a clock moves gradually from one hour mark to the next. At half past four it sits between four and five. At a quarter to five it is closer to five, although the hour is still four. Reading the nearest number on the dial can therefore give the wrong hour.
+
+A calendar laid out in weeks can put two dates from the same weekend in different rows. On a calendar that begins each row with Sunday, Saturday is at the end of one row and the following Sunday starts the next. The dates are still only one day apart.
+
+A timetable may give both an arrival time and a departure time for the same train at the same station. The gap allows time for people to get on and off. At the end of a route a train may wait much longer before starting another trip. A passenger planning a connection needs the arrival time of the first service and the departure time of the next.
+
+The name on the front of a bus often tells you where the trip ends. Two buses carrying the same route number can pass the same corner in opposite directions. Before getting on, check which end of the route the bus is heading toward. A stop across the street may serve the return journey.
+
+A platform number identifies a place in a station. A carriage number identifies part of a train. A seat number helps you find a place inside a carriage. Several carriages can each have a seat numbered twelve. A traveler with a seat reservation may need all three numbers in the course of a single trip.
+
+The shortest line on a map can cross a river in a place where there is no bridge. The shortest walk may go upstream to a crossing and come back along the other bank. A person who knows how far apart two buildings stand still needs to know which paths connect them.
+
+A path can go uphill in one direction and downhill in the other. A round trip brings a walker back to the starting height, even if the walk included several steep climbs. The difference in height between the beginning and the end tells you very little about how tiring the whole trip was.
+
+A scale drawing shows how the sizes on paper relate to real sizes. Suppose one square on a plan represents one floor tile. A table drawn four squares long spans the length of four tiles. If someone enlarges the drawing, the squares on the paper grow larger, but the number of tiles under the table stays the same.
+
+A compass rose on a map shows directions. If the arrow marked north points toward the right edge of the page, the left edge is toward the south. Turning the page until north points away from you changes the position of the drawing on the table. The places shown on the map keep their positions relative to one another.
+
+A bridge may carry a road over a stream. A tunnel may carry the same road under a hill farther along. Seen from above, two roads can appear to cross at a point where one runs over the other. A driver needs a connecting road or a ramp to get from one level to the other.
+
+The bank of a stream is the ground along its edge. Upstream is the direction from which the water comes. Downstream is the direction in which it flows. The right bank of a river is named from the point of view of someone facing downstream. Turn to look upstream and that same bank is now on your left.
+
+After a shower, water on a sloping pavement collects in shallow hollows. A small ridge can divide the flow, sending one thin stream toward a drain and another toward a flower bed. A leaf floating in the water can make the direction of the flow easier to see.
+
+A shadow forms where an object blocks light. On a clear day a tree casts a long shadow when the sun is low. As the sun climbs higher, the shadow grows shorter. A second tree of the same height on the same level ground casts a shadow of much the same length at that moment.
+
+At a bend in a trail a distant hill may disappear behind a nearby tree. A few more steps bring the hill back into view. The tree seems to move across the hill because your position has changed. You can see a smaller version of the effect by holding up a thumb and looking past it with one eye and then the other.
+
+A seed can travel far from the plant that produced it. Some seeds have light, feathery parts that catch the wind. Others have small hooks that cling to fur or clothing. A burr found on a trouser leg at the end of a walk may have joined the walk several fields earlier.
+
+An annual plant completes its life cycle in one growing season. A perennial can live for several years. Some perennials lose all the growth you can see above the soil during winter and send up new shoots when conditions improve. A bare patch of ground may still contain living roots.
+
+A tree can bear flowers long before it bears ripe fruit. In an apple orchard the blossoms are easy to see in spring. After the petals fall, small developing apples may be hard to spot among the leaves. Only some of the flowers will produce fruit that reaches the picking stage.
+
+A bird's nest can be hard to see in a tree with a full covering of leaves. When the leaves fall, several nests may suddenly be visible from the path. Seeing more nests in autumn need not mean that more birds have built nests that week.
+
+A dog's tracks in wet sand may last until the next wave passes over them. Above the reach of the waves, tracks can remain much longer. When following a trail along a beach, a gap in the prints may tell you where the water reached rather than where the dog stopped walking.
+
+A folded sheet of paper makes a simple booklet of four pages when you count both sides of each half. A page is one surface you can read. A leaf in a book has a page on the front and another on the back. Tearing out a single leaf can therefore remove two page numbers.
+
+The table of contents usually follows the order of the chapters. An index usually arranges subjects or names in alphabetical order and gives page numbers beside them. For a recipe you remember as the first one in the chapter on soups, the contents may be enough. To find every recipe that uses a particular fruit, a good index is more useful.
+
+A library catalog can tell you that a book belongs to the library even while someone else has it at home. The shelf location tells you where to look when a copy is available. A due date tells you when the current borrower is expected to return it. Neither guarantees the book will be waiting when you arrive.
+
+A caption can identify a person in a photograph, give the date or explain why the scene matters. A photograph of a crowd might show a long line outside a building. The image alone may give no clue whether people are waiting to vote, buy tickets or collect parcels. A reliable caption supplies context that falls outside the frame.
+
+A paper pattern for a shirt usually has several pieces. The front, the back and the sleeves must meet along their edges. Extra cloth beyond the stitching line gives room to join the pieces. Cutting exactly along the intended seam can leave too little fabric to sew the pieces together at the planned size.
+
+The grain of a piece of wood follows the direction of its fibers. A thin strip may split quite easily along the grain and resist a pull across it. In a wooden spoon, long fibers running along the handle can help keep the narrow part from snapping in use.
+
+A loose screw in a door handle can let the handle wobble even when the door itself hangs straight. A loose hinge can let the whole door sag, making the latch miss its opening in the frame. Watching which parts move together helps distinguish the two problems.
+
+A wheelbarrow has a wheel at one end and handles at the other. With the load close to the wheel, the wheel supports much of the weight. Move the same load toward the handles and the person lifting them has to support more of it. The total weight of the load has stayed the same.
+
+An empty cardboard box can take up almost as much room in a cupboard as a full one. Flattening it reduces the space it occupies while leaving the amount of cardboard nearly unchanged. This is one reason a truck can carry many more boxes before they are folded into shape.
