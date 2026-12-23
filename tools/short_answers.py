@@ -85,7 +85,7 @@ def transfer_score(items):
     hits=[row["status"]=="ok" and key(row["answer"])==key(target)
           for row,(_,target) in zip(items,TRANSFER,strict=True)]
     return dict(correct=sum(hits),pairs=sum(x and y for x,y in zip(hits[::2],hits[1::2])),
-                hits=hits,usable=sum(row["status"]=="ok" for row in items))
+                hits=hits,usable=sum(row["status"]=="ok" and bool(row["answer"].strip()) for row in items))
 
 
 def ask(a, source, folder, transfer=False):
@@ -159,11 +159,28 @@ def pair(q,answer):
     return struct.pack("<II",len(x),len(y))+x+y
 
 
-def fix(a,source,baseline=None):
-    review,corrected = read_review(a.review)
+def current_parent(a,source,review):
+    """Keep reviewed targets intact while rerunning an older build's baseline."""
+    engine=sha256_file(a.exe)
+    model,tok=resolve_checkpoint_pair(source,source)
+    if sha256_file(model)!=review["checkpoint_sha256"] or sha256_file(tok)!=review["tokenizer_sha256"]:
+        raise ValueError("Select the same checkpoint and tokenizer used by Ask 100")
+    if review["executable_sha256"]==engine:
+        return review
+    print("Engine changed. Regenerating parent answers with this build for a matched comparison.",flush=True)
+    fresh=ask(a,source,a.output/"parent-retest")
+    if fresh["executable_sha256"]!=engine or any(fresh[k]!=review[k] for k in ("checkpoint_sha256","tokenizer_sha256")):
+        raise ValueError("Parent changed while regenerating baseline")
+    return fresh
+
+
+def fix(a,source,baseline=None,original=None,inputs=None):
+    review,corrected = inputs if inputs is not None else read_review(a.review)
     model,tok = resolve_checkpoint_pair(source,source)
-    if review["executable_sha256"]!=sha256_file(a.exe):
-        print("Engine build changed since export. Before/after decoding may also differ.",flush=True)
+    if original is None:
+        original=current_parent(a,source,review)
+    if any(original[k]!=review[k] for k in ("checkpoint_sha256","tokenizer_sha256")):
+        raise ValueError("Mismatched parent")
     # Each submitted correction receives exactly one update per pass.
     rng = random.Random(1234)
     stream = []
@@ -201,7 +218,7 @@ def fix(a,source,baseline=None):
         after = ask(a,candidate,a.output/"retest")
         if after["tokenizer_sha256"]!=review["tokenizer_sha256"] or after["checkpoint_sha256"]!=sha256_file(candidate/"minima.model"):
             raise ValueError("Unexpected retest checkpoint")
-        before_rows = {r["id"]:r["answer"] for r in review["items"]}
+        before_rows = {r["id"]:r["answer"] for r in original["items"]}
         after_rows = {r["id"]:r["answer"] for r in after["items"]}
         matches = [sum(normalize(rows[k])==normalize(target) for k,_,target in corrected)
                    for rows in (before_rows,after_rows)]
@@ -213,7 +230,7 @@ def fix(a,source,baseline=None):
         lost=[row["id"] for row,x,y in zip(probe["items"],pre["hits"],post["hits"]) if x and not y]
         save(a.output/"transfer.json",[dict(id=x["id"],question=q,target=t,before=x["answer"],after=y["answer"])
             for (q,t),x,y in zip(TRANSFER,baseline["items"],probe["items"])])
-        before,now=patterns(review["items"]),patterns(after["items"])
+        before,now=patterns(original["items"]),patterns(after["items"])
         show_patterns("Parent",before)
         show_patterns("Candidate",now)
         flags=now["warnings"].copy()
@@ -222,13 +239,16 @@ def fix(a,source,baseline=None):
         if stats["validation_after"]>stats["validation_before"]: flags.append("higher diagnostic loss")
         if matches[1]<matches[0]: flags.append("lower practice recall")
         if post["correct"]<=pre["correct"]: flags.append("no transfer gain")
-        if review["executable_sha256"]!=after["executable_sha256"]: flags.append("engine changed")
+        if any(r["executable_sha256"]!=original["executable_sha256"] for r in (baseline,probe,after)):
+            raise ValueError("Engine changed during comparison")
         print(f"Transfer {pre['correct']} -> {post['correct']} of {len(TRANSFER)}, "
               f"pairs {pre['pairs']} -> {post['pairs']}. "
               + ("Keep parent. "+", ".join(flags) if flags else "Review with G5."),flush=True)
-        save(a.output/"comparison.json",[dict(id=r["id"],question=r["question"],before=r["answer"],
+        save(a.output/"comparison.json",[dict(id=r["id"],question=r["question"],before=before_rows[r["id"]],
              correction=r["correction"],after=after_rows[r["id"]]) for r in review["items"]])
         summary = dict(parent=review["checkpoint_sha256"],candidate=after["checkpoint_sha256"],
+                       executable_sha256=after["executable_sha256"],
+                       parent_retested=original["executable_sha256"]!=review["executable_sha256"],
                        corrections=len(corrected),passes=a.passes,lr=a.lr,training=stats,
                        practice_matches_before=matches[0],practice_matches_after=matches[1],
                        diagnostic_questions=len(CHECKS),patterns_before=before,patterns_after=now,
@@ -243,7 +263,9 @@ def fix(a,source,baseline=None):
 
 def screen(a):
     # The same parent, order and probes across all four rate/pass combinations.
-    review,_=read_review(a.review)
+    inputs=read_review(a.review)
+    review,_=inputs
+    original=current_parent(a,a.checkpoint_dir,review)
     baseline=ask(a,a.checkpoint_dir,a.output/"transfer-before",True)
     if any(baseline[k]!=review[k] for k in ("checkpoint_sha256","tokenizer_sha256")):
         raise ValueError("Select the same checkpoint used by Ask 100")
@@ -254,7 +276,7 @@ def screen(a):
             trial.passes,trial.lr=passes,lr
             trial.output=a.output/f"trial-{len(trials)+1}"
             trial.output.mkdir()
-            result=fix(trial,a.checkpoint_dir,baseline)
+            result=fix(trial,a.checkpoint_dir,baseline,original,inputs)
             save(trial.output/"summary.json",dict(status="completed",action="fix",**result))
             trials.append(dict(folder=trial.output.name,**result))
     with (a.output/"trials.csv").open("x",encoding="utf-8-sig",newline="") as f:

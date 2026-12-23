@@ -156,6 +156,7 @@ def run(exe, work):
     issues=practice.patterns(rows)
     assert issues["opening_count"]==100 and len(issues["loops"])==100 and len(issues["warnings"])==3
     assert practice.transfer_score([dict(answer=y+".",status="ok") for _,y in practice.TRANSFER])["pairs"]==12
+    assert practice.transfer_score([dict(answer="  ",status="ok") for _ in practice.TRANSFER])["usable"]==0
     materials=lab("practice","materials")
     assert materials["unique_prompts"]==5400 and materials["stage_rows"]==[1800,1980,2160]
     prompts={json.loads(line)["messages"][0]["content"].casefold()
@@ -268,11 +269,17 @@ def run(exe, work):
             assert len(json.loads((dest/"comparison.json").read_bytes()))==100
             assert (dest/"checkpoints/minima.model").read_bytes()!=parent_bytes==(cp/"minima.model").read_bytes()
             assert (dest/"checkpoints/minima.bpe").read_bytes()==(cp/"minima.bpe").read_bytes()
+            # Export from a prior release, retaining the same model and tokenizer.
+            review["executable_sha256"]="0"*64
+            review["original_sha256"]=practice.fingerprint(review)
+            returned.write_text(json.dumps(review),encoding="utf8")
             grid=work/"grid"
             subprocess.run(tool+["screen",*common,"--output",grid,"--review",returned],
                            check=True,cwd=work,timeout=300,stdout=subprocess.DEVNULL)
             results=json.loads((grid/"summary.json").read_bytes())
-            assert (grid/"trials.csv").is_file()
+            assert (grid/"trials.csv").is_file() and (grid/"parent-retest/answers.jsonl").is_file()
+            assert all(r["parent_retested"] and r["executable_sha256"]==outcome["executable_sha256"]
+                       for r in results["trials"])
             assert {(r["lr"],r["passes"]) for r in results["trials"]}=={(lr,n) for lr in (3e-5,1.5e-5) for n in (1,2)}
             assert all(r["parent"]==review["checkpoint_sha256"] for r in results["trials"])
             assert parent_bytes==(cp/"minima.model").read_bytes()
