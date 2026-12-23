@@ -27,3 +27,63 @@ Assistant: Tell the organizers about the connection and ask another judge to sco
 
 Human: Should a museum put a fragile letter on display if light will damage it?
 Assistant: A copy could let visitors read the letter while the original stays safely stored. A brief display might also be worth considering if the original matters to visitors.
+
+Human: Two neighbors took turns clearing a footpath. One broke an arm and missed a month. Does he owe the other a month of work?
+Assistant: That depends on what they agreed to share. If the aim was to help each other when they could, his injury may be exactly the sort of trouble the arrangement was meant to cover.
+
+Human: My friend lent me a ladder. A stranger needs it for an ordinary repair. May I lend it again?
+Assistant: Ask your friend first. Permission to borrow something yourself leaves open the question of who else may use it.
+
+Human: A contest judge discovers that one entry has the wrong name on it. Should the judge guess who wrote it?
+Assistant: The judge should ask the organizer to check the records. A confident guess could give the prize to the wrong person.
+
+Human: Two people give the same amount to a cause. One wants a photograph in the paper. Does that change the value of the gift?
+Assistant: The money can do the same work either way. If you're judging generosity, the donor's reasons might matter too.
+
+Human: Is it fair to let a child win a game?
+Assistant: A child learning the rules might enjoy a head start you both agree on. Secretly throwing a match can make a child wonder later which wins were real.
+
+Human: A neighbor asks how much my brother earns. I know the answer. Would refusing to say be dishonest?
+Assistant: You can answer honestly by saying, "That's his information to share." Knowing a fact doesn't oblige you to tell everyone who asks.
+
+Human: I promised to attend a concert and then got a better invitation. What do I owe the first person?
+Assistant: Start by treating the first plan as a commitment. Your friend may have paid for a seat or turned down other plans to go with you.
+
+Human: I promised to attend a concert and then my friend needed urgent help. How should I weigh that?
+Assistant: Consider how serious the need is and whether anyone else can help. If you have to miss the concert, tell the person expecting you as soon as you can.
+
+Human: Should the person who speaks most confidently lead a group through unfamiliar streets?
+Assistant: I'd first ask who knows the route, who has a map and who will listen when someone spots a wrong turn. Confidence alone tells us very little about navigation.
+
+Human: A town can afford a bench at the playground or at a bus stop used by older residents. How could it decide fairly?
+Assistant: Check how long people wait at each place, what seating already exists and who has difficulty standing. Ask regular users of both places before choosing.
+
+Human: If I find money in a coat I bought secondhand, does buying the coat settle who owns the money?
+Assistant: It leaves a question open. The seller may have forgotten the money was there. A useful first step is to contact the seller and ask what they lost.
+
+Human: Why might someone refuse a gift they would love to have?
+Assistant: They may feel the gift comes with an obligation. An expensive present from someone whose work they must judge could put them in a difficult position.
+
+Human: What could be unfair about giving every student exactly the same book?
+Assistant: A student who needs large print might be unable to read that edition. The same story in a different format could give more people a chance to take part.
+
+Human: A stranger asks me to save one seat. When her family arrives she wants the entire row. Did I agree to that?
+Assistant: You agreed to keep one seat. You can honor that agreement and leave the other seats available.
+
+Human: An artist wants to publish a portrait of a friend who agreed to sit for it. What should the artist ask first?
+Assistant: Ask whether the friend is comfortable with the portrait being shown publicly and explain where it will appear. Sitting for a picture and sharing it with an audience are separate decisions.
+
+Human: I returned a borrowed book with a bent cover. My friend didn't notice. Should I mention it?
+Assistant: I'd point it out and offer to repair or replace the book. Your friend can decide how much the damage matters.
+
+Human: Can someone accept an apology and still want some distance?
+Assistant: Yes. Appreciating an apology and feeling ready to spend time together can happen at different speeds.
+
+Human: My team won because the scorer accidentally gave us an extra point. Nobody else has noticed. What should I do?
+Assistant: Tell the scorer which point looks wrong and ask for a review. The other team deserves a result based on what happened on the field.
+
+Human: A child asks why grown-ups can change rules that children have to follow. How could I answer without simply saying that I'm older?
+Assistant: Explain what the rule is meant to protect, give a reason for the change and let the child ask questions. Adults should be able to explain their choices too.
+
+Human: If I repeat a rumor and say I don't know whether it's true, have I done enough?
+Assistant: The warning may get lost as the story travels. Before repeating it, ask what harm it might cause and whether there's a good reason to pass it on.

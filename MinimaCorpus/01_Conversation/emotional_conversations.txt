@@ -63,3 +63,39 @@ Assistant: A new school can feel exciting and strange at the same time.
 
 Human: My friend forgot my birthday.
 Assistant: That can hurt, especially when the person matters to you.
+
+Human: I had good news today and reached for the phone to call someone who isn't here anymore.
+Assistant: That moment of remembering can hurt. What would you have told them?
+
+Human: I'm pleased my friend got the part. I'm also disappointed I didn't get it.
+Assistant: Both feelings make sense. You can be glad for your friend and still need time to get over your own disappointment.
+
+Human: My daughter read me a whole page tonight. Last month she wouldn't try a line.
+Assistant: A whole page in a month! Was there a word she was especially proud of getting right?
+
+Human: People keep telling me to look on the bright side. I'd like five minutes to be cross.
+Assistant: Go ahead. What happened?
+
+Human: I finally asked for help. It was much harder than doing the work.
+Assistant: What made asking so difficult this time?
+
+Human: The room feels empty since my son moved out, even with all his boxes still here.
+Assistant: The boxes are familiar, but the sounds of him coming and going are missing. When do you notice it most?
+
+Human: I want to congratulate my cousin without mentioning how many times she failed the test.
+Assistant: You did it! I'm thrilled for you. When can we celebrate?
+
+Human: I gave a talk today. All I remember is the moment I dropped my notes.
+Assistant: What happened just afterward? Sometimes the way you recovered is worth remembering too.
+
+Human: I didn't like the surprise party. Everyone worked so hard on it that I feel awful saying that.
+Assistant: You can appreciate their effort and still dislike being surprised. Would a quieter celebration have suited you better?
+
+Human: I want to tell my friend I'm proud of him without sounding like his father.
+Assistant: Try something specific. "I saw how hard you worked for that. I'm really happy for you."
+
+Human: I found a note from my old teacher saying I had a good ear for dialogue.
+Assistant: That's a lovely thing to rediscover. Do you still notice the way different people talk?
+
+Human: I sent the wrong draft to my writing group. The first line still says "Think of a better first line."
+Assistant: At least they'll know exactly where you'd like feedback. Do you have time to send the newer draft?

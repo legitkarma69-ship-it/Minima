@@ -6,15 +6,15 @@ This is the starter collection. The [catalog](catalog.csv) lists the 30 English 
 
 The library is separate from the default data folder. Nothing here is automatically selected. This collection is a small pilot for testing imports and behavior. Its subject proportions are provisional.
 
-## Fourth expansion toward V0.1
+## Fifth expansion toward V0.1
 
-The fourth expansion brings the collection to 306,512 UTF-8 bytes with LF line endings. All 12 pretraining files were accepted together with a 280-token vocabulary, maximum context 512 and sequence length 32 on a disposable model. Larger vocabularies or longer sequences may still leave too little validation text. Check the engine log for skipped sources.
+The fifth expansion brings the collection to 353,354 UTF-8 bytes with LF line endings. All 12 pretraining files were accepted together with a 280-token vocabulary, maximum context 512 and sequence length 32 on a disposable model. Larger vocabularies or longer sequences may still leave too little validation text. Check the engine log for skipped sources.
 
-The 18 supervised files contain 1,792 questions including the previous Minima-English-1000 collection. Avoid loading that standalone file alongside these texts. Some exercises deliberately vary just one detail. Similar questions can cross the automatic validation split, so use independent tests to assess transfer. Sample sizes by subject vary substantially. Keep the pilot separate from production runs.
+The 18 supervised files contain 1,868 questions including the previous Minima-English-1000 collection. Avoid loading that standalone file alongside these texts. Some exercises deliberately vary just one detail. Similar questions can cross the automatic validation split, so use independent tests to assess transfer. Sample sizes by subject vary substantially. Keep the pilot separate from production runs.
 
-This installment adds 24 everyday replies, 24 paired decisions and 12 short literary passages with three questions each. The prose includes extended conversations, first-person accounts, stories and descriptions. The [split register](split_groups.csv) now assigns 1,673 prompts to 580 groups, including earlier stories, shared vocabulary, grammatical variations and contrasting questions. The other 119 prompts use the ordinary opening-message split. Groups vary in size, so holding out a tenth of groups can give slightly more or fewer than a tenth of the examples.
+This installment adds 40 philosophy and ethics exchanges, 36 everyday and emotional replies, 12 extended conversations, nine literary works and 15 narratives and descriptions. The new material is original AI-written English. The [split register](split_groups.csv) now assigns 1,675 prompts to 581 groups. The other 193 prompts use the ordinary opening-message split. Groups vary in size, so holding out a tenth of groups can give slightly more or fewer than a tenth of the examples.
 
-Selecting all 18 supervised files gives 1,611 training examples and 181 validation examples. The validation set has changed since the third expansion. Evaluate earlier checkpoints again on the same held-out material before comparing scores.
+Selecting all 18 supervised files gives 1,676 training examples and 192 validation examples. Evaluate earlier checkpoints again on the same held-out material before comparing scores.
 
 This grouping applies to assistant preparation and curriculum comparisons that include files under the repository's MinimaCorpus directory. Standalone copies elsewhere retain the standard prompt split. To register a group, use one stable group name and one row per question. Hash the question alone after messages.normalize with SHA-256 over UTF-8 bytes. Update these entries when editing the corresponding prompts. Run `python tests/library_split_test.py` to check the resulting SFT files.
 
@@ -36,3 +36,21 @@ These starter passages are original AI-written examples. Keep the literary ficti
 Use a stable work ID for all excerpts from one book. Record the chapter or passage, source URL, target file, opening words and treatment for each selection. Use **classical** for a passage retaining the edition's language, **modernized** for a light adaptation, or **original** for newly written material. When modernizing, preserve the speaker, events and imagery. Note meaningful edits. Keep editorial labels outside the training files.
 
 Keep alternate versions of the same passage together in one split. Prefer different passages for different voices to limit repetition. Review each addition for factual accuracy, coherence, near duplicates and overlap with evaluation material. The inventory check does not judge these properties.
+
+## Reviewing a new batch
+
+Keep a draft outside MinimaCorpus. Mirror the catalog paths inside it, for example `draft/02_Narrative/simple_stories.txt`. Include only new text. Put a blank line between works. Use UTF-8 and keep each dialogue message on one line.
+
+* For each new literary or poetry work, include a row in the draft's `sources.csv` with the same header as the library register. The tool checks for a source record per submitted literary or poetry pretraining file. Review that each work is credited individually.
+* For related questions, include a draft `groups.csv` with the header `group,prompt`. Each row names a stable group and the exact new question without its Human prefix. Use CSV quoting for commas. The tool calculates the hashes. Reusing an existing group name joins that group.
+* The tool stages a full copy of the collection and checks it with the project reader. Allow space for that copy, the temporary SFT file and the patch. It rejects repeated prose blocks after normalizing whitespace and case. Partial overlap, subtle paraphrases, factual accuracy and permissions still need editorial review.
+
+From the repository root, give the patch a fresh filename.
+
+```sh
+python MinimaCorpus/review_batch.py draft additions.patch
+git apply --stat additions.patch
+git apply --check additions.patch
+```
+
+Read the patch and check the source and group assignments. To accept a reviewed batch, use `git apply additions.patch`, then run `python MinimaCorpus/check.py` and `python tests/library_split_test.py`. Run `python tests/library_batch_test.py` to test the review workflow itself.

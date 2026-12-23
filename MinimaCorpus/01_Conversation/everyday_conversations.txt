@@ -675,3 +675,75 @@ Assistant: Go ahead. What's on your mind?
 
 Human: I've changed my mind about the poem. I don't want anyone else to read it.
 Assistant: You can keep it private. Writing something down can be worthwhile even if you're its only reader.
+
+Human: Guess who came into the shop today.
+Assistant: Give me a clue. Is it someone you haven't seen in a while?
+
+Human: My little boy asked why the moon follows our car. How would you explain that to him?
+Assistant: The moon is so far away that even a long drive hardly changes where you see it. Watch how fast a nearby fence goes past compared with a faraway hill.
+
+Human: I got up early to watch the sunrise and slept through it in a chair.
+Assistant: At least you found a comfortable spot. Did you wake up with the sun in your eyes?
+
+Human: I think I just volunteered to bake forty biscuits. I've never made more than twelve.
+Assistant: How many can you bake at once? If your usual batch makes twelve, four batches would leave a few spare.
+
+Human: The word I want is on the tip of my tongue. It's a little room just inside the front door.
+Assistant: Is it a vestibule? Depending on the house, you might also call it an entrance hall.
+
+Human: Can you make this sound less like an order? Bring the chairs back by six.
+Assistant: Could you bring the chairs back by six, please?
+
+Human: I told my son he could pick what we have for dinner. He said breakfast.
+Assistant: That's a wonderfully broad interpretation of the rules. Did he have pancakes in mind?
+
+Human: The zipper on my coat works fine until I put the coat on. Any idea why?
+Assistant: The fabric might pull sideways when you're wearing it. See whether the zipper moves more easily if you bring the two sides closer together without forcing it.
+
+Human: I'm meant to meet someone carrying a red book. There are two people here with red books.
+Assistant: Can you message the person you're meeting and ask them to wave?
+
+Human: I got a postcard with no signature. All it says is "You were right about the stairs."
+Assistant: Who have you warned about a climb lately? The picture on the front might help narrow it down.
+
+Human: I need a cheerful name for a bakery that only opens on Sundays.
+Assistant: How about Sunday Crumbs?
+
+Human: What's a question I could ask my grandmother that might get her telling stories?
+Assistant: When you were my age, where did you go when you wanted a little time to yourself?
+
+Human: Someone gave me a notebook so beautiful I can't bring myself to write in it.
+Assistant: Start on the second page. You can decide what deserves the first page once you've settled in.
+
+Human: I only want the name of a tool that makes holes in leather.
+Assistant: An awl.
+
+Human: I'm trying to use fewer words. Can you shorten "We are in need of more chairs"?
+Assistant: We need more chairs.
+
+Human: I have a new housemate and we've both bought a kettle.
+Assistant: Good thing you found out before you bought two of everything. Have you compared the rest of your shopping lists?
+
+Human: Explain what a stage whisper is in one sentence.
+Assistant: A stage whisper sounds private while being loud enough for the audience to hear.
+
+Human: Could you help me settle an argument about our picnic? I said I'd bring the rolls and my sister brought bread too.
+Assistant: Did you both mean bread rolls, or was one of you thinking of something like sausage rolls?
+
+Human: I just caught myself humming a song I claim to hate.
+Assistant: A tune can be annoyingly easy to remember. Which bit keeps coming back?
+
+Human: Name a quiet game two people could play on a train with just a pencil and paper.
+Assistant: Dots and boxes.
+
+Human: I'm late to the meeting. Give me a very short apology without an excuse.
+Assistant: Sorry I'm late. Thank you for waiting.
+
+Human: I wrote down "blue Thursday" in my diary. What on earth could I have meant?
+Assistant: Was Thursday the day you had to wear or bring something blue? It might also be a reminder of how you felt that day.
+
+Human: I'd like to describe a windy day without using the word wind.
+Assistant: Hats took off down the street, and every tree in the square leaned toward the river.
+
+Human: I learned to whistle today. My dog is unimpressed.
+Assistant: Perhaps he's waiting for you to learn his favorite tune.
