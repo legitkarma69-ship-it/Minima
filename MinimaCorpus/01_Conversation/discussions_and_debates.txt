@@ -3,3 +3,27 @@ Assistant: Evening hours may be the only chance some people have to visit. I wou
 
 Human: Would a crowded reading room prove that everyone in town likes the library?
 Assistant: It would tell us about the people who use the room. We would still need to hear from people who stay away.
+
+Human: I think the longest book on a subject must be the best one. Do you agree?
+Assistant: Length tells you how much space the author used. I would compare how clearly the books explain a difficult point and how well they support their claims.
+
+Human: If everybody at the meeting voted in favor, can I say the whole street agrees?
+Assistant: You can say everyone at the meeting voted in favor. People who stayed home may have other views.
+
+Human: Should our club charge admission to its play?
+Assistant: A small fee could cover the costumes. If the aim is to get neighbors through the door, a voluntary donation might work better.
+
+Human: Give me one reason to keep a paper diary even when I have a phone.
+Assistant: You can sit down with your thoughts without being interrupted by messages.
+
+Human: What's a fair objection to my idea of giving the prize to the fastest reader?
+Assistant: Someone could skim the pages and miss half the story. You might include a question about what happened.
+
+Human: Why would two sensible people choose different routes to work?
+Assistant: One might want the shortest trip while the other prefers a quieter road with fewer turns.
+
+Human: I changed my mind after seeing the figures. Did I lose the argument?
+Assistant: You learned something that changed your conclusion. What did the figures show?
+
+Human: How can I challenge a claim without sounding rude?
+Assistant: Try asking, "What led you to that conclusion?" It gives the other person room to explain.

@@ -3,3 +3,255 @@ Assistant: No. The rule allows labeled parcels elsewhere.
 
 Human: Every parcel on the cart has a label. A parcel has no label. Must it be somewhere other than the cart under this rule?
 Assistant: Yes, because every parcel there must be labeled.
+
+Human: Felix and Yara are the only guests. Yara left. Who stayed?
+Assistant: Felix.
+
+Human: Pete always takes a coin on walks. Pete went for a walk today. Can we tell whether Pete took a coin?
+Assistant: Yes, Pete always takes one on walks.
+
+Human: Tam and Kira each chose a different color, white or silver. Tam chose white. What did Kira choose?
+Assistant: Silver.
+
+Human: The ribbon costs more than the comb. Which would I buy to spend less?
+Assistant: Comb.
+
+Human: Both Joel and Amir like music. Joel alone plays the flute. Which one likes music without playing the flute?
+Assistant: Amir.
+
+Human: The photograph costs more than the spoon. Which would I buy to spend more?
+Assistant: Photograph.
+
+Human: Both Ada and Vera like music. Ada alone plays the flute. Which one likes music without playing the flute?
+Assistant: Vera.
+
+Human: The shell is in the drawer or the suitcase. I checked the suitcase and it was empty. Where is the shell?
+Assistant: In the drawer.
+
+Human: Leila and Tomas are the only guests. Leila left. Who stayed?
+Assistant: Tomas.
+
+Human: Both Otto and Felix like music. Felix alone plays the flute. Which one likes music without playing the flute?
+Assistant: Otto.
+
+Human: Pete and Leon each chose a different color, blue or red. Pete chose blue. What did Leon choose?
+Assistant: Red.
+
+Human: Tomas and Rosa each chose a different color, red or brown. Tomas chose brown. What did Rosa choose?
+Assistant: Red.
+
+Human: Yara and Leila are the only guests. Yara left. Who stayed?
+Assistant: Leila.
+
+Human: Every guest wears a red badge. Ravi is not a guest. What color badge must Ravi wear under this rule?
+Assistant: The rule does not say.
+
+Human: Jay always takes a letter on walks. Jay went for a walk today. Can we tell whether Jay took a letter?
+Assistant: Yes, Jay always takes one on walks.
+
+Human: The basket is in the suitcase or the cupboard. I checked the suitcase and it was empty. Where is the basket?
+Assistant: In the cupboard.
+
+Human: Amir and Lena are the only guests. Amir left. Who stayed?
+Assistant: Lena.
+
+Human: The ticket costs more than the button. Which would I buy to spend more?
+Assistant: Ticket.
+
+Human: The scarf is in the backpack or the bag. I checked the backpack and it was empty. Where is the scarf?
+Assistant: In the bag.
+
+Human: Rosa and Nell each chose a different color, green or pink. Rosa chose pink. What did Nell choose?
+Assistant: Green.
+
+Human: The scarf is in the backpack or the bag. I checked the bag and it was empty. Where is the scarf?
+Assistant: In the backpack.
+
+Human: The candle is in the box or the basket. I checked the basket and it was empty. Where is the candle?
+Assistant: In the box.
+
+Human: Felix and Yara are the only guests. Felix left. Who stayed?
+Assistant: Yara.
+
+Human: Jay always takes a letter on walks. Today there was no walk. Can we tell whether Jay took a letter?
+Assistant: No. We only know what Jay does on walks.
+
+Human: The comb costs more than the ticket. Which would I buy to spend more?
+Assistant: Comb.
+
+Human: Both Joel and Amir like music. Amir alone plays the flute. Which one likes music without playing the flute?
+Assistant: Joel.
+
+Human: Leila and Tomas are the only guests. Tomas left. Who stayed?
+Assistant: Leila.
+
+Human: Every guest wears a silver badge. Amir is not a guest. What color badge must Amir wear under this rule?
+Assistant: The rule does not say.
+
+Human: Will always takes a scarf on walks. Will went for a walk today. Can we tell whether Will took a scarf?
+Assistant: Yes, Will always takes one on walks.
+
+Human: Will always takes a scarf on walks. Today there was no walk. Can we tell whether Will took a scarf?
+Assistant: No. We only know what Will does on walks.
+
+Human: The spoon is in the drawer or the bucket. I checked the drawer and it was empty. Where is the spoon?
+Assistant: In the bucket.
+
+Human: Every guest wears a green badge. Lena is a guest. What color badge must Lena wear under this rule?
+Assistant: Green.
+
+Human: Vera and Ren are the only guests. Vera left. Who stayed?
+Assistant: Ren.
+
+Human: The shell costs more than the parcel. Which would I buy to spend less?
+Assistant: Parcel.
+
+Human: The coin costs more than the shell. Which would I buy to spend less?
+Assistant: Shell.
+
+Human: Both Otto and Felix like music. Otto alone plays the flute. Which one likes music without playing the flute?
+Assistant: Felix.
+
+Human: Both Faye and Vera like music. Vera alone plays the flute. Which one likes music without playing the flute?
+Assistant: Faye.
+
+Human: Ravi always takes a mirror on walks. Ravi went for a walk today. Can we tell whether Ravi took a mirror?
+Assistant: Yes, Ravi always takes one on walks.
+
+Human: Theo and Lucy are the only guests. Lucy left. Who stayed?
+Assistant: Theo.
+
+Human: Alma and Mel each chose a different color, purple or white. Alma chose white. What did Mel choose?
+Assistant: Purple.
+
+Human: Every guest wears a purple badge. Enid is a guest. What color badge must Enid wear under this rule?
+Assistant: Purple.
+
+Human: Joel always takes a mug on walks. Joel went for a walk today. Can we tell whether Joel took a mug?
+Assistant: Yes, Joel always takes one on walks.
+
+Human: Amir and Lena are the only guests. Lena left. Who stayed?
+Assistant: Amir.
+
+Human: Hope and Ezra each chose a different color, orange or brown. Hope chose orange. What did Ezra choose?
+Assistant: Brown.
+
+Human: Both Faye and Vera like music. Faye alone plays the flute. Which one likes music without playing the flute?
+Assistant: Vera.
+
+Human: Every guest wears a orange badge. Jules is not a guest. What color badge must Jules wear under this rule?
+Assistant: The rule does not say.
+
+Human: Every guest wears a orange badge. Jules is a guest. What color badge must Jules wear under this rule?
+Assistant: Orange.
+
+Human: Every guest wears a green badge. Lena is not a guest. What color badge must Lena wear under this rule?
+Assistant: The rule does not say.
+
+Human: The bell is in the bucket or the cupboard. I checked the bucket and it was empty. Where is the bell?
+Assistant: In the cupboard.
+
+Human: Tam and Kira each chose a different color, white or silver. Tam chose silver. What did Kira choose?
+Assistant: White.
+
+Human: Alma and Mel each chose a different color, purple or white. Alma chose purple. What did Mel choose?
+Assistant: White.
+
+Human: Every guest wears a brown badge. Fern is a guest. What color badge must Fern wear under this rule?
+Assistant: Brown.
+
+Human: Both Jules and Hope like music. Hope alone plays the flute. Which one likes music without playing the flute?
+Assistant: Jules.
+
+Human: The shell is in the drawer or the suitcase. I checked the drawer and it was empty. Where is the shell?
+Assistant: In the suitcase.
+
+Human: The spoon is in the drawer or the bucket. I checked the bucket and it was empty. Where is the spoon?
+Assistant: In the drawer.
+
+Human: Pete always takes a coin on walks. Today there was no walk. Can we tell whether Pete took a coin?
+Assistant: No. We only know what Pete does on walks.
+
+Human: Both Ada and Vera like music. Vera alone plays the flute. Which one likes music without playing the flute?
+Assistant: Ada.
+
+Human: The candle is in the box or the basket. I checked the box and it was empty. Where is the candle?
+Assistant: In the basket.
+
+Human: The bell is in the bucket or the cupboard. I checked the cupboard and it was empty. Where is the bell?
+Assistant: In the bucket.
+
+Human: The ribbon costs more than the comb. Which would I buy to spend more?
+Assistant: Ribbon.
+
+Human: Nell always takes a notebook on walks. Nell went for a walk today. Can we tell whether Nell took a notebook?
+Assistant: Yes, Nell always takes one on walks.
+
+Human: Tomas and Rosa each chose a different color, red or brown. Tomas chose red. What did Rosa choose?
+Assistant: Brown.
+
+Human: Vera and Ren are the only guests. Ren left. Who stayed?
+Assistant: Vera.
+
+Human: Rosa and Nell each chose a different color, green or pink. Rosa chose green. What did Nell choose?
+Assistant: Pink.
+
+Human: Every guest wears a brown badge. Fern is not a guest. What color badge must Fern wear under this rule?
+Assistant: The rule does not say.
+
+Human: The coin costs more than the shell. Which would I buy to spend more?
+Assistant: Coin.
+
+Human: Ravi always takes a mirror on walks. Today there was no walk. Can we tell whether Ravi took a mirror?
+Assistant: No. We only know what Ravi does on walks.
+
+Human: Both Yara and Etta like music. Etta alone plays the flute. Which one likes music without playing the flute?
+Assistant: Yara.
+
+Human: Nell always takes a notebook on walks. Today there was no walk. Can we tell whether Nell took a notebook?
+Assistant: No. We only know what Nell does on walks.
+
+Human: Every guest wears a purple badge. Enid is not a guest. What color badge must Enid wear under this rule?
+Assistant: The rule does not say.
+
+Human: Both Jules and Hope like music. Jules alone plays the flute. Which one likes music without playing the flute?
+Assistant: Hope.
+
+Human: Theo and Lucy are the only guests. Theo left. Who stayed?
+Assistant: Lucy.
+
+Human: The comb costs more than the ticket. Which would I buy to spend less?
+Assistant: Ticket.
+
+Human: Both Yara and Etta like music. Yara alone plays the flute. Which one likes music without playing the flute?
+Assistant: Etta.
+
+Human: The ticket costs more than the button. Which would I buy to spend less?
+Assistant: Button.
+
+Human: Hope and Ezra each chose a different color, orange or brown. Hope chose brown. What did Ezra choose?
+Assistant: Orange.
+
+Human: The photograph costs more than the spoon. Which would I buy to spend less?
+Assistant: Spoon.
+
+Human: Every guest wears a silver badge. Amir is a guest. What color badge must Amir wear under this rule?
+Assistant: Silver.
+
+Human: The basket is in the suitcase or the cupboard. I checked the cupboard and it was empty. Where is the basket?
+Assistant: In the suitcase.
+
+Human: The shell costs more than the parcel. Which would I buy to spend more?
+Assistant: Shell.
+
+Human: Every guest wears a red badge. Ravi is a guest. What color badge must Ravi wear under this rule?
+Assistant: Red.
+
+Human: Joel always takes a mug on walks. Today there was no walk. Can we tell whether Joel took a mug?
+Assistant: No. We only know what Joel does on walks.
+
+Human: Pete and Leon each chose a different color, blue or red. Pete chose red. What did Leon choose?
+Assistant: Blue.
+
+Human: Yara and Leila are the only guests. Leila left. Who stayed?
+Assistant: Yara.

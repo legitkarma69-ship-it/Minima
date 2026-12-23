@@ -3,3 +3,135 @@ Assistant: They probably wanted her to play another piece.
 
 Human: A visitor counted the chairs twice and carried in three more. What might the visitor have noticed?
 Assistant: There may have been too few seats for the people expected.
+
+Human: Dario bought a comb from Nell. Who paid for it?
+Assistant: Dario.
+
+Human: Tess wrote her name in fresh snow. By noon the sun had erased it. She wrote it again in her notebook. Which copy would probably last longer?
+Assistant: The one on paper, because snow melts.
+
+Human: Eli reached into his coat for his keys and found a toy elephant. Across the room a boy held up a ring of keys. What likely happened?
+Assistant: Eli and the boy probably picked up each other's coats.
+
+Human: Inez bought a cup from Sol. Who paid for it?
+Assistant: Inez.
+
+Human: A storm stopped the fair. Under a canvas roof, the waiting crowd began to sing. Even after the rain ended, nobody moved. Why might the crowd have stayed?
+Assistant: They were enjoying the singing.
+
+Human: Fog hid the path to the cottage. Mira put a lamp in the window. Her guests later said they had followed a little golden star. What was the golden star?
+Assistant: It was probably the light of Mira's lamp.
+
+Human: Alma lost a mug in the kitchen. Gus found it. Who found the missing object?
+Assistant: Gus.
+
+Human: Sol lost a coin in the theater. Ezra found it. Who found the missing object?
+Assistant: Ezra.
+
+Human: The tailor made one pocket for money and another for interesting stones. By evening only the second pocket was heavy. What had the customer collected?
+Assistant: Stones.
+
+Human: A child could only reach the bottom shelf. The librarian moved the picture books there and put the heavy atlases higher up. Why move the picture books?
+Assistant: So the child could reach them without help.
+
+Human: A bell rang each time the shop door opened. After closing time it rang twice. A muddy paw print lay on the counter. What might have entered the shop?
+Assistant: An animal with muddy paws.
+
+Human: Jules lost a flute in the station. Sol found it. How long was it missing?
+Assistant: No length of time was given.
+
+Human: Enid bought a kite from Etta. Who sold it?
+Assistant: Etta.
+
+Human: Sol hung an empty frame on the window. All winter it held a bare branch. One April morning it held a nest. Why did the picture change?
+Assistant: The frame showed a real tree outside.
+
+Human: Bea bought a flute from Alma. Who paid for it?
+Assistant: Bea.
+
+Human: Each Sunday Bo drew a map of his walk. One week he drew a single dot and wrote that a butterfly had landed on his sleeve. What might the dot stand for?
+Assistant: The spot where Bo stopped to watch the butterfly.
+
+Human: Max found a hole in his best shirt. He had only yellow thread, so he stitched a sun over the hole. Why did Max add a sun?
+Assistant: He used the yellow thread to turn a repair into a decoration.
+
+Human: Sol lost a coin in the theater. Ezra found it. How long was it missing?
+Assistant: No length of time was given.
+
+Human: Luz sang the first half of a tune through the wall. Someone next door sang the rest. Neither knew the other's name. What did the neighbors share?
+Assistant: They both knew the same tune.
+
+Human: Jules lost a flute in the station. Sol found it. Who found the missing object?
+Assistant: Sol.
+
+Human: Far from home, Paz opened an envelope. A dry leaf fell out. She recognized the shape of the tree by her mother's kitchen. Why might the leaf matter to Paz?
+Assistant: It reminded her of home and her mother.
+
+Human: Mina lost the race by a step. The winner waited for her at the finish and asked if they could train together. What did Mina gain despite losing?
+Assistant: A chance to train with the winner.
+
+Human: Dario lost a shell in the studio. Faye found it. How long was it missing?
+Assistant: No length of time was given.
+
+Human: Dario lost a shell in the studio. Faye found it. Who found the missing object?
+Assistant: Faye.
+
+Human: Alma lost a mug in the kitchen. Gus found it. How long was it missing?
+Assistant: No length of time was given.
+
+Human: Alex crumpled a page and missed the bin. The next day he opened the page and found one line he still liked. Why might Alex keep the page?
+Assistant: He could use that line in a new draft.
+
+Human: May's father worked all night and slept by day. For his birthday May oiled every squeaky hinge in the house. How did the gift help her father?
+Assistant: He could sleep through the day with fewer noises.
+
+Human: Tia lost a stone in the station. Leo found it. How long was it missing?
+Assistant: No length of time was given.
+
+Human: Bea bought a flute from Alma. Who sold it?
+Assistant: Alma.
+
+Human: Tia lost a stone in the station. Leo found it. Who found the missing object?
+Assistant: Leo.
+
+Human: Dario bought a comb from Nell. Who sold it?
+Assistant: Nell.
+
+Human: Basil lost a bell in the station. Leon found it. Who found the missing object?
+Assistant: Leon.
+
+Human: Jules bought a mug from Joel. Who paid for it?
+Assistant: Jules.
+
+Human: Inez bought a cup from Sol. Who sold it?
+Assistant: Sol.
+
+Human: Enid bought a kite from Etta. Who paid for it?
+Assistant: Enid.
+
+Human: Bea bought a comb from Clara. Who paid for it?
+Assistant: Bea.
+
+Human: Ants carried crumbs across the path. Ana laid a flat stick over a puddle and watched the line turn toward it. What use was the stick?
+Assistant: It gave the ants a bridge over the water.
+
+Human: Ben cut the last pear in half. His sister took one piece and planted the seeds from it in a pot. What did his sister hope to grow?
+Assistant: A pear tree.
+
+Human: Rin set a third chair by the fire. Only two people lived in the cottage. When the wet traveler knocked, Rin waved him in. Why was there an extra chair?
+Assistant: Rin had made room for a possible guest.
+
+Human: The baker saw a hungry boy counting coins. She cut a loaf in half and offered him a smaller portion at half the price. Why offer half a loaf?
+Assistant: The boy might have enough money for a smaller portion.
+
+Human: Basil lost a bell in the station. Leon found it. How long was it missing?
+Assistant: No length of time was given.
+
+Human: Jules bought a mug from Joel. Who sold it?
+Assistant: Joel.
+
+Human: Every day Jo poured tea for two. When her brother went to sea, she put his cup away. Today she took it down and watched the harbor. Who might be coming home?
+Assistant: Her brother may be returning from sea.
+
+Human: Bea bought a comb from Clara. Who sold it?
+Assistant: Clara.

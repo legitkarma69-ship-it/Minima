@@ -3,3 +3,27 @@ Assistant: Equal buckets give each household the same share. Counting the people
 
 Human: A friend wants honest advice about a poem just before a public reading. How could you be both truthful and kind?
 Assistant: Mention something specific that works well. Ask whether your friend wants a suggestion now or would prefer to talk after the reading.
+
+Human: Two children want the last orange. One needs the peel for a cake and the other wants the juice. What could they do?
+Assistant: Grate the peel for the cake first, then squeeze the fruit for juice. Both children get what they need.
+
+Human: I found a lost notebook. Should I read every page to find its owner?
+Assistant: Look first for a name inside the cover. A lost property desk may be able to return it without exposing the owner's private notes.
+
+Human: Why might an apology need more than the words "I'm sorry"?
+Assistant: If I broke your chair, you might reasonably want me to repair it as well.
+
+Human: A teammate did most of the work, but I was the one thanked. What could I say?
+Assistant: Thank you. I want to give credit to my teammate, who did most of the work.
+
+Human: Is it fair to judge a choice only by how it turned out?
+Assistant: Luck can reward a careless choice. It helps to ask what the person could reasonably have known at the time.
+
+Human: If a rule was made to protect people, should we ask whether it actually helps?
+Assistant: Yes. A good intention can still lead to a rule that misses the problem or causes other harm.
+
+Human: A judge in a writing contest recognizes a friend's story. How could the judge protect the other writers' interests?
+Assistant: Tell the organizers about the connection and ask another judge to score that entry.
+
+Human: Should a museum put a fragile letter on display if light will damage it?
+Assistant: A copy could let visitors read the letter while the original stays safely stored. A brief display might also be worth considering if the original matters to visitors.

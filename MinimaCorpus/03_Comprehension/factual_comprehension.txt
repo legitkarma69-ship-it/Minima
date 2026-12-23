@@ -3,3 +3,723 @@ Assistant: On weekdays.
 
 Human: A brass plaque lists Edna as the architect and Ruth as the builder. Who designed the building?
 Assistant: Edna designed it.
+
+Human: A stone lay beside a basket. Bea picked up the basket. Which object was left behind?
+Assistant: The stone.
+
+Human: Ada brought a postcard and left a stone at home. What did Ada bring?
+Assistant: Postcard.
+
+Human: On Monday, June swept the porch. On Friday, June hung up the washing. On which day was it that June swept the porch?
+Assistant: Monday.
+
+Human: Alma brought a bell and left a parcel at home. What stayed at home?
+Assistant: Parcel.
+
+Human: From Clara to Vera, a note arrived by hand. It read, 'Thank you for the ticket.' Who wrote the note?
+Assistant: Clara.
+
+Human: On the sign outside the station, the word Nellie appears above Fern. Read the lower word.
+Assistant: Fern
+
+Human: Near the theater, the gardener picked the plums. The sailor watered the beans. Which worker picked the plums?
+Assistant: The gardener.
+
+Human: On the journey out, Alma went by train. A ferry carried Alma home from the courtyard. How did the traveler get home?
+Assistant: By ferry.
+
+Human: Felix brought a lantern and left a shell at home. What did Felix bring?
+Assistant: Lantern.
+
+Human: A pencil was beside the bucket, and a blanket was inside it. Where was the pencil in relation to the bucket?
+Assistant: Beside the bucket.
+
+Human: Kira planted a tree while Will picked the plums. Who picked the plums?
+Assistant: Will.
+
+Human: Fern hung up the washing while Jay rode a horse. Who hung up the washing?
+Assistant: Fern.
+
+Human: At the garden, Finch passed the book to Felix. Who handed it over?
+Assistant: Finch.
+
+Human: Kit picked out a map for Enid. A new flute was a gift for Joel. Who was the flute for?
+Assistant: Joel.
+
+Human: A candle was beside the drawer, and a postcard was inside it. Where was the candle in relation to the drawer?
+Assistant: Beside the drawer.
+
+Human: Finch wrapped the rope in purple paper and the kite in black paper. What color was the paper around the rope?
+Assistant: Purple.
+
+Human: A letter lay beside a compass. Etta picked up the compass. Which object was left behind?
+Assistant: The letter.
+
+Human: Samir picked out a postcard for Etta. A new mirror was a gift for Pete. Who was the mirror for?
+Assistant: Pete.
+
+Human: According to the town register, Leila works as a writer and Amir works as a painter. What is Leila's job?
+Assistant: Writer.
+
+Human: At the courtyard, Zane passed the letter to Ezra. Who handed it over?
+Assistant: Zane.
+
+Human: On the journey out, Iris went by train. A ferry carried Iris home from the garden. How did the trip begin?
+Assistant: By train.
+
+Human: In the kitchen, Ren found a rope. In the courtyard, Ren found a book. Where did Ren find the book?
+Assistant: In the courtyard.
+
+Human: Alma sketched the bakery. Hugo painted the museum. What did the painting show?
+Assistant: The museum.
+
+Human: Lucy wrapped the map in silver paper and the kite in black paper. What color was the paper around the map?
+Assistant: Silver.
+
+Human: On the journey out, Pearl went by train. A ferry carried Pearl home from the garden. How did the trip begin?
+Assistant: By train.
+
+Human: Near the courtyard, the pilot hung up the washing. The gardener fed the hens. Which worker hung up the washing?
+Assistant: The pilot.
+
+Human: Gus spoke quietly to Rosa, then shouted to Faye across the road. Who did Gus speak to quietly?
+Assistant: Rosa.
+
+Human: From Mel to Jules, a note arrived by hand. It read, 'Thank you for the basket.' Who wrote the note?
+Assistant: Mel.
+
+Human: Alma brought a bell and left a parcel at home. What did Alma bring?
+Assistant: Bell.
+
+Human: In the bakery, Pearl found a ribbon. In the library, Pearl found a mask. Where did Pearl find the mask?
+Assistant: In the library.
+
+Human: Tia called the purple boat Vera and the blue boat Eve. What name did Tia give the blue boat?
+Assistant: Eve.
+
+Human: Vera built the shelf while Kira painted the fence. Who painted the fence?
+Assistant: Kira.
+
+Human: Leon called the gray boat Nellie and the gold boat Yara. What name did Leon give the gold boat?
+Assistant: Yara.
+
+Human: Otto wrote a song while Ren painted the fence. Who painted the fence?
+Assistant: Ren.
+
+Human: Ada spoke quietly to Kai, then shouted to Jay across the road. Who was across the road?
+Assistant: Jay.
+
+Human: On Monday, Leo bought a ticket. On Friday, Leo walked the dog. On which day was it that Leo walked the dog?
+Assistant: Friday.
+
+Human: Asha boarded the ferry while Will built the shelf. Who boarded the ferry?
+Assistant: Asha.
+
+Human: On the journey out, Iris went by train. A ferry carried Iris home from the garden. How did the traveler get home?
+Assistant: By ferry.
+
+Human: At the garden, Finch passed the book to Felix. Who took it?
+Assistant: Felix.
+
+Human: On the journey out, Alma went by train. A ferry carried Alma home from the courtyard. How did the trip begin?
+Assistant: By train.
+
+Human: At the kitchen, Jay passed the candle to Samir. Who handed it over?
+Assistant: Jay.
+
+Human: For the play, Amir chose silver curtains and gray lights. Name the color of the lights.
+Assistant: Gray.
+
+Human: The driver asked Joel to invite Lucy to dinner. Who should receive it?
+Assistant: Lucy.
+
+Human: The cook asked Vera to invite Yara to dinner. Who should receive it?
+Assistant: Yara.
+
+Human: A letter lay beside a compass. Etta picked up the compass. Which object was picked up?
+Assistant: The compass.
+
+Human: A pencil was beside the basket, and a candle was inside it. Where was the candle in relation to the basket?
+Assistant: Inside the basket.
+
+Human: On the sign outside the workshop, the word Tia appears above Tomas. Read the upper word.
+Assistant: Tia
+
+Human: According to the town register, Bruno works as a carpenter and Asha works as a pilot. What is Asha's job?
+Assistant: Pilot.
+
+Human: Two doors lead off the landing. On the left is the courtyard. On the right is the garden. Which way to the garden?
+Assistant: Turn right.
+
+Human: On Monday, June swept the porch. On Friday, June hung up the washing. On which day was it that June hung up the washing?
+Assistant: Friday.
+
+Human: Alma sketched the bakery. Hugo painted the museum. What did the sketch show?
+Assistant: The bakery.
+
+Human: Iris sketched the courtyard. Jay painted the bakery. What did the painting show?
+Assistant: The bakery.
+
+Human: On Monday, Etta played the piano. On Friday, Etta folded the map. On which day was it that Etta folded the map?
+Assistant: Friday.
+
+Human: From Wesley to Basil, a note arrived by hand. It read, 'Thank you for the stone.' Who wrote the note?
+Assistant: Wesley.
+
+Human: In the bakery, Pearl found a ribbon. In the library, Pearl found a mask. Where did Pearl find the ribbon?
+Assistant: In the bakery.
+
+Human: Tam called the brown boat Ren and the orange boat Pearl. What name did Tam give the brown boat?
+Assistant: Ren.
+
+Human: Mae spoke quietly to Theo, then shouted to June across the road. Who did Mae speak to quietly?
+Assistant: Theo.
+
+Human: Near the theater, the gardener picked the plums. The sailor watered the beans. Which worker watered the beans?
+Assistant: The sailor.
+
+Human: A parcel lay beside a book. Alma picked up the book. Which object was left behind?
+Assistant: The parcel.
+
+Human: A book was beside the drawer, and a key was inside it. Where was the book in relation to the drawer?
+Assistant: Beside the drawer.
+
+Human: On the sign outside the library, the word Gus appears above Tia. Read the upper word.
+Assistant: Gus
+
+Human: The tailor asked Otto to invite Ravi to dinner. Who should send the invitation?
+Assistant: Otto.
+
+Human: Near the kitchen, the farmer folded the map. The pilot sat by the window. Which worker folded the map?
+Assistant: The farmer.
+
+Human: Ravi wrapped the mask in black paper and the parcel in silver paper. What color was the paper around the mask?
+Assistant: Black.
+
+Human: A rope lay beside a hat. Hope picked up the hat. Which object was left behind?
+Assistant: The rope.
+
+Human: From Yara to Nellie, a note arrived by hand. It read, 'Thank you for the letter.' Who wrote the note?
+Assistant: Yara.
+
+Human: On Monday, Leo bought a ticket. On Friday, Leo walked the dog. On which day was it that Leo bought a ticket?
+Assistant: Monday.
+
+Human: A blanket lay beside a hat. Tomas picked up the hat. Which object was picked up?
+Assistant: The hat.
+
+Human: At the theater, Leila passed the blanket to Tomas. Who took it?
+Assistant: Tomas.
+
+Human: On the journey out, Pearl went by train. A ferry carried Pearl home from the garden. How did the traveler get home?
+Assistant: By ferry.
+
+Human: At the kitchen, Jay passed the candle to Samir. Who took it?
+Assistant: Samir.
+
+Human: Asha wrapped the stone in black paper and the whistle in red paper. What color was the paper around the stone?
+Assistant: Black.
+
+Human: According to the town register, Marta works as a baker and Faye works as a sailor. What is Faye's job?
+Assistant: Sailor.
+
+Human: Asha boarded the ferry while Will built the shelf. Who built the shelf?
+Assistant: Will.
+
+Human: The tailor asked Otto to invite Ravi to dinner. Who should receive it?
+Assistant: Ravi.
+
+Human: Ada brought a postcard and left a stone at home. What stayed at home?
+Assistant: Stone.
+
+Human: For the play, Felix chose green curtains and brown lights. Name the color of the lights.
+Assistant: Brown.
+
+Human: On the sign outside the kitchen, the word Nora appears above Hope. Read the lower word.
+Assistant: Hope
+
+Human: According to the town register, Lucy works as a cook and Enid works as a pilot. What is Enid's job?
+Assistant: Pilot.
+
+Human: On the sign outside the library, the word Gus appears above Tia. Read the lower word.
+Assistant: Tia
+
+Human: A pencil was beside the basket, and a candle was inside it. Where was the pencil in relation to the basket?
+Assistant: Beside the basket.
+
+Human: Two doors lead off the landing. On the left is the workshop. On the right is the courtyard. Which way to the courtyard?
+Assistant: Turn right.
+
+Human: Fern hung up the washing while Jay rode a horse. Who rode a horse?
+Assistant: Jay.
+
+Human: Two doors lead off the landing. On the left is the courtyard. On the right is the harbor. Which way to the courtyard?
+Assistant: Turn left.
+
+Human: Tam called the brown boat Ren and the orange boat Pearl. What name did Tam give the orange boat?
+Assistant: Pearl.
+
+Human: Vera built the shelf while Kira painted the fence. Who built the shelf?
+Assistant: Vera.
+
+Human: Finch wrapped the rope in purple paper and the kite in black paper. What color was the paper around the kite?
+Assistant: Black.
+
+Human: On the journey out, Iris went by train. A ferry carried Iris home from the station. How did the trip begin?
+Assistant: By train.
+
+Human: In the harbor, Leila found a compass. In the library, Leila found a cup. Where did Leila find the compass?
+Assistant: In the harbor.
+
+Human: Jules sketched the garden. Amir painted the harbor. What did the painting show?
+Assistant: The harbor.
+
+Human: Leon called the gray boat Nellie and the gold boat Yara. What name did Leon give the gray boat?
+Assistant: Nellie.
+
+Human: On the journey out, Mae went by train. A ferry carried Mae home from the studio. How did the traveler get home?
+Assistant: By ferry.
+
+Human: Near the greenhouse, the writer waved to the crowd. The potter served the soup. Which worker waved to the crowd?
+Assistant: The writer.
+
+Human: A pencil was beside the bucket, and a blanket was inside it. Where was the blanket in relation to the bucket?
+Assistant: Inside the bucket.
+
+Human: Near the harbor, the farmer played the piano. The sailor wrote a song. Which worker played the piano?
+Assistant: The farmer.
+
+Human: Kit picked out a map for Enid. A new flute was a gift for Joel. Who was the map for?
+Assistant: Enid.
+
+Human: Tam called the gold boat Sol and the violet boat Bea. What name did Tam give the gold boat?
+Assistant: Sol.
+
+Human: Mae spoke quietly to Lena, then shouted to Diego across the road. Who was across the road?
+Assistant: Diego.
+
+Human: Enid brought a comb and left a rope at home. What did Enid bring?
+Assistant: Comb.
+
+Human: For the play, Pete chose orange curtains and gray lights. Name the color of the lights.
+Assistant: Gray.
+
+Human: A blanket lay beside a hat. Tomas picked up the hat. Which object was left behind?
+Assistant: The blanket.
+
+Human: On Monday, Ravi sat by the window. On Friday, Ravi watered the beans. On which day was it that Ravi watered the beans?
+Assistant: Friday.
+
+Human: From Yara to Nellie, a note arrived by hand. It read, 'Thank you for the letter.' Who was it addressed to?
+Assistant: Nellie.
+
+Human: Ravi wrapped the cup in green paper and the ticket in white paper. What color was the paper around the cup?
+Assistant: Green.
+
+Human: Eve painted the fence while Pearl built the shelf. Who built the shelf?
+Assistant: Pearl.
+
+Human: On the journey out, Iris went by train. A ferry carried Iris home from the station. How did the traveler get home?
+Assistant: By ferry.
+
+Human: Etta called the orange boat Hope and the red boat Leon. What name did Etta give the orange boat?
+Assistant: Hope.
+
+Human: According to the town register, Gus works as a driver and Kira works as a poet. What is Kira's job?
+Assistant: Poet.
+
+Human: On the journey out, Mae went by train. A ferry carried Mae home from the studio. How did the trip begin?
+Assistant: By train.
+
+Human: On the sign outside the bakery, the word Will appears above Ezra. Read the lower word.
+Assistant: Ezra
+
+Human: Two doors lead off the landing. On the left is the bakery. On the right is the workshop. Which way to the bakery?
+Assistant: Turn left.
+
+Human: In the studio, Nia found a cup. In the bakery, Nia found a candle. Where did Nia find the candle?
+Assistant: In the bakery.
+
+Human: According to the town register, Hugo works as a writer and Yara works as a potter. What is Hugo's job?
+Assistant: Writer.
+
+Human: Two doors lead off the landing. On the left is the bakery. On the right is the workshop. Which way to the workshop?
+Assistant: Turn right.
+
+Human: Near the courtyard, the pilot hung up the washing. The gardener fed the hens. Which worker fed the hens?
+Assistant: The gardener.
+
+Human: A blanket lay beside a key. Hugo picked up the key. Which object was picked up?
+Assistant: The key.
+
+Human: According to the town register, Marta works as a baker and Faye works as a sailor. What is Marta's job?
+Assistant: Baker.
+
+Human: At the courtyard, Zane passed the letter to Ezra. Who took it?
+Assistant: Ezra.
+
+Human: A parcel lay beside a book. Alma picked up the book. Which object was picked up?
+Assistant: The book.
+
+Human: In the harbor, Theo found a badge. In the bakery, Theo found a bell. Where did Theo find the bell?
+Assistant: In the bakery.
+
+Human: The poet asked Ravi to invite Joel to dinner. Who should send the invitation?
+Assistant: Ravi.
+
+Human: On the sign outside the kitchen, the word Dario appears above Etta. Read the lower word.
+Assistant: Etta
+
+Human: Asha wrapped the candle in violet paper and the pencil in green paper. What color was the paper around the pencil?
+Assistant: Green.
+
+Human: Hugo picked out a shell for Felix. A new parcel was a gift for Diego. Who was the shell for?
+Assistant: Felix.
+
+Human: A candle was beside the trunk, and a rope was inside it. Where was the candle in relation to the trunk?
+Assistant: Beside the trunk.
+
+Human: Joel sketched the school. Vera painted the library. What did the sketch show?
+Assistant: The school.
+
+Human: Ada spoke quietly to Kai, then shouted to Jay across the road. Who did Ada speak to quietly?
+Assistant: Kai.
+
+Human: According to the town register, Bruno works as a carpenter and Asha works as a pilot. What is Bruno's job?
+Assistant: Carpenter.
+
+Human: Otto wrote a song while Ren painted the fence. Who wrote a song?
+Assistant: Otto.
+
+Human: Ezra brought a spoon and left a stone at home. What did Ezra bring?
+Assistant: Spoon.
+
+Human: For the play, Nellie chose yellow curtains and gray lights. Name the color of the lights.
+Assistant: Gray.
+
+Human: At the garden, Etta passed the sock to Alma. Who took it?
+Assistant: Alma.
+
+Human: Jay called the green boat Tam and the gold boat Bea. What name did Jay give the green boat?
+Assistant: Tam.
+
+Human: According to the town register, Hugo works as a writer and Yara works as a potter. What is Yara's job?
+Assistant: Potter.
+
+Human: Ravi wrapped the cup in green paper and the ticket in white paper. What color was the paper around the ticket?
+Assistant: White.
+
+Human: The painter asked Ren to invite Joel to dinner. Who should receive it?
+Assistant: Joel.
+
+Human: In the garden, Pia found a photograph. In the school, Pia found a hat. Where did Pia find the photograph?
+Assistant: In the garden.
+
+Human: Two doors lead off the landing. On the left is the courtyard. On the right is the garden. Which way to the courtyard?
+Assistant: Turn left.
+
+Human: For the play, Enid chose silver curtains and green lights. Name the color of the lights.
+Assistant: Green.
+
+Human: Near the kitchen, the farmer folded the map. The pilot sat by the window. Which worker sat by the window?
+Assistant: The pilot.
+
+Human: Samir picked out a postcard for Etta. A new mirror was a gift for Pete. Who was the postcard for?
+Assistant: Etta.
+
+Human: Bruno picked out a letter for Zane. A new blanket was a gift for Ren. Who was the blanket for?
+Assistant: Ren.
+
+Human: Felix brought a lantern and left a shell at home. What stayed at home?
+Assistant: Shell.
+
+Human: Tam sketched the harbor. Clara painted the school. What did the sketch show?
+Assistant: The harbor.
+
+Human: Asha sketched the harbor. Marta painted the station. What did the sketch show?
+Assistant: The harbor.
+
+Human: On the journey out, Basil went by train. A ferry carried Basil home from the library. How did the trip begin?
+Assistant: By train.
+
+Human: For the play, Felix chose green curtains and brown lights. Name the color of the curtains.
+Assistant: Green.
+
+Human: A candle was beside the trunk, and a rope was inside it. Where was the rope in relation to the trunk?
+Assistant: Inside the trunk.
+
+Human: At the garden, Etta passed the sock to Alma. Who handed it over?
+Assistant: Etta.
+
+Human: Mae spoke quietly to Theo, then shouted to June across the road. Who was across the road?
+Assistant: June.
+
+Human: Near the greenhouse, the writer waved to the crowd. The potter served the soup. Which worker served the soup?
+Assistant: The potter.
+
+Human: From Asha to Leo, a note arrived by hand. It read, 'Thank you for the hat.' Who was it addressed to?
+Assistant: Leo.
+
+Human: On the sign outside the kitchen, the word Dario appears above Etta. Read the upper word.
+Assistant: Dario
+
+Human: Enid brought a comb and left a rope at home. What stayed at home?
+Assistant: Rope.
+
+Human: The driver asked Joel to invite Lucy to dinner. Who should send the invitation?
+Assistant: Joel.
+
+Human: On Monday, Pia mailed a postcard. On Friday, Pia flew a kite. On which day was it that Pia flew a kite?
+Assistant: Friday.
+
+Human: On Monday, Pia mailed a postcard. On Friday, Pia flew a kite. On which day was it that Pia mailed a postcard?
+Assistant: Monday.
+
+Human: According to the town register, Gus works as a driver and Kira works as a poet. What is Gus's job?
+Assistant: Driver.
+
+Human: Amir picked out a basket for Lucy. A new compass was a gift for Nora. Who was the compass for?
+Assistant: Nora.
+
+Human: Lucy wrapped the map in silver paper and the kite in black paper. What color was the paper around the kite?
+Assistant: Black.
+
+Human: According to the town register, Leila works as a writer and Amir works as a painter. What is Amir's job?
+Assistant: Painter.
+
+Human: Bea brought a whistle and left a bell at home. What stayed at home?
+Assistant: Bell.
+
+Human: Eve painted the fence while Pearl built the shelf. Who painted the fence?
+Assistant: Eve.
+
+Human: Tia called the purple boat Vera and the blue boat Eve. What name did Tia give the purple boat?
+Assistant: Vera.
+
+Human: Etta called the orange boat Hope and the red boat Leon. What name did Etta give the red boat?
+Assistant: Leon.
+
+Human: Ravi wrapped the mask in black paper and the parcel in silver paper. What color was the paper around the parcel?
+Assistant: Silver.
+
+Human: Ezra brought a spoon and left a stone at home. What stayed at home?
+Assistant: Stone.
+
+Human: From Asha to Leo, a note arrived by hand. It read, 'Thank you for the hat.' Who wrote the note?
+Assistant: Asha.
+
+Human: On the sign outside the kitchen, the word Nora appears above Hope. Read the upper word.
+Assistant: Nora
+
+Human: Two doors lead off the landing. On the left is the school. On the right is the museum. Which way to the museum?
+Assistant: Turn right.
+
+Human: Rosa spoke quietly to Mel, then shouted to Pete across the road. Who was across the road?
+Assistant: Pete.
+
+Human: From Mel to Jules, a note arrived by hand. It read, 'Thank you for the basket.' Who was it addressed to?
+Assistant: Jules.
+
+Human: Near the station, the sailor wrote a song. The poet flew a kite. Which worker wrote a song?
+Assistant: The sailor.
+
+Human: In the studio, Nia found a cup. In the bakery, Nia found a candle. Where did Nia find the cup?
+Assistant: In the studio.
+
+Human: Ada spoke quietly to Kai, then shouted to Ren across the road. Who was across the road?
+Assistant: Ren.
+
+Human: Tam called the gold boat Sol and the violet boat Bea. What name did Tam give the violet boat?
+Assistant: Bea.
+
+Human: A stone lay beside a basket. Bea picked up the basket. Which object was picked up?
+Assistant: The basket.
+
+Human: On Monday, Enid mailed a postcard. On Friday, Enid wrote a song. On which day was it that Enid wrote a song?
+Assistant: Friday.
+
+Human: For the play, Nellie chose yellow curtains and gray lights. Name the color of the curtains.
+Assistant: Yellow.
+
+Human: For the play, Enid chose silver curtains and green lights. Name the color of the curtains.
+Assistant: Silver.
+
+Human: On Monday, Ravi sat by the window. On Friday, Ravi watered the beans. On which day was it that Ravi sat by the window?
+Assistant: Monday.
+
+Human: Kira planted a tree while Will picked the plums. Who planted a tree?
+Assistant: Kira.
+
+Human: For the play, Amir chose silver curtains and gray lights. Name the color of the curtains.
+Assistant: Silver.
+
+Human: Amir picked out a basket for Lucy. A new compass was a gift for Nora. Who was the basket for?
+Assistant: Lucy.
+
+Human: A book was beside the drawer, and a key was inside it. Where was the key in relation to the drawer?
+Assistant: Inside the drawer.
+
+Human: A blanket lay beside a key. Hugo picked up the key. Which object was left behind?
+Assistant: The blanket.
+
+Human: Near the harbor, the farmer played the piano. The sailor wrote a song. Which worker wrote a song?
+Assistant: The sailor.
+
+Human: Gus spoke quietly to Rosa, then shouted to Faye across the road. Who was across the road?
+Assistant: Faye.
+
+Human: Ada spoke quietly to Kai, then shouted to Ren across the road. Who did Ada speak to quietly?
+Assistant: Kai.
+
+Human: From Nell to Pete, a note arrived by hand. It read, 'Thank you for the bell.' Who wrote the note?
+Assistant: Nell.
+
+Human: On the journey out, Basil went by train. A ferry carried Basil home from the library. How did the traveler get home?
+Assistant: By ferry.
+
+Human: Jules sketched the garden. Amir painted the harbor. What did the sketch show?
+Assistant: The garden.
+
+Human: For the play, Bea chose orange curtains and gold lights. Name the color of the lights.
+Assistant: Gold.
+
+Human: Two doors lead off the landing. On the left is the workshop. On the right is the courtyard. Which way to the workshop?
+Assistant: Turn left.
+
+Human: Tam sketched the harbor. Clara painted the school. What did the painting show?
+Assistant: The school.
+
+Human: Bruno picked out a letter for Zane. A new blanket was a gift for Ren. Who was the letter for?
+Assistant: Zane.
+
+Human: On the sign outside the workshop, the word Tia appears above Tomas. Read the lower word.
+Assistant: Tomas
+
+Human: A brush was beside the backpack, and a book was inside it. Where was the brush in relation to the backpack?
+Assistant: Beside the backpack.
+
+Human: A brush was beside the backpack, and a book was inside it. Where was the book in relation to the backpack?
+Assistant: Inside the backpack.
+
+Human: Near the station, the sailor wrote a song. The poet flew a kite. Which worker flew a kite?
+Assistant: The poet.
+
+Human: Jay called the green boat Tam and the gold boat Bea. What name did Jay give the gold boat?
+Assistant: Bea.
+
+Human: Asha sketched the harbor. Marta painted the station. What did the painting show?
+Assistant: The station.
+
+Human: In the harbor, Leila found a compass. In the library, Leila found a cup. Where did Leila find the cup?
+Assistant: In the library.
+
+Human: The teacher asked Etta to invite Clara to dinner. Who should send the invitation?
+Assistant: Etta.
+
+Human: At the theater, Leila passed the blanket to Tomas. Who handed it over?
+Assistant: Leila.
+
+Human: Iris sketched the courtyard. Jay painted the bakery. What did the sketch show?
+Assistant: The courtyard.
+
+Human: In the garden, Pia found a photograph. In the school, Pia found a hat. Where did Pia find the hat?
+Assistant: In the school.
+
+Human: A rope lay beside a hat. Hope picked up the hat. Which object was picked up?
+Assistant: The hat.
+
+Human: Hugo picked out a shell for Felix. A new parcel was a gift for Diego. Who was the parcel for?
+Assistant: Diego.
+
+Human: Two doors lead off the landing. On the left is the courtyard. On the right is the bakery. Which way to the courtyard?
+Assistant: Turn left.
+
+Human: On the sign outside the bakery, the word Will appears above Ezra. Read the upper word.
+Assistant: Will
+
+Human: The painter asked Ren to invite Joel to dinner. Who should send the invitation?
+Assistant: Ren.
+
+Human: According to the town register, Lucy works as a cook and Enid works as a pilot. What is Lucy's job?
+Assistant: Cook.
+
+Human: From Clara to Vera, a note arrived by hand. It read, 'Thank you for the ticket.' Who was it addressed to?
+Assistant: Vera.
+
+Human: The teacher asked Etta to invite Clara to dinner. Who should receive it?
+Assistant: Clara.
+
+Human: Rosa spoke quietly to Mel, then shouted to Pete across the road. Who did Rosa speak to quietly?
+Assistant: Mel.
+
+Human: At the garden, Lena passed the mask to Tam. Who took it?
+Assistant: Tam.
+
+Human: Joel sketched the school. Vera painted the library. What did the painting show?
+Assistant: The library.
+
+Human: Two doors lead off the landing. On the left is the school. On the right is the museum. Which way to the school?
+Assistant: Turn left.
+
+Human: Asha wrapped the stone in black paper and the whistle in red paper. What color was the paper around the whistle?
+Assistant: Red.
+
+Human: Nia picked out a mirror for Fern. A new glove was a gift for Kira. Who was the mirror for?
+Assistant: Fern.
+
+Human: For the play, Pete chose orange curtains and gray lights. Name the color of the curtains.
+Assistant: Orange.
+
+Human: On the sign outside the station, the word Nellie appears above Fern. Read the upper word.
+Assistant: Nellie
+
+Human: Mae spoke quietly to Lena, then shouted to Diego across the road. Who did Mae speak to quietly?
+Assistant: Lena.
+
+Human: From Nell to Pete, a note arrived by hand. It read, 'Thank you for the bell.' Who was it addressed to?
+Assistant: Pete.
+
+Human: Nia picked out a mirror for Fern. A new glove was a gift for Kira. Who was the glove for?
+Assistant: Kira.
+
+Human: On Monday, Enid mailed a postcard. On Friday, Enid wrote a song. On which day was it that Enid mailed a postcard?
+Assistant: Monday.
+
+Human: At the garden, Lena passed the mask to Tam. Who handed it over?
+Assistant: Lena.
+
+Human: The poet asked Ravi to invite Joel to dinner. Who should receive it?
+Assistant: Joel.
+
+Human: In the harbor, Theo found a badge. In the bakery, Theo found a bell. Where did Theo find the badge?
+Assistant: In the harbor.
+
+Human: Two doors lead off the landing. On the left is the courtyard. On the right is the bakery. Which way to the bakery?
+Assistant: Turn right.
+
+Human: In the kitchen, Ren found a rope. In the courtyard, Ren found a book. Where did Ren find the rope?
+Assistant: In the kitchen.
+
+Human: For the play, Bea chose orange curtains and gold lights. Name the color of the curtains.
+Assistant: Orange.
+
+Human: Asha wrapped the candle in violet paper and the pencil in green paper. What color was the paper around the candle?
+Assistant: Violet.
+
+Human: From Wesley to Basil, a note arrived by hand. It read, 'Thank you for the stone.' Who was it addressed to?
+Assistant: Basil.
+
+Human: Two doors lead off the landing. On the left is the courtyard. On the right is the harbor. Which way to the harbor?
+Assistant: Turn right.
+
+Human: Bea brought a whistle and left a bell at home. What did Bea bring?
+Assistant: Whistle.
+
+Human: The cook asked Vera to invite Yara to dinner. Who should send the invitation?
+Assistant: Vera.
+
+Human: On Monday, Etta played the piano. On Friday, Etta folded the map. On which day was it that Etta played the piano?
+Assistant: Monday.
+
+Human: A candle was beside the drawer, and a postcard was inside it. Where was the postcard in relation to the drawer?
+Assistant: Inside the drawer.

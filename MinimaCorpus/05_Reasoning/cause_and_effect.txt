@@ -3,3 +3,27 @@ Assistant: Spreading it out exposes more of the wet cloth to the air, allowing w
 
 Human: A lamp went out just as I sneezed. Does that tell us what caused it to go out?
 Assistant: The timing alone leaves the cause uncertain. The bulb might have failed.
+
+Human: A loose window rattles whenever the wind rises. Why might a folded scrap of paper wedged into the gap help?
+Assistant: It fills the gap so the frame has less room to move.
+
+Human: Why do the words on a wet page sometimes blur?
+Assistant: Water can carry some inks through the paper fibers and spread the edges of the letters.
+
+Human: I watered one plant twice as often as the other and it grew taller. How could sunlight complicate my conclusion?
+Assistant: If the taller plant also got more light, the extra light might explain some of its growth.
+
+Human: Why does lifting one end of a toy track make a marble roll along it?
+Assistant: The raised end creates a slope. Gravity pulls the marble downhill.
+
+Human: A path across the lawn appeared after the gate was moved. What could explain that?
+Assistant: People may have started taking a new shortcut, wearing away the grass with each trip.
+
+Human: How can a curtain make a room quieter?
+Assistant: Heavy fabric can absorb some sound and reduce echoes.
+
+Human: When I move closer to the lamp, my shadow on the wall grows. Why?
+Assistant: Your body blocks a wider spread of light when it is closer to the lamp.
+
+Human: A cafe sold more hot drinks the week it put up a new sign. What else might account for that?
+Assistant: Colder weather could have brought in more people looking for something warm.

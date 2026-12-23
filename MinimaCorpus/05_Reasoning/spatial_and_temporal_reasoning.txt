@@ -3,3 +3,399 @@ Assistant: The tower.
 
 Human: The bell rang after the curtain rose but before the actors spoke. What happened between the curtain rising and the first speech?
 Assistant: The bell rang.
+
+Human: In a line of three, Samir is first and Ravi is in the middle. Where is Yara?
+Assistant: Last.
+
+Human: The courtyard stands north of the workshop. Which way from the workshop to the courtyard?
+Assistant: North.
+
+Human: The poet gave Nellie the lantern. Later Nellie passed it to Mel. Who had it last?
+Assistant: Mel.
+
+Human: Faye outran Diego, who outran Enid. Who was fastest?
+Assistant: Faye.
+
+Human: Fern walked into the museum. Is Fern inside it now?
+Assistant: Yes, inside.
+
+Human: Ren put a sock on the desk. Nora moved it to the harbor. Where was it at the end?
+Assistant: In the harbor.
+
+Human: Kit is older than Etta. Owen is younger than Etta. Who is youngest?
+Assistant: Owen.
+
+Human: In a line of three, Pia is first and Tia is in the middle. Where is Etta?
+Assistant: Last.
+
+Human: Bea put a hat on the desk. Ezra moved it to the library. Where was it at first?
+Assistant: On the desk.
+
+Human: Tam walked into the garden. Is Tam inside it now?
+Assistant: Yes, inside.
+
+Human: A notebook is in a cupboard inside the school. What holds it directly?
+Assistant: A cupboard.
+
+Human: Asha finished second. Amir finished just before Asha, and Gus just after. Who finished third?
+Assistant: Gus.
+
+Human: Fern walked out of the museum. Is Fern inside it now?
+Assistant: No, outside.
+
+Human: A towel is in a bucket inside the theater. Where is the container?
+Assistant: In the theater.
+
+Human: Wesley outran Will, who outran Leon. Who was fastest?
+Assistant: Wesley.
+
+Human: The gardener gave Enid the lantern. Later Enid passed it to Tam. Who held it between the two transfers?
+Assistant: Enid.
+
+Human: Kit is older than Etta. Owen is younger than Etta. Who is in the middle by age?
+Assistant: Etta.
+
+Human: In a line of three, Vera is first and Hugo is last. Where is Sol?
+Assistant: In the middle.
+
+Human: Tam walked out of the garden. Is Tam inside it now?
+Assistant: No, outside.
+
+Human: A pen is in a suitcase inside the studio. What holds it directly?
+Assistant: A suitcase.
+
+Human: In a line of three, Nell is first and Jules is in the middle. Where is June?
+Assistant: Last.
+
+Human: Pete put a glove on the desk. Samir moved it to the kitchen. Where was it at the end?
+Assistant: In the kitchen.
+
+Human: The courtyard opens at ten. Inez arrives at nine that morning. Is that before opening time?
+Assistant: Yes, an hour early.
+
+Human: Etta is older than Zane. Enid is younger than Zane. Who is in the middle by age?
+Assistant: Zane.
+
+Human: The library stands north of the bakery. Which way from the library to the bakery?
+Assistant: South.
+
+Human: Pete put a glove on the desk. Samir moved it to the kitchen. Where was it at first?
+Assistant: On the desk.
+
+Human: Marta put a mask on the desk. Pearl moved it to the garden. Where was it at the end?
+Assistant: In the garden.
+
+Human: Nellie walked out of the school. Is Nellie inside it now?
+Assistant: No, outside.
+
+Human: Tomas outran Iris, who outran Mae. Who was slowest?
+Assistant: Mae.
+
+Human: A rope is in a drawer inside the greenhouse. What holds it directly?
+Assistant: A drawer.
+
+Human: Pete finished second. Eve finished just before Pete, and Nellie just after. Who won?
+Assistant: Eve.
+
+Human: Leila is older than Diego. Iris is younger than Diego. Who is youngest?
+Assistant: Iris.
+
+Human: Marta put a photograph on the desk. Lucy moved it to the station. Where was it at first?
+Assistant: On the desk.
+
+Human: Hugo finished second. Bea finished just before Hugo, and Fern just after. Who won?
+Assistant: Bea.
+
+Human: Marta put a photograph on the desk. Lucy moved it to the station. Where was it at the end?
+Assistant: In the station.
+
+Human: The kitchen stands north of the museum. Which way from the museum to the kitchen?
+Assistant: North.
+
+Human: Hugo fed the hens before Owen rode a horse. Who acted first?
+Assistant: Hugo.
+
+Human: Leila is older than Diego. Iris is younger than Diego. Who is in the middle by age?
+Assistant: Diego.
+
+Human: Tam put a postcard on the desk. Will moved it to the harbor. Where was it at first?
+Assistant: On the desk.
+
+Human: In a line of three, Pia is first and Tia is last. Where is Etta?
+Assistant: In the middle.
+
+Human: The gardener gave Enid the lantern. Later Enid passed it to Tam. Who had it last?
+Assistant: Tam.
+
+Human: The station opens at ten. Bea arrives at nine that morning. Is that before opening time?
+Assistant: Yes, an hour early.
+
+Human: The bakery opens at ten. Joel arrives at eleven that morning. Is that before opening time?
+Assistant: No, an hour later.
+
+Human: In a line of three, Bea is first and Marta is last. Where is Samir?
+Assistant: In the middle.
+
+Human: In a line of three, Samir is first and Ravi is last. Where is Yara?
+Assistant: In the middle.
+
+Human: The kitchen stands north of the museum. Which way from the kitchen to the museum?
+Assistant: South.
+
+Human: Amir finished second. Pete finished just before Amir, and Asha just after. Who won?
+Assistant: Pete.
+
+Human: The greenhouse opens at ten. Pia arrives at nine that morning. Is that before opening time?
+Assistant: Yes, an hour early.
+
+Human: Hugo finished second. Bea finished just before Hugo, and Fern just after. Who finished third?
+Assistant: Fern.
+
+Human: The workshop stands north of the harbor. Which way from the harbor to the workshop?
+Assistant: North.
+
+Human: Tam is older than Fern. Nell is younger than Fern. Who is in the middle by age?
+Assistant: Fern.
+
+Human: Leo rode a horse before Inez played the piano. Who acted second?
+Assistant: Inez.
+
+Human: Sol finished second. Diego finished just before Sol, and Clara just after. Who finished third?
+Assistant: Clara.
+
+Human: The workshop stands north of the harbor. Which way from the workshop to the harbor?
+Assistant: South.
+
+Human: The courtyard opens at ten. Inez arrives at eleven that morning. Is that before opening time?
+Assistant: No, an hour later.
+
+Human: Wesley outran Will, who outran Leon. Who was slowest?
+Assistant: Leon.
+
+Human: The poet gave Nellie the lantern. Later Nellie passed it to Mel. Who held it between the two transfers?
+Assistant: Nellie.
+
+Human: The theater stands north of the garden. Which way from the garden to the theater?
+Assistant: North.
+
+Human: Sol finished second. Diego finished just before Sol, and Clara just after. Who won?
+Assistant: Diego.
+
+Human: Sol walked out of the museum. Is Sol inside it now?
+Assistant: No, outside.
+
+Human: Vera bought a ticket before Pete planted a tree. Who acted second?
+Assistant: Pete.
+
+Human: Samir played the piano before Etta lit the lamp. Who acted second?
+Assistant: Etta.
+
+Human: The baker gave Dario the letter. Later Dario passed it to Rosa. Who held it between the two transfers?
+Assistant: Dario.
+
+Human: In a line of three, Kira is first and Jules is last. Where is Otto?
+Assistant: In the middle.
+
+Human: A towel is in a bucket inside the theater. What holds it directly?
+Assistant: A bucket.
+
+Human: Pete finished second. Eve finished just before Pete, and Nellie just after. Who finished third?
+Assistant: Nellie.
+
+Human: Tam put a postcard on the desk. Will moved it to the harbor. Where was it at the end?
+Assistant: In the harbor.
+
+Human: Hugo fed the hens before Owen rode a horse. Who acted second?
+Assistant: Owen.
+
+Human: Faye outran Diego, who outran Enid. Who was slowest?
+Assistant: Enid.
+
+Human: Ezra walked out of the library. Is Ezra inside it now?
+Assistant: No, outside.
+
+Human: Leo rode a horse before Inez played the piano. Who acted first?
+Assistant: Leo.
+
+Human: Bea put a hat on the desk. Ezra moved it to the library. Where was it at the end?
+Assistant: In the library.
+
+Human: Diego outran Etta, who outran Yara. Who was slowest?
+Assistant: Yara.
+
+Human: Inez outran Ezra, who outran Dario. Who was slowest?
+Assistant: Dario.
+
+Human: A mask is in a drawer inside the bakery. What holds it directly?
+Assistant: A drawer.
+
+Human: The garden stands north of the library. Which way from the library to the garden?
+Assistant: North.
+
+Human: The library stands north of the bakery. Which way from the bakery to the library?
+Assistant: North.
+
+Human: The nurse gave Felix the letter. Later Felix passed it to Diego. Who held it between the two transfers?
+Assistant: Felix.
+
+Human: Alma finished second. Etta finished just before Alma, and Mae just after. Who won?
+Assistant: Etta.
+
+Human: The baker gave Dario the letter. Later Dario passed it to Rosa. Who had it last?
+Assistant: Rosa.
+
+Human: The carpenter gave Kai the pen. Later Kai passed it to Jules. Who had it last?
+Assistant: Jules.
+
+Human: The bakery opens at ten. Joel arrives at nine that morning. Is that before opening time?
+Assistant: Yes, an hour early.
+
+Human: The kitchen opens at ten. Kira arrives at eleven that morning. Is that before opening time?
+Assistant: No, an hour later.
+
+Human: Alma finished second. Etta finished just before Alma, and Mae just after. Who finished third?
+Assistant: Mae.
+
+Human: Tomas outran Iris, who outran Mae. Who was fastest?
+Assistant: Tomas.
+
+Human: The greenhouse opens at ten. Pia arrives at eleven that morning. Is that before opening time?
+Assistant: No, an hour later.
+
+Human: The station opens at ten. Bea arrives at eleven that morning. Is that before opening time?
+Assistant: No, an hour later.
+
+Human: Nellie walked into the school. Is Nellie inside it now?
+Assistant: Yes, inside.
+
+Human: The potter gave Etta the mug. Later Etta passed it to Pete. Who had it last?
+Assistant: Pete.
+
+Human: Kira outran Hope, who outran Gus. Who was fastest?
+Assistant: Kira.
+
+Human: In a line of three, Vera is first and Hugo is in the middle. Where is Sol?
+Assistant: Last.
+
+Human: Tam is older than Fern. Nell is younger than Fern. Who is youngest?
+Assistant: Nell.
+
+Human: Ezra walked into the library. Is Ezra inside it now?
+Assistant: Yes, inside.
+
+Human: Nia is older than Leila. Hope is younger than Leila. Who is in the middle by age?
+Assistant: Leila.
+
+Human: Ren put a sock on the desk. Nora moved it to the harbor. Where was it at first?
+Assistant: On the desk.
+
+Human: Ada walked out of the harbor. Is Ada inside it now?
+Assistant: No, outside.
+
+Human: Diego outran Etta, who outran Yara. Who was fastest?
+Assistant: Diego.
+
+Human: Kira outran Hope, who outran Gus. Who was slowest?
+Assistant: Gus.
+
+Human: The courtyard stands north of the workshop. Which way from the courtyard to the workshop?
+Assistant: South.
+
+Human: Leon built the shelf before Finch boarded the ferry. Who acted first?
+Assistant: Leon.
+
+Human: A map is in a suitcase inside the workshop. What holds it directly?
+Assistant: A suitcase.
+
+Human: In a line of three, Kira is first and Jules is in the middle. Where is Otto?
+Assistant: Last.
+
+Human: The harbor opens at ten. Amir arrives at eleven that morning. Is that before opening time?
+Assistant: No, an hour later.
+
+Human: A rope is in a drawer inside the greenhouse. Where is the container?
+Assistant: In the greenhouse.
+
+Human: June is older than Kira. Hope is younger than Kira. Who is in the middle by age?
+Assistant: Kira.
+
+Human: Etta is older than Zane. Enid is younger than Zane. Who is youngest?
+Assistant: Enid.
+
+Human: The theater stands north of the garden. Which way from the theater to the garden?
+Assistant: South.
+
+Human: In a line of three, Nell is first and Jules is last. Where is June?
+Assistant: In the middle.
+
+Human: A map is in a suitcase inside the workshop. Where is the container?
+Assistant: In the workshop.
+
+Human: Ada walked into the harbor. Is Ada inside it now?
+Assistant: Yes, inside.
+
+Human: Leon built the shelf before Finch boarded the ferry. Who acted second?
+Assistant: Finch.
+
+Human: Nia is older than Leila. Hope is younger than Leila. Who is youngest?
+Assistant: Hope.
+
+Human: Amir finished second. Pete finished just before Amir, and Asha just after. Who finished third?
+Assistant: Asha.
+
+Human: The kitchen opens at ten. Kira arrives at nine that morning. Is that before opening time?
+Assistant: Yes, an hour early.
+
+Human: A pen is in a suitcase inside the studio. Where is the container?
+Assistant: In the studio.
+
+Human: Vera bought a ticket before Pete planted a tree. Who acted first?
+Assistant: Vera.
+
+Human: The carpenter gave Kai the pen. Later Kai passed it to Jules. Who held it between the two transfers?
+Assistant: Kai.
+
+Human: Samir played the piano before Etta lit the lamp. Who acted first?
+Assistant: Samir.
+
+Human: Leila hung up the washing before Jay picked the plums. Who acted second?
+Assistant: Jay.
+
+Human: A mask is in a drawer inside the bakery. Where is the container?
+Assistant: In the bakery.
+
+Human: Inez outran Ezra, who outran Dario. Who was fastest?
+Assistant: Inez.
+
+Human: The harbor opens at ten. Amir arrives at nine that morning. Is that before opening time?
+Assistant: Yes, an hour early.
+
+Human: Asha finished second. Amir finished just before Asha, and Gus just after. Who won?
+Assistant: Amir.
+
+Human: The potter gave Etta the mug. Later Etta passed it to Pete. Who held it between the two transfers?
+Assistant: Etta.
+
+Human: Sol walked into the museum. Is Sol inside it now?
+Assistant: Yes, inside.
+
+Human: The nurse gave Felix the letter. Later Felix passed it to Diego. Who had it last?
+Assistant: Diego.
+
+Human: Leila hung up the washing before Jay picked the plums. Who acted first?
+Assistant: Leila.
+
+Human: June is older than Kira. Hope is younger than Kira. Who is youngest?
+Assistant: Hope.
+
+Human: Marta put a mask on the desk. Pearl moved it to the garden. Where was it at first?
+Assistant: On the desk.
+
+Human: A notebook is in a cupboard inside the school. Where is the container?
+Assistant: In the school.
+
+Human: In a line of three, Bea is first and Marta is in the middle. Where is Samir?
+Assistant: Last.
+
+Human: The garden stands north of the library. Which way from the garden to the library?
+Assistant: South.

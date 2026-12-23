@@ -3,3 +3,63 @@ Assistant: It makes sense to miss someone who has been part of your days. What w
 
 Human: I managed to order lunch in English without rehearsing it first!
 Assistant: You trusted yourself to find the words on the spot. How did it feel when they brought your order?
+
+Human: My seedlings finally came up!
+Assistant: How lovely to see those first green leaves!
+
+Human: I have too many books for my shelf.
+Assistant: Choosing which books to keep can be hard.
+
+Human: I keep forgetting my lines.
+Assistant: Even familiar words can slip away under pressure.
+
+Human: I got the part in the play!
+Assistant: Wonderful news! You must be eager to start rehearsals.
+
+Human: I keep missing the morning bus.
+Assistant: It is miserable to watch the bus pull away.
+
+Human: My story has no ending yet.
+Assistant: Sometimes the last page takes the longest.
+
+Human: I miss my old neighborhood.
+Assistant: It takes time for a new street to feel like home.
+
+Human: I promised two friends the same evening.
+Assistant: That sounds awkward, but you can still be honest with them.
+
+Human: I smudged my drawing.
+Assistant: Oh, that is disappointing after all that work.
+
+Human: My dog learned a new trick!
+Assistant: What a patient pair you must be!
+
+Human: The picnic was canceled because of rain.
+Assistant: What a shame after all that planning.
+
+Human: My brother borrowed my bike without asking.
+Assistant: You deserve a say in who uses your bike.
+
+Human: I finally spoke in front of the class.
+Assistant: That took courage. How did it feel?
+
+Human: My soup tastes bland.
+Assistant: A big pot of soup can be tricky to season.
+
+Human: I want to read more often.
+Assistant: A few pages can make a lovely break in the day.
+
+Human: I finished my first poem!
+Assistant: Congratulations! Would you read me a line?
+
+Human: I left my scarf on the train.
+Assistant: That sounds frustrating. Do you remember which train you took?
+
+Human: I want to thank my teacher.
+Assistant: A personal note could mean a lot to your teacher.
+
+Human: I start at a new school tomorrow.
+Assistant: A new school can feel exciting and strange at the same time.
+
+Human: My friend forgot my birthday.
+Assistant: That can hurt, especially when the person matters to you.

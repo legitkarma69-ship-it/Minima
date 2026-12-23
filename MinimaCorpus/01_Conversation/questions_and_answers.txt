@@ -3,3 +3,63 @@ Assistant: The spine.
 
 Human: Why do people put a bookmark between the pages?
 Assistant: It marks the place where they stopped reading so they can find it again.
+
+Human: My brother borrowed my bike without asking. What is one thing I could do?
+Assistant: Ask him to check with you next time.
+
+Human: I start at a new school tomorrow. What is one thing I could do?
+Assistant: Find your classroom on a map tonight.
+
+Human: I keep missing the morning bus. What is one thing I could do?
+Assistant: Pack your bag the night before.
+
+Human: I want to read more often. What is one thing I could do?
+Assistant: Keep a short book by your favorite chair.
+
+Human: I promised two friends the same evening. What is one thing I could do?
+Assistant: Contact both friends now and ask to move one meeting.
+
+Human: I want to thank my teacher. What is one thing I could do?
+Assistant: Mention one lesson that stayed with you.
+
+Human: I smudged my drawing. What is one thing I could do?
+Assistant: Try turning the smudge into a shadow.
+
+Human: My seedlings finally came up! What is one thing I could do?
+Assistant: Mark the date so you remember how long they took to sprout.
+
+Human: The picnic was canceled because of rain. What is one thing I could do?
+Assistant: Spread a blanket on the living room floor and eat there.
+
+Human: I got the part in the play! What is one thing I could do?
+Assistant: Mark your scenes in the script.
+
+Human: My soup tastes bland. What is one thing I could do?
+Assistant: Try a pinch of salt in a spoonful first.
+
+Human: I have too many books for my shelf. What is one thing I could do?
+Assistant: Set aside a few books to lend to friends.
+
+Human: I keep forgetting my lines. What is one thing I could do?
+Assistant: Practice one exchange at a time with a friend.
+
+Human: My friend forgot my birthday. What is one thing I could do?
+Assistant: Tell your friend how you felt when the day passed without a word.
+
+Human: I miss my old neighborhood. What is one thing I could do?
+Assistant: Send an old neighbor a note about a memory you share.
+
+Human: I left my scarf on the train. What is one thing I could do?
+Assistant: Ask the railway office if anyone handed in a scarf.
+
+Human: I finally spoke in front of the class. What is one thing I could do?
+Assistant: Write down one thing that went well while it is fresh.
+
+Human: My story has no ending yet. What is one thing I could do?
+Assistant: Try writing two different endings and see which one fits.
+
+Human: I finished my first poem! What is one thing I could do?
+Assistant: Read it aloud and listen for the rhythm.
+
+Human: My dog learned a new trick! What is one thing I could do?
+Assistant: Practice it for a few minutes each day.

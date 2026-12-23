@@ -3,3 +3,303 @@ Assistant: Are the children playing outside?
 
 Human: Make the subject plural and adjust the verb. The mouse hides under the cupboard.
 Assistant: The mice hide under the cupboard.
+
+Human: What happened yesterday? Rewrite this in the past. Nora will lose a glove.
+Assistant: Nora lost a glove.
+
+Human: Change this to the past tense. Leila will stand near the window.
+Assistant: Leila stood near the window.
+
+Human: What happened yesterday? Rewrite this in the past. Joel will keep a diary.
+Assistant: Joel kept a diary.
+
+Human: Copy just the last word without punctuation. A hundred voices braided the air.
+Assistant: air
+
+Human: Put this in the future using "will". Yara stood near the window.
+Assistant: Yara will stand near the window.
+
+Human: Change this to the past tense. Ren will write a letter.
+Assistant: Ren wrote a letter.
+
+Human: What happened yesterday? Rewrite this in the past. Lucy will swim across the pool.
+Assistant: Lucy swam across the pool.
+
+Human: What happened yesterday? Rewrite this in the past. Pearl will draw a horse.
+Assistant: Pearl drew a horse.
+
+Human: Wesley slept under the stars. Say this as a future event with "will".
+Assistant: Wesley will sleep under the stars.
+
+Human: Samir left the village. Say this as a future event with "will".
+Assistant: Samir will leave the village.
+
+Human: Change this to the past tense. Bruno will bring fresh bread.
+Assistant: Bruno brought fresh bread.
+
+Human: Change this to the past tense. Will will run around the field.
+Assistant: Will ran around the field.
+
+Human: Put this in the future using "will". Hugo grew tomatoes.
+Assistant: Hugo will grow tomatoes.
+
+Human: Change this to the past tense. Hugo will ride a bicycle.
+Assistant: Hugo rode a bicycle.
+
+Human: Ravi taught a song. Say this as a future event with "will".
+Assistant: Ravi will teach a song.
+
+Human: What happened yesterday? Rewrite this in the past. Faye will buy a new coat.
+Assistant: Faye bought a new coat.
+
+Human: What happened yesterday? Rewrite this in the past. Pearl will break a record.
+Assistant: Pearl broke a record.
+
+Human: Change this to the past tense. Nora will sit beside the fire.
+Assistant: Nora sat beside the fire.
+
+Human: What happened yesterday? Rewrite this in the past. Marta will sell a painting.
+Assistant: Marta sold a painting.
+
+Human: Copy just the last word without punctuation. A second room lived behind the glass.
+Assistant: glass
+
+Human: Change this to the past tense. Ren will speak with the captain.
+Assistant: Ren spoke with the captain.
+
+Human: Change this to the past tense. Tam will sing a lullaby.
+Assistant: Tam sang a lullaby.
+
+Human: What happened yesterday? Rewrite this in the past. Zane will win the race.
+Assistant: Zane won the race.
+
+Human: Copy just the last word without punctuation. A silver thread stitched the fields together.
+Assistant: together
+
+Human: Put this in the future using "will". Iris wore a straw hat.
+Assistant: Iris will wear a straw hat.
+
+Human: Change this to the past tense. Kira will choose a blue ribbon.
+Assistant: Kira chose a blue ribbon.
+
+Human: Change this to the past tense. Amir will hold the door open.
+Assistant: Amir held the door open.
+
+Human: Copy just the last word without punctuation. The garden pulled a white sheet over its knees.
+Assistant: knees
+
+Human: Change this to the past tense. Yara will feed the rabbits.
+Assistant: Yara fed the rabbits.
+
+Human: Leon brought fresh bread. Say this as a future event with "will".
+Assistant: Leon will bring fresh bread.
+
+Human: What happened yesterday? Rewrite this in the past. Lucy will throw a stone.
+Assistant: Lucy threw a stone.
+
+Human: Put this in the future using "will". Marta sat beside the fire.
+Assistant: Marta will sit beside the fire.
+
+Human: Etta bought a new coat. Say this as a future event with "will".
+Assistant: Etta will buy a new coat.
+
+Human: Lucy spoke with the captain. Say this as a future event with "will".
+Assistant: Lucy will speak with the captain.
+
+Human: Change this to the past tense. Vera will teach a song.
+Assistant: Vera taught a song.
+
+Human: Vera rode a bicycle. Say this as a future event with "will".
+Assistant: Vera will ride a bicycle.
+
+Human: Change this to the past tense. Kira will make a wooden toy.
+Assistant: Kira made a wooden toy.
+
+Human: Change this to the past tense. Leon will sleep under the stars.
+Assistant: Leon slept under the stars.
+
+Human: Copy just the last word without punctuation. A folded voice waited in my coat.
+Assistant: coat
+
+Human: Put this in the future using "will". Mae swam across the pool.
+Assistant: Mae will swim across the pool.
+
+Human: What happened yesterday? Rewrite this in the past. Lena will grow tomatoes.
+Assistant: Lena grew tomatoes.
+
+Human: Put this in the future using "will". Owen fed the rabbits.
+Assistant: Owen will feed the rabbits.
+
+Human: Change this to the past tense. Rosa will give a speech.
+Assistant: Rosa gave a speech.
+
+Human: Change this to the past tense. Asha will wear a straw hat.
+Assistant: Asha wore a straw hat.
+
+Human: Copy just the last word without punctuation. Fog took the houses away one roof at a time.
+Assistant: time
+
+Human: Gus woke the children. Say this as a future event with "will".
+Assistant: Gus will wake the children.
+
+Human: Tomas kept a diary. Say this as a future event with "will".
+Assistant: Tomas will keep a diary.
+
+Human: Mae chose a blue ribbon. Say this as a future event with "will".
+Assistant: Mae will choose a blue ribbon.
+
+Human: Copy just the last word without punctuation. A forest of stories stood shoulder to shoulder.
+Assistant: shoulder
+
+Human: What happened yesterday? Rewrite this in the past. Finch will see a rainbow.
+Assistant: Finch saw a rainbow.
+
+Human: Change this to the past tense. Theo will wake the children.
+Assistant: Theo woke the children.
+
+Human: Otto ran around the field. Say this as a future event with "will".
+Assistant: Otto will run around the field.
+
+Human: Otto drew a horse. Say this as a future event with "will".
+Assistant: Otto will draw a horse.
+
+Human: Put this in the future using "will". Clara sang a lullaby.
+Assistant: Clara will sing a lullaby.
+
+Human: Put this in the future using "will". Dario caught the last bus.
+Assistant: Dario will catch the last bus.
+
+Human: Put this in the future using "will". Jules made a wooden toy.
+Assistant: Jules will make a wooden toy.
+
+Human: Change this to the past tense. Fern will drink a glass of water.
+Assistant: Fern drank a glass of water.
+
+Human: Otto threw a stone. Say this as a future event with "will".
+Assistant: Otto will throw a stone.
+
+Human: Put this in the future using "will". Pia met the new teacher.
+Assistant: Pia will meet the new teacher.
+
+Human: Change this to the past tense. Enid will build a small bridge.
+Assistant: Enid built a small bridge.
+
+Human: Pia sent a message. Say this as a future event with "will".
+Assistant: Pia will send a message.
+
+Human: Copy just the last word without punctuation. Boats slept on their long ropes.
+Assistant: ropes
+
+Human: Copy just the last word without punctuation. The sun left a red scarf on the hill.
+Assistant: hill
+
+Human: Put this in the future using "will". Lucy won the race.
+Assistant: Lucy will win the race.
+
+Human: Put this in the future using "will". Zane wrote a letter.
+Assistant: Zane will write a letter.
+
+Human: Leon flew a paper kite. Say this as a future event with "will".
+Assistant: Leon will fly a paper kite.
+
+Human: Copy just the last word without punctuation. The meadow lit a thousand yellow lamps.
+Assistant: lamps
+
+Human: Copy just the last word without punctuation. Autumn paid the pavement in copper coins.
+Assistant: coins
+
+Human: Copy just the last word without punctuation. One bright eye searched the sea all night.
+Assistant: night
+
+Human: Nia gave a speech. Say this as a future event with "will".
+Assistant: Nia will give a speech.
+
+Human: Copy just the last word without punctuation. The clock chewed the afternoon into crumbs.
+Assistant: crumbs
+
+Human: Put this in the future using "will". Pearl sold a painting.
+Assistant: Pearl will sell a painting.
+
+Human: Copy just the last word without punctuation. Rain tapped a little tune on the tin roof.
+Assistant: roof
+
+Human: What happened yesterday? Rewrite this in the past. Will will hear the news.
+Assistant: Will heard the news.
+
+Human: Copy just the last word without punctuation. The road wore a trembling coat of glass.
+Assistant: glass
+
+Human: Change this to the past tense. Pete will fly a paper kite.
+Assistant: Pete flew a paper kite.
+
+Human: Tomas held the door open. Say this as a future event with "will".
+Assistant: Tomas will hold the door open.
+
+Human: Copy just the last word without punctuation. A curl of smoke purred beside the stove.
+Assistant: stove
+
+Human: Change this to the past tense. Leila will send a message.
+Assistant: Leila sent a message.
+
+Human: Put this in the future using "will". Lucy broke a record.
+Assistant: Lucy will break a record.
+
+Human: Dario saw a rainbow. Say this as a future event with "will".
+Assistant: Dario will see a rainbow.
+
+Human: Copy just the last word without punctuation. A whistle drew a line across the dark.
+Assistant: dark
+
+Human: Change this to the past tense. Ezra will tell a joke.
+Assistant: Ezra told a joke.
+
+Human: What happened yesterday? Rewrite this in the past. Jules will take a short walk.
+Assistant: Jules took a short walk.
+
+Human: Nellie lost a glove. Say this as a future event with "will".
+Assistant: Nellie will lose a glove.
+
+Human: Asha heard the news. Say this as a future event with "will".
+Assistant: Asha will hear the news.
+
+Human: Change this to the past tense. Finch will meet the new teacher.
+Assistant: Finch met the new teacher.
+
+Human: Copy just the last word without punctuation. The stairs kept the sound of old footsteps.
+Assistant: footsteps
+
+Human: Copy just the last word without punctuation. A small gold dancer leaned toward the door.
+Assistant: door
+
+Human: What happened yesterday? Rewrite this in the past. Inez will find a quiet spot.
+Assistant: Inez found a quiet spot.
+
+Human: Copy just the last word without punctuation. The lake held a coin no hand could lift.
+Assistant: lift
+
+Human: Put this in the future using "will". Kai drank a glass of water.
+Assistant: Kai will drink a glass of water.
+
+Human: Dario took a short walk. Say this as a future event with "will".
+Assistant: Dario will take a short walk.
+
+Human: Nell hid a small box. Say this as a future event with "will".
+Assistant: Nell will hide a small box.
+
+Human: Put this in the future using "will". Iris told a joke.
+Assistant: Iris will tell a joke.
+
+Human: Felix built a small bridge. Say this as a future event with "will".
+Assistant: Felix will build a small bridge.
+
+Human: Change this to the past tense. Vera will hide a small box.
+Assistant: Vera hid a small box.
+
+Human: What happened yesterday? Rewrite this in the past. Otto will leave the village.
+Assistant: Otto left the village.
+
+Human: Change this to the past tense. Bea will catch the last bus.
+Assistant: Bea caught the last bus.
+
+Human: Put this in the future using "will". Eve found a quiet spot.
+Assistant: Eve will find a quiet spot.

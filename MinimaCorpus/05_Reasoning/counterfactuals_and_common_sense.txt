@@ -3,3 +3,27 @@ Assistant: The case would probably have stayed closed.
 
 Human: You need to carry loose marbles across a room. Would a tray with a rim or a flat board work better?
 Assistant: A tray with a rim would help keep the marbles from rolling off.
+
+Human: If both sides of a bridge ended on the same bank of a wide river, would crossing it get me to the opposite bank?
+Assistant: You would end up back on the same side of the river.
+
+Human: Imagine that books had no page numbers. How could I tell you where to find a sentence?
+Assistant: Give me the chapter title and a few words from the start of the paragraph.
+
+Human: If the handles of a basket broke on the way home, how could I still carry it?
+Assistant: Hold it underneath with both hands, provided it is light enough.
+
+Human: I want to save a seat for a friend. Should I leave my wallet on it?
+Assistant: Keep your wallet with you. You could ask someone nearby to help save the seat.
+
+Human: If the wind changed direction, what might happen to a flag flying freely from a pole?
+Assistant: It would swing around to trail downwind.
+
+Human: If I turn a sealed jar upside down, will the label on the outside fall into the jam?
+Assistant: The glass keeps the label outside the jar whichever way you turn it.
+
+Human: Which would help more in finding a dropped earring on a dark carpet, a louder radio or a flashlight?
+Assistant: A flashlight. A beam held low can make the earring shine or cast a shadow.
+
+Human: How could two people read a single newspaper at the same time if they want different sections?
+Assistant: Separate the sections and give each reader the one they want.

@@ -3,3 +3,243 @@ Assistant: The outer covering of a tree.
 
 Human: What does "bark" mean in "I heard a sharp bark from the yard"?
 Assistant: A short, sharp sound like the one a dog makes.
+
+Human: Use "tale" in a sentence.
+Assistant: We heard a tale about a talking fox.
+
+Human: Give me an example of how to use "rare".
+Assistant: We saw a rare bird on the shore.
+
+Human: In this sentence, what is meant by "weary"? Two weary travelers sat on the steps.
+Assistant: In need of rest.
+
+Human: Use "hide" in a sentence.
+Assistant: Tall ferns hide the entrance to the cave.
+
+Human: In this sentence, what is meant by "eager"? My brother was eager to try the new swing.
+Assistant: Very willing or excited to do something.
+
+Human: Use "task" in a sentence.
+Assistant: My first task was to clean the brushes.
+
+Human: It was a bold plan for a first attempt. Explain the word "bold".
+Assistant: Willing to take a risk.
+
+Human: What does "task" mean here? My first task was to clean the brushes.
+Assistant: A piece of work to do.
+
+Human: The scent of bread filled the room. Explain the word "scent".
+Assistant: An odor that can be noticed.
+
+Human: What does "edge" mean here? A gold line ran around the edge of the plate.
+Assistant: The outer boundary of something.
+
+Human: Use "begin" in a sentence.
+Assistant: Our lessons begin after breakfast.
+
+Human: What does "vacant" mean here? One vacant seat remained near the stage.
+Assistant: Available because nobody is using it.
+
+Human: We need a sturdy chair for the porch. Explain the word "sturdy".
+Assistant: Solid and unlikely to break.
+
+Human: Give me an example of how to use "dull".
+Assistant: A dull blade tore the paper.
+
+Human: Use "calm" in a sentence.
+Assistant: The calm water reflected every cloud.
+
+Human: Give me an example of how to use "gift".
+Assistant: I left a gift on her desk.
+
+Human: We stood silent while the deer passed. Explain the word "silent".
+Assistant: Making no sound.
+
+Human: In this sentence, what is meant by "dull"? A dull blade tore the paper.
+Assistant: Without a sharp edge.
+
+Human: After a brief pause, the music began again. Explain the word "brief".
+Assistant: Lasting only a little while.
+
+Human: In this sentence, what is meant by "faint"? A faint light shone under the door.
+Assistant: Barely noticeable.
+
+Human: Give me an example of how to use "rough".
+Assistant: A rough road led to the farm.
+
+Human: Use "guard" in a sentence.
+Assistant: Two dogs guard the flock at night.
+
+Human: Use "wander" in a sentence.
+Assistant: We often wander through the old market.
+
+Human: Give me an example of how to use "vast".
+Assistant: A vast plain stretched to the horizon.
+
+Human: Give me an example of how to use "narrow".
+Assistant: A narrow strip of sand divided the ponds.
+
+Human: Use "weary" in a sentence.
+Assistant: Two weary travelers sat on the steps.
+
+Human: A winding path leads into the woods. Explain the word "path".
+Assistant: A route people can follow on foot.
+
+Human: Give me an example of how to use "notice".
+Assistant: Did you notice the footprints by the well?
+
+Human: In this sentence, what is meant by "begin"? Our lessons begin after breakfast.
+Assistant: To take the first step in an activity.
+
+Human: What does "reply" mean here? His reply arrived by post.
+Assistant: A response to a question or message.
+
+Human: In this sentence, what is meant by "guard"? Two dogs guard the flock at night.
+Assistant: To keep something safe.
+
+Human: In this sentence, what is meant by "hide"? Tall ferns hide the entrance to the cave.
+Assistant: To keep something out of sight.
+
+Human: Give me an example of how to use "edge".
+Assistant: A gold line ran around the edge of the plate.
+
+Human: Write one sentence containing the word center.
+Assistant: A fountain stood in the center of the square.
+
+Human: In this sentence, what is meant by "carry"? Please carry this parcel upstairs.
+Assistant: To take something from one place to another.
+
+Human: Give me an example of how to use "gather".
+Assistant: We gather fallen apples in a basket.
+
+Human: Write one sentence containing the word bright.
+Assistant: She chose a bright shade of green.
+
+Human: Use "path" in a sentence.
+Assistant: A winding path leads into the woods.
+
+Human: Use "carry" in a sentence.
+Assistant: Please carry this parcel upstairs.
+
+Human: What does "rare" mean here? We saw a rare bird on the shore.
+Assistant: Seldom seen or found.
+
+Human: A gentle touch woke the kitten. Explain the word "gentle".
+Assistant: Light and careful.
+
+Human: Write one sentence containing the word silent.
+Assistant: We stood silent while the deer passed.
+
+Human: What does "wander" mean here? We often wander through the old market.
+Assistant: To move around without a fixed destination.
+
+Human: Write one sentence containing the word goal.
+Assistant: Our goal is to finish the boat by June.
+
+Human: Give me an example of how to use "scent".
+Assistant: The scent of bread filled the room.
+
+Human: Write one sentence containing the word gentle.
+Assistant: A gentle touch woke the kitten.
+
+Human: What does "swift" mean here? One swift movement sent the ball across the court.
+Assistant: Moving very fast.
+
+Human: What does "calm" mean here? The calm water reflected every cloud.
+Assistant: Free from strong movement.
+
+Human: Write one sentence containing the word odd.
+Assistant: An odd noise came from the empty room.
+
+Human: A vast plain stretched to the horizon. Explain the word "vast".
+Assistant: Extremely large.
+
+Human: What does "choose" mean here? Please choose a card from the pile.
+Assistant: To select one option.
+
+Human: A rough road led to the farm. Explain the word "rough".
+Assistant: Having a surface with bumps.
+
+Human: Did you notice the footprints by the well? Explain the word "notice".
+Assistant: To become aware of something.
+
+Human: Use "faint" in a sentence.
+Assistant: A faint light shone under the door.
+
+Human: What does "odd" mean here? An odd noise came from the empty room.
+Assistant: Unusual or unexpected.
+
+Human: Use "reply" in a sentence.
+Assistant: His reply arrived by post.
+
+Human: Give me an example of how to use "neat".
+Assistant: I keep a neat stack of paper in my desk.
+
+Human: What does "mistake" mean here? One small mistake changed the meaning.
+Assistant: Something done incorrectly.
+
+Human: Our goal is to finish the boat by June. Explain the word "goal".
+Assistant: Something a person hopes to achieve.
+
+Human: Use "mistake" in a sentence.
+Assistant: One small mistake changed the meaning.
+
+Human: Write one sentence containing the word brief.
+Assistant: After a brief pause, the music began again.
+
+Human: Write one sentence containing the word bold.
+Assistant: It was a bold plan for a first attempt.
+
+Human: In this sentence, what is meant by "narrow"? A narrow strip of sand divided the ponds.
+Assistant: Small in width.
+
+Human: Use "choose" in a sentence.
+Assistant: Please choose a card from the pile.
+
+Human: I keep a neat stack of paper in my desk. Explain the word "neat".
+Assistant: Arranged with care.
+
+Human: Use "sturdy" in a sentence.
+Assistant: We need a sturdy chair for the porch.
+
+Human: What does "bright" mean here? She chose a bright shade of green.
+Assistant: Strong and clear in color.
+
+Human: We gather fallen apples in a basket. Explain the word "gather".
+Assistant: To bring things together.
+
+Human: Give me an example of how to use "damp".
+Assistant: My damp socks hung by the stove.
+
+Human: Give me an example of how to use "swift".
+Assistant: One swift movement sent the ball across the court.
+
+Human: In this sentence, what is meant by "damp"? My damp socks hung by the stove.
+Assistant: A little wet.
+
+Human: What does "lift" mean here? Can you lift the lid a little?
+Assistant: To move something upward.
+
+Human: What does "tale" mean here? We heard a tale about a talking fox.
+Assistant: An account of events, real or imagined.
+
+Human: Write one sentence containing the word repair.
+Assistant: Can you repair the torn sail?
+
+Human: Give me an example of how to use "vacant".
+Assistant: One vacant seat remained near the stage.
+
+Human: In this sentence, what is meant by "center"? A fountain stood in the center of the square.
+Assistant: The part equally far from the sides.
+
+Human: I left a gift on her desk. Explain the word "gift".
+Assistant: Something freely given to another person.
+
+Human: What does "repair" mean here? Can you repair the torn sail?
+Assistant: To make something work again.
+
+Human: Write one sentence containing the word eager.
+Assistant: My brother was eager to try the new swing.
+
+Human: Use "lift" in a sentence.
+Assistant: Can you lift the lid a little?

@@ -4,9 +4,15 @@ This is the starter collection. The [catalog](catalog.csv) lists the 30 English 
 
 ## Using the collection
 
-The library is separate from the default data folder. Nothing here is automatically selected. The initial examples are for reviewing the format and testing imports. They are too few to train a model or estimate quality.
+The library is separate from the default data folder. Nothing here is automatically selected. The first expansion is a small pilot for testing imports and behavior. Its subject proportions are provisional.
 
-The starter files passed an isolated import and training smoke test with a 280-token vocabulary, maximum context 512 and sequence length 8. At 32 tokens the validation partitions were too small. Expand the texts before using normal training presets. Keep your existing settings and checkpoint for real runs.
+## First expansion toward V0.1
+
+The first expansion contains 154,266 UTF-8 bytes with LF line endings. All 12 pretraining files were accepted together with a 280-token vocabulary, maximum context 512 and sequence length 32 on a disposable model. Larger vocabularies or longer sequences may still leave too little validation text. Check the engine log for skipped sources.
+
+The 18 supervised files contain 1,084 questions including the previous Minima-English-1000 collection. Avoid loading that standalone file alongside these texts. Some exercises deliberately vary just one detail. Similar questions can cross the automatic validation split, so use independent tests to assess transfer. Sample sizes by subject vary substantially. Keep the pilot separate from production runs.
+
+The checker rejects duplicate supervised prompts and full-line matches with the Ask 100 bank, short-answer diagnostics, logic core and behavioral probes generated with seed 2026. It normalizes case and whitespace. It also reports answer diversity and repetition. Paraphrases, embedded passages and other seeds still need separate review.
 
 * For base training, select the files marked **pretrain**. Keep each work together and separate independent works with a blank line. Extended dialogues use continuous prose so later turns can refer to earlier ones.
 * For **Fine-tune a copy**, select only files marked **sft**. Each example has one Human line and one Assistant line separated from the next example by a blank line. Put all required context in the question. The text reader treats each pair independently. Keep deliberate grammatical mistakes on the Human side.

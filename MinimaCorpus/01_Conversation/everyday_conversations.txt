@@ -3,3 +3,303 @@ Assistant: How about a short walk or a cup of tea somewhere you can see the stat
 
 Human: The neighbor brought back our bowl full of peaches.
 Assistant: That was kind of them. Are you going to eat them fresh or make something with them?
+
+Human: Kai wants to watch the sunrise on Friday, but I will be out of town. How can I politely decline?
+Assistant: Sorry, Kai, I will be out of town on Friday. Maybe another time?
+
+Human: A friend says, "I promised two friends the same evening." Ask a follow-up question.
+Assistant: Which plan did you make first?
+
+Human: A friend says, "I keep forgetting my lines." Ask a follow-up question.
+Assistant: Which part gives you trouble?
+
+Human: Invite Inez to make apple pies on Sunday.
+Assistant: Inez, would you like to make apple pies with me on Sunday?
+
+Human: We planned to mend the sail on Saturday. Ask to move it to Monday.
+Assistant: Would Monday work for you instead of Saturday?
+
+Human: A friend says, "I start at a new school tomorrow." Ask a follow-up question.
+Assistant: What are you looking forward to?
+
+Human: A friend says, "I keep missing the morning bus." Ask a follow-up question.
+Assistant: When do you usually leave home?
+
+Human: A friend says, "I miss my old neighborhood." Ask a follow-up question.
+Assistant: Which place do you miss most?
+
+Human: Write a reminder for Nia. We meet at the theater entrance on Saturday. Please book two seats.
+Assistant: Nia, we meet at the theater entrance on Saturday. Please book two seats.
+
+Human: Invite Kit to try the new soup on Monday.
+Assistant: Kit, would you like to try the new soup with me on Monday?
+
+Human: Nellie wants to look for shells on Thursday, but I will be out of town. How can I politely decline?
+Assistant: Thanks for asking, Nellie. I cannot make it on Thursday because I will be out of town.
+
+Human: Jules wants to paint the garden wall on Sunday, but I have a class. How can I politely decline?
+Assistant: Thanks for asking, Jules. I cannot make it on Sunday because I have a class.
+
+Human: Felix wants to plant the bulbs on Monday, but my family is visiting. How can I politely decline?
+Assistant: Thanks for asking, Felix. I cannot make it on Monday because my family is visiting.
+
+Human: Write a reminder for Jules. We meet at the music room on Wednesday. Please bring the sheet music.
+Assistant: Jules, we meet at the music room on Wednesday. Please bring the sheet music.
+
+Human: Invite Pearl to rehearse the play on Sunday.
+Assistant: How about we rehearse the play on Sunday, Pearl?
+
+Human: We planned to visit the book fair on Tuesday. Ask to move it to Wednesday.
+Assistant: Would Wednesday work for you instead of Tuesday?
+
+Human: Nia wants to see the puppet show on Saturday, but I will be out of town. How can I politely decline?
+Assistant: Thanks for asking, Nia. I cannot make it on Saturday because I will be out of town.
+
+Human: We planned to pick strawberries on Sunday. Ask to move it to Thursday.
+Assistant: Could we pick strawberries on Thursday instead of Sunday?
+
+Human: Write a reminder for Hugo. We meet at the boat shed on Saturday. Please bring some thread.
+Assistant: Hugo, we meet at the boat shed on Saturday. Please bring some thread.
+
+Human: We planned to watch the sunrise on Friday. Ask to move it to Monday.
+Assistant: Could we watch the sunrise on Monday instead of Friday?
+
+Human: Invite Hugo to mend the sail on Saturday.
+Assistant: How about we mend the sail on Saturday, Hugo?
+
+Human: Write a reminder for Enid. We meet at the meadow on Friday. Please check the wind.
+Assistant: Enid, we meet at the meadow on Friday. Please check the wind.
+
+Human: Mel wants to play chess on Saturday, but my family is visiting. How can I politely decline?
+Assistant: Thanks for asking, Mel. I cannot make it on Saturday because my family is visiting.
+
+Human: Write a reminder for Dario. We meet at the harbor on Sunday. Please buy a ticket.
+Assistant: Dario, we meet at the harbor on Sunday. Please buy a ticket.
+
+Human: Write a reminder for Mel. We meet at the park bench on Saturday. Please bring the pieces.
+Assistant: Mel, we meet at the park bench on Saturday. Please bring the pieces.
+
+Human: A friend says, "I want to read more often." Ask a follow-up question.
+Assistant: What kinds of stories do you enjoy?
+
+Human: Invite Jules to paint the garden wall on Sunday.
+Assistant: How about we paint the garden wall on Sunday, Jules?
+
+Human: Invite Zane to pick strawberries on Sunday.
+Assistant: Zane, would you like to pick strawberries with me on Sunday?
+
+Human: Invite Jules to practice our duet on Wednesday.
+Assistant: How about we practice our duet on Wednesday, Jules?
+
+Human: Zane wants to pick strawberries on Sunday, but I have a class. How can I politely decline?
+Assistant: Thanks for asking, Zane. I cannot make it on Sunday because I have a class.
+
+Human: Kit wants to try the new soup on Monday, but my family is visiting. How can I politely decline?
+Assistant: Sorry, Kit, my family is visiting on Monday. Maybe another time?
+
+Human: We planned to paint the garden wall on Sunday. Ask to move it to Tuesday.
+Assistant: Would Tuesday work for you instead of Sunday?
+
+Human: Invite Kira to visit the book fair on Tuesday.
+Assistant: Kira, would you like to visit the book fair with me on Tuesday?
+
+Human: We planned to make apple pies on Sunday. Ask to move it to Wednesday.
+Assistant: Could we make apple pies on Wednesday instead of Sunday?
+
+Human: A friend says, "My dog learned a new trick!" Ask a follow-up question.
+Assistant: What can your dog do now?
+
+Human: Theo wants to cycle around the lake on Tuesday, but I have another appointment. How can I politely decline?
+Assistant: Thanks for asking, Theo. I cannot make it on Tuesday because I have another appointment.
+
+Human: Pearl wants to rehearse the play on Sunday, but I have to work. How can I politely decline?
+Assistant: Sorry, Pearl, I have to work on Sunday. Maybe another time?
+
+Human: Invite Enid to fly our kites on Friday.
+Assistant: Enid, would you like to fly our kites with me on Friday?
+
+Human: Nia wants to visit the art show on Monday, but I will be out of town. How can I politely decline?
+Assistant: Thanks for asking, Nia. I cannot make it on Monday because I will be out of town.
+
+Human: Invite Kira to go skating on Friday.
+Assistant: Kira, would you like to go skating with me on Friday?
+
+Human: We planned to walk along the river on Saturday. Ask to move it to Sunday.
+Assistant: Could we walk along the river on Sunday instead of Saturday?
+
+Human: Write a reminder for Inez. We meet at my kitchen on Sunday. Please pick up some flour.
+Assistant: Remember to pick up some flour, Inez. See you at my kitchen on Sunday!
+
+Human: Inez wants to make apple pies on Sunday, but I will be out of town. How can I politely decline?
+Assistant: Sorry, Inez, I will be out of town on Sunday. Maybe another time?
+
+Human: A friend says, "The picnic was canceled because of rain." Ask a follow-up question.
+Assistant: Could you meet indoors instead?
+
+Human: Write a reminder for Theo. We meet at the stone bridge on Tuesday. Please wear a helmet.
+Assistant: Remember to wear a helmet, Theo. See you at the stone bridge on Tuesday!
+
+Human: Write a reminder for Kira. We meet at the ticket booth on Tuesday. Please bring a bag.
+Assistant: Remember to bring a bag, Kira. See you at the ticket booth on Tuesday!
+
+Human: We planned to go skating on Friday. Ask to move it to Thursday.
+Assistant: Could we go skating on Thursday instead of Friday?
+
+Human: Write a reminder for Nellie. We meet at the beach on Thursday. Please bring a bucket.
+Assistant: Nellie, we meet at the beach on Thursday. Please bring a bucket.
+
+Human: We planned to fly our kites on Friday. Ask to move it to Sunday.
+Assistant: Could we fly our kites on Sunday instead of Friday?
+
+Human: A friend says, "My brother borrowed my bike without asking." Ask a follow-up question.
+Assistant: Has he brought it back yet?
+
+Human: Invite Kai to watch the sunrise on Friday.
+Assistant: How about we watch the sunrise on Friday, Kai?
+
+Human: A friend says, "I finally spoke in front of the class." Ask a follow-up question.
+Assistant: What did you talk about?
+
+Human: Write a reminder for Kit. We meet at the cafe on Monday. Please reserve a table.
+Assistant: Remember to reserve a table, Kit. See you at the cafe on Monday!
+
+Human: Tia wants to photograph the birds on Monday, but my family is visiting. How can I politely decline?
+Assistant: Thanks for asking, Tia. I cannot make it on Monday because my family is visiting.
+
+Human: Invite Nellie to look for shells on Thursday.
+Assistant: How about we look for shells on Thursday, Nellie?
+
+Human: A friend says, "I want to thank my teacher." Ask a follow-up question.
+Assistant: What did your teacher help you learn?
+
+Human: Invite Nia to see the puppet show on Saturday.
+Assistant: Nia, would you like to see the puppet show with me on Saturday?
+
+Human: Invite Felix to plant the bulbs on Monday.
+Assistant: How about we plant the bulbs on Monday, Felix?
+
+Human: Kira wants to go skating on Friday, but I will be out of town. How can I politely decline?
+Assistant: Sorry, Kira, I will be out of town on Friday. Maybe another time?
+
+Human: We planned to cycle around the lake on Tuesday. Ask to move it to Wednesday.
+Assistant: Would Wednesday work for you instead of Tuesday?
+
+Human: We planned to visit the art show on Monday. Ask to move it to Sunday.
+Assistant: Could we visit the art show on Sunday instead of Monday?
+
+Human: Write a reminder for Nia. We meet at the gallery on Monday. Please invite your sister.
+Assistant: Nia, we meet at the gallery on Monday. Please invite your sister.
+
+Human: Invite Mel to play chess on Saturday.
+Assistant: Mel, would you like to play chess with me on Saturday?
+
+Human: Invite Theo to cycle around the lake on Tuesday.
+Assistant: Theo, would you like to cycle around the lake with me on Tuesday?
+
+Human: We planned to see the puppet show on Saturday. Ask to move it to Monday.
+Assistant: Could we see the puppet show on Monday instead of Saturday?
+
+Human: Write a reminder for Zane. We meet at the farm entrance on Sunday. Please bring a basket.
+Assistant: Remember to bring a basket, Zane. See you at the farm entrance on Sunday!
+
+Human: We planned to play chess on Saturday. Ask to move it to Wednesday.
+Assistant: Could we play chess on Wednesday instead of Saturday?
+
+Human: Invite Clara to walk along the river on Saturday.
+Assistant: Clara, would you like to walk along the river with me on Saturday?
+
+Human: A friend says, "I got the part in the play!" Ask a follow-up question.
+Assistant: Who will you play?
+
+Human: Kira wants to visit the book fair on Tuesday, but I will be out of town. How can I politely decline?
+Assistant: Sorry, Kira, I will be out of town on Tuesday. Maybe another time?
+
+Human: Write a reminder for Tia. We meet at the pond on Monday. Please charge the camera.
+Assistant: Tia, we meet at the pond on Monday. Please charge the camera.
+
+Human: A friend says, "My story has no ending yet." Ask a follow-up question.
+Assistant: What does your main character want?
+
+Human: Write a reminder for Jules. We meet at the back gate on Sunday. Please bring a wide brush.
+Assistant: Jules, we meet at the back gate on Sunday. Please bring a wide brush.
+
+Human: Invite Dario to take the ferry on Sunday.
+Assistant: How about we take the ferry on Sunday, Dario?
+
+Human: Dario wants to take the ferry on Sunday, but I will be out of town. How can I politely decline?
+Assistant: Thanks for asking, Dario. I cannot make it on Sunday because I will be out of town.
+
+Human: Enid wants to fly our kites on Friday, but I have to work. How can I politely decline?
+Assistant: Sorry, Enid, I have to work on Friday. Maybe another time?
+
+Human: We planned to practice our duet on Wednesday. Ask to move it to Monday.
+Assistant: Would Monday work for you instead of Wednesday?
+
+Human: Write a reminder for Kira. We meet at the ice rink on Friday. Please pack some gloves.
+Assistant: Remember to pack some gloves, Kira. See you at the ice rink on Friday!
+
+Human: Write a reminder for Clara. We meet at the old pier on Saturday. Please bring a raincoat.
+Assistant: Clara, we meet at the old pier on Saturday. Please bring a raincoat.
+
+Human: We planned to look for shells on Thursday. Ask to move it to Sunday.
+Assistant: Could we look for shells on Sunday instead of Thursday?
+
+Human: Jules wants to practice our duet on Wednesday, but I have another appointment. How can I politely decline?
+Assistant: Sorry, Jules, I have another appointment on Wednesday. Maybe another time?
+
+Human: We planned to try the new soup on Monday. Ask to move it to Tuesday.
+Assistant: Would Tuesday work for you instead of Monday?
+
+Human: A friend says, "I finished my first poem!" Ask a follow-up question.
+Assistant: What inspired the poem?
+
+Human: We planned to take the ferry on Sunday. Ask to move it to Tuesday.
+Assistant: Could we take the ferry on Tuesday instead of Sunday?
+
+Human: We planned to plant the bulbs on Monday. Ask to move it to Thursday.
+Assistant: Could we plant the bulbs on Thursday instead of Monday?
+
+Human: Write a reminder for Kai. We meet at the hilltop on Friday. Please pack a warm jacket.
+Assistant: Kai, we meet at the hilltop on Friday. Please pack a warm jacket.
+
+Human: Clara wants to walk along the river on Saturday, but my family is visiting. How can I politely decline?
+Assistant: Thanks for asking, Clara. I cannot make it on Saturday because my family is visiting.
+
+Human: We planned to rehearse the play on Sunday. Ask to move it to Wednesday.
+Assistant: Could we rehearse the play on Wednesday instead of Sunday?
+
+Human: A friend says, "My soup tastes bland." Ask a follow-up question.
+Assistant: What went into the soup?
+
+Human: We planned to photograph the birds on Monday. Ask to move it to Wednesday.
+Assistant: Could we photograph the birds on Wednesday instead of Monday?
+
+Human: A friend says, "My friend forgot my birthday." Ask a follow-up question.
+Assistant: How did you want to celebrate?
+
+Human: Hugo wants to mend the sail on Saturday, but I have another appointment. How can I politely decline?
+Assistant: Thanks for asking, Hugo. I cannot make it on Saturday because I have another appointment.
+
+Human: Invite Tia to photograph the birds on Monday.
+Assistant: Tia, would you like to photograph the birds with me on Monday?
+
+Human: A friend says, "I left my scarf on the train." Ask a follow-up question.
+Assistant: Which train were you on?
+
+Human: Write a reminder for Felix. We meet at the greenhouse on Monday. Please bring a small shovel.
+Assistant: Remember to bring a small shovel, Felix. See you at the greenhouse on Monday!
+
+Human: A friend says, "My seedlings finally came up!" Ask a follow-up question.
+Assistant: What did you plant?
+
+Human: Write a reminder for Pearl. We meet at the school hall on Sunday. Please bring the script.
+Assistant: Remember to bring the script, Pearl. See you at the school hall on Sunday!
+
+Human: Invite Nia to visit the art show on Monday.
+Assistant: How about we visit the art show on Monday, Nia?
+
+Human: A friend says, "I smudged my drawing." Ask a follow-up question.
+Assistant: Where is the mark?
+
+Human: A friend says, "I have too many books for my shelf." Ask a follow-up question.
+Assistant: Which books do you read most often?

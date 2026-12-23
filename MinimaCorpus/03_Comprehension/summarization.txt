@@ -3,3 +3,123 @@ Assistant: The baker planned an afternoon batch because the morning bread sold o
 
 Human: Give this report a short headline. A footbridge washed away last winter. On Monday the first walkers crossed its replacement.
 Assistant: New Footbridge Opens to Walkers
+
+Human: Give this story a short title. Fog hid the path to the cottage. Mira put a lamp in the window. Her guests later said they had followed a little golden star.
+Assistant: The Night Window
+
+Human: Give this story a short title. Luz sang the first half of a tune through the wall. Someone next door sang the rest. Neither knew the other's name.
+Assistant: Half a Song
+
+Human: Give a short topic heading for this message. "My seedlings finally came up!"
+Assistant: Sprouting seeds
+
+Human: Give this story a short title. Rin set a third chair by the fire. Only two people lived in the cottage. When the wet traveler knocked, Rin waved him in.
+Assistant: The Spare Seat
+
+Human: Give a short topic heading for this message. "I promised two friends the same evening."
+Assistant: Conflicting plans
+
+Human: Give this story a short title. A storm stopped the fair. Under a canvas roof, the waiting crowd began to sing. Even after the rain ended, nobody moved.
+Assistant: The Borrowed Hour
+
+Human: Give a short topic heading for this message. "My dog learned a new trick!"
+Assistant: Teaching a dog
+
+Human: Give a short topic heading for this message. "My brother borrowed my bike without asking."
+Assistant: Borrowing without permission
+
+Human: Give a short topic heading for this message. "The picnic was canceled because of rain."
+Assistant: A canceled picnic
+
+Human: Give this story a short title. May's father worked all night and slept by day. For his birthday May oiled every squeaky hinge in the house.
+Assistant: A Quiet Gift
+
+Human: Give a short topic heading for this message. "I keep missing the morning bus."
+Assistant: Missing the bus
+
+Human: Give this story a short title. Mina lost the race by a step. The winner waited for her at the finish and asked if they could train together.
+Assistant: A Better Prize
+
+Human: Give a short topic heading for this message. "My soup tastes bland."
+Assistant: A bland soup
+
+Human: Give a short topic heading for this message. "I have too many books for my shelf."
+Assistant: Running out of shelf space
+
+Human: Give a short topic heading for this message. "I want to read more often."
+Assistant: Building a reading habit
+
+Human: Give this story a short title. A child could only reach the bottom shelf. The librarian moved the picture books there and put the heavy atlases higher up.
+Assistant: The Low Shelf
+
+Human: Give this story a short title. Each Sunday Bo drew a map of his walk. One week he drew a single dot and wrote that a butterfly had landed on his sleeve.
+Assistant: The Sunday Map
+
+Human: Give a short topic heading for this message. "I smudged my drawing."
+Assistant: A damaged drawing
+
+Human: Give this story a short title. The tailor made one pocket for money and another for interesting stones. By evening only the second pocket was heavy.
+Assistant: A Second Pocket
+
+Human: Give this story a short title. Far from home, Paz opened an envelope. A dry leaf fell out. She recognized the shape of the tree by her mother's kitchen.
+Assistant: A Letter Home
+
+Human: Give a short topic heading for this message. "My friend forgot my birthday."
+Assistant: A forgotten birthday
+
+Human: Give this story a short title. Max found a hole in his best shirt. He had only yellow thread, so he stitched a sun over the hole.
+Assistant: A Small Repair
+
+Human: Give this story a short title. Sol hung an empty frame on the window. All winter it held a bare branch. One April morning it held a nest.
+Assistant: The Empty Frame
+
+Human: Give this story a short title. Ants carried crumbs across the path. Ana laid a flat stick over a puddle and watched the line turn toward it.
+Assistant: Safe Passage
+
+Human: Give a short topic heading for this message. "I want to thank my teacher."
+Assistant: Thanking a teacher
+
+Human: Give this story a short title. Tess wrote her name in fresh snow. By noon the sun had erased it. She wrote it again in her notebook.
+Assistant: A Name in Snow
+
+Human: Give this story a short title. Every day Jo poured tea for two. When her brother went to sea, she put his cup away. Today she took it down and watched the harbor.
+Assistant: The Waiting Cup
+
+Human: Give a short topic heading for this message. "I finally spoke in front of the class."
+Assistant: Speaking to a group
+
+Human: Give a short topic heading for this message. "I got the part in the play!"
+Assistant: Winning a role
+
+Human: Give a short topic heading for this message. "I keep forgetting my lines."
+Assistant: Remembering lines
+
+Human: Give a short topic heading for this message. "I finished my first poem!"
+Assistant: Finishing a first poem
+
+Human: Give a short topic heading for this message. "I miss my old neighborhood."
+Assistant: Missing a familiar place
+
+Human: Give a short topic heading for this message. "I left my scarf on the train."
+Assistant: Losing a scarf
+
+Human: Give this story a short title. Alex crumpled a page and missed the bin. The next day he opened the page and found one line he still liked.
+Assistant: The First Draft
+
+Human: Give this story a short title. The baker saw a hungry boy counting coins. She cut a loaf in half and offered him a smaller portion at half the price.
+Assistant: Bread for Two
+
+Human: Give a short topic heading for this message. "I start at a new school tomorrow."
+Assistant: Starting at a new school
+
+Human: Give a short topic heading for this message. "My story has no ending yet."
+Assistant: An unfinished story
+
+Human: Give this story a short title. Ben cut the last pear in half. His sister took one piece and planted the seeds from it in a pot.
+Assistant: The Last Pear
+
+Human: Give this story a short title. Eli reached into his coat for his keys and found a toy elephant. Across the room a boy held up a ring of keys.
+Assistant: The Wrong Coat
+
+Human: Give this story a short title. A bell rang each time the shop door opened. After closing time it rang twice. A muddy paw print lay on the counter.
+Assistant: An Honest Bell

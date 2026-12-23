@@ -3,3 +3,123 @@ Assistant: Please do not feed the birds.
 
 Human: How could I say "I need a little more time" in a formal letter?
 Assistant: I would appreciate a short extension.
+
+Human: Two weary travelers sat on the steps. Rewrite this using "tired" in place of "weary".
+Assistant: Two tired travelers sat on the steps.
+
+Human: A winding path leads into the woods. Rewrite this using "trail" in place of "path".
+Assistant: A winding trail leads into the woods.
+
+Human: We need a sturdy chair for the porch. Rewrite this using "strong" in place of "sturdy".
+Assistant: We need a strong chair for the porch.
+
+Human: My first task was to clean the brushes. Rewrite this using "job" in place of "task".
+Assistant: My first job was to clean the brushes.
+
+Human: Replace "wander" with a similar word. We often wander through the old market.
+Assistant: We often roam through the old market.
+
+Human: She chose a bright shade of green. Rewrite this using "vivid" in place of "bright".
+Assistant: She chose a vivid shade of green.
+
+Human: Replace "choose" with a similar word. Please choose a card from the pile.
+Assistant: Please pick a card from the pile.
+
+Human: Replace "lift" with a similar word. Can you lift the lid a little?
+Assistant: Can you raise the lid a little?
+
+Human: A gold line ran around the edge of the plate. Rewrite this using "rim" in place of "edge".
+Assistant: A gold line ran around the rim of the plate.
+
+Human: A dull blade tore the paper. Rewrite this using "blunt" in place of "dull".
+Assistant: A blunt blade tore the paper.
+
+Human: Tall ferns hide the entrance to the cave. Rewrite this using "conceal" in place of "hide".
+Assistant: Tall ferns conceal the entrance to the cave.
+
+Human: Replace "faint" with a similar word. A faint light shone under the door.
+Assistant: A weak light shone under the door.
+
+Human: Replace "gather" with a similar word. We gather fallen apples in a basket.
+Assistant: We collect fallen apples in a basket.
+
+Human: I left a gift on her desk. Rewrite this using "present" in place of "gift".
+Assistant: I left a present on her desk.
+
+Human: Replace "brief" with a similar word. After a brief pause, the music began again.
+Assistant: After a short pause, the music began again.
+
+Human: Can you repair the torn sail? Rewrite this using "mend" in place of "repair".
+Assistant: Can you mend the torn sail?
+
+Human: It was a bold plan for a first attempt. Rewrite this using "daring" in place of "bold".
+Assistant: It was a daring plan for a first attempt.
+
+Human: Did you notice the footprints by the well? Rewrite this using "spot" in place of "notice".
+Assistant: Did you spot the footprints by the well?
+
+Human: The calm water reflected every cloud. Rewrite this using "still" in place of "calm".
+Assistant: The still water reflected every cloud.
+
+Human: Replace "mistake" with a similar word. One small mistake changed the meaning.
+Assistant: One small error changed the meaning.
+
+Human: An odd noise came from the empty room. Rewrite this using "strange" in place of "odd".
+Assistant: An strange noise came from the empty room.
+
+Human: A gentle touch woke the kitten. Rewrite this using "soft" in place of "gentle".
+Assistant: A soft touch woke the kitten.
+
+Human: My damp socks hung by the stove. Rewrite this using "moist" in place of "damp".
+Assistant: My moist socks hung by the stove.
+
+Human: Replace "eager" with a similar word. My brother was eager to try the new swing.
+Assistant: My brother was keen to try the new swing.
+
+Human: A fountain stood in the center of the square. Rewrite this using "middle" in place of "center".
+Assistant: A fountain stood in the middle of the square.
+
+Human: Replace "vast" with a similar word. A vast plain stretched to the horizon.
+Assistant: A huge plain stretched to the horizon.
+
+Human: Replace "swift" with a similar word. One swift movement sent the ball across the court.
+Assistant: One quick movement sent the ball across the court.
+
+Human: The scent of bread filled the room. Rewrite this using "smell" in place of "scent".
+Assistant: The smell of bread filled the room.
+
+Human: One vacant seat remained near the stage. Rewrite this using "empty" in place of "vacant".
+Assistant: One empty seat remained near the stage.
+
+Human: Replace "neat" with a similar word. I keep a neat stack of paper in my desk.
+Assistant: I keep a tidy stack of paper in my desk.
+
+Human: Replace "carry" with a similar word. Please carry this parcel upstairs.
+Assistant: Please bring this parcel upstairs.
+
+Human: Replace "rare" with a similar word. We saw a rare bird on the shore.
+Assistant: We saw a uncommon bird on the shore.
+
+Human: Replace "narrow" with a similar word. A narrow strip of sand divided the ponds.
+Assistant: A slim strip of sand divided the ponds.
+
+Human: Replace "reply" with a similar word. His reply arrived by post.
+Assistant: His answer arrived by post.
+
+Human: Replace "begin" with a similar word. Our lessons begin after breakfast.
+Assistant: Our lessons start after breakfast.
+
+Human: We heard a tale about a talking fox. Rewrite this using "story" in place of "tale".
+Assistant: We heard a story about a talking fox.
+
+Human: Our goal is to finish the boat by June. Rewrite this using "aim" in place of "goal".
+Assistant: Our aim is to finish the boat by June.
+
+Human: Two dogs guard the flock at night. Rewrite this using "protect" in place of "guard".
+Assistant: Two dogs protect the flock at night.
+
+Human: A rough road led to the farm. Rewrite this using "uneven" in place of "rough".
+Assistant: A uneven road led to the farm.
+
+Human: We stood silent while the deer passed. Rewrite this using "quiet" in place of "silent".
+Assistant: We stood quiet while the deer passed.
