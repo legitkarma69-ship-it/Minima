@@ -423,3 +423,183 @@ Assistant: Can your son balance on the bike while gliding with his feet off the 
 
 Human: I went to the reunion after all.
 Assistant: How did it feel to see everyone again?
+
+Human: I'm trying to pick a seat on the train. I'm getting off early and I've got a big bag.
+Assistant: An aisle seat near the luggage rack should make getting off easier.
+
+Human: I'm making a sign for our front gate. There's a sleeping baby. I'd rather they knock very softly.
+Assistant: Baby asleep. Please knock gently.
+
+Human: My neighbor left a note on my door. Could you help me reply? She asked if we could move our bins away from her gate.
+Assistant: Sorry about the bins. I'll move them today and leave the gate clear from now on.
+
+Human: The clock my father made has stopped. I'm surprised how much I miss the sound. It struck eight just as he used to leave for work.
+Assistant: Eight o'clock must feel especially quiet now. What do you remember about those mornings?
+
+Human: I have a spare ticket for tonight and no idea who to invite. It's a silent film with a live piano player.
+Assistant: Do you know anyone who plays piano? They might enjoy watching how the musician follows the action.
+
+Human: I'd like a title for a photo of a bus stop.
+Assistant: What's unusual about the picture?
+
+Human: My sister is visiting for the first time in years. I'd like to do something special without spending much. We used to make up stories on long walks.
+Assistant: Take her for a walk and start a story with an old family joke. Let her invent the next bit.
+
+Human: I've got a spare afternoon in a town I barely know.
+Assistant: Do you feel like exploring on foot or settling somewhere for a while?
+
+Human: I found a box of old postcards in my attic. What should I do with them?
+Assistant: Are they blank, or did someone write on them?
+
+Human: I'm trying to pick a seat on the train.
+Assistant: What matters most to you on this trip?
+
+Human: I need a short inscription for a book I'm giving away. It's for my little cousin. It's the first book he's going to read on his own.
+Assistant: For the day you turn the last page and realize you did it all by yourself.
+
+Human: I found a box of old postcards in my attic. What should I do with them? They're all addressed to my grandmother, in almost unreadable handwriting.
+Assistant: Start with one card and a good light. A relative who knew the writer might recognize names that are hard to make out.
+
+Human: I'm putting together a playlist for a long drive. My brother's coming. We have completely different tastes.
+Assistant: Take turns picking songs. Each of you gets to veto one song per hour, so choose carefully.
+
+Human: Can you help me think of a name for my little boat? On our first trip we ran out of wind and spent an hour rowing.
+Assistant: How about Plan B? You could paint a little pair of oars beside the name.
+
+Human: I need a short inscription for a book I'm giving away. It's for my teacher, who convinced me I could write.
+Assistant: For the first person who read my rough drafts and saw a writer.
+
+Human: I have to say a few words at dinner tonight. It's the last night our little restaurant will be open.
+Assistant: Thank you for filling this room with stories, laughter and the sound of chairs scraping together to make room for one more.
+
+Human: I promised my nephew I'd tell him a story before bed. He's giggling at everything and loves silly animals.
+Assistant: Once there was a goose who tried to whisper. Every secret she told could be heard three ponds away.
+
+Human: My cousin asked me to look after her garden while she's away.
+Assistant: Has she told you which plants need attention?
+
+Human: A friend offered to help me move and I'd like to thank him. He loves to eat and he's been asking for my soup recipe.
+Assistant: Invite him over for soup once you're unpacked. Leave a handwritten copy of the recipe by his bowl.
+
+Human: A friend offered to help me move and I'd like to thank him.
+Assistant: What would make him feel appreciated?
+
+Human: My cousin asked me to look after her garden while she's away. She hasn't left any instructions, and she leaves in an hour.
+Assistant: Ask her to walk you through the garden now. Take a picture of each group of plants and jot down what it needs.
+
+Human: I found a box of old postcards in my attic. What should I do with them? They're unused views of the town from fifty years ago.
+Assistant: Try taking a new picture from the same spot as each card. You could make a little album of the changes.
+
+Human: My cousin asked me to look after her garden while she's away. I'm looking after just the pots on the porch. Her neighbor has the rest covered.
+Assistant: Then I'd ask about the watering schedule for those pots and where she keeps the watering can.
+
+Human: I've got a spare afternoon in a town I barely know. I'm tired and I'd love a view of the water.
+Assistant: A seat by the harbor might be just right. Is there a cafe on the waterfront?
+
+Human: I've got a spare afternoon in a town I barely know. I want to walk, and I like old buildings.
+Assistant: Ask at the library for a historic walking route. Pick one building to look for and see what you find on the way.
+
+Human: Can you help me think of a name for my little boat? On our first trip a seal followed us all the way home.
+Assistant: I'd call her The Escort, after your unexpected companion.
+
+Human: My friend wants feedback on a painting and I'm unsure what to say.
+Assistant: What did you notice first?
+
+Human: My neighbor left a note on my door. Could you help me reply? She found my missing cat and gave him breakfast.
+Assistant: Thank you for finding him and feeding him! I'll come over to collect him as soon as you're free.
+
+Human: I have to say a few words at dinner tonight.
+Assistant: What's the occasion?
+
+Human: I need to leave a message for whoever comes to fix the tap.
+Assistant: What do they need to know?
+
+Human: I want to try drawing, but a blank page makes me nervous.
+Assistant: Would it help to start with something you can see or something you invent?
+
+Human: I need to leave a message for whoever comes to fix the tap. I have to leave early. The caretaker will let them in.
+Assistant: I've had to go out. Please ask the caretaker to let you in to repair the tap. Thank you.
+
+Human: I'd like a title for a photo of a bus stop. The bus has gone, but a dog is still sitting there looking down the road.
+Assistant: Waiting for the Next One
+
+Human: I promised my nephew I'd tell him a story before bed. He's a little worried about starting school.
+Assistant: Tell him about a small dragon who packs an extra pencil and meets his first friend when someone needs to borrow it.
+
+Human: A friend offered to help me move and I'd like to thank him. He's moving next month too.
+Assistant: Offer to return the favor and ask which day he needs you. A firm date might be the most useful thank-you.
+
+Human: I'm not sure whether to keep this old jacket. It's much too small, but my grandmother embroidered the pocket.
+Assistant: You could keep the embroidered pocket and sew it onto a bag you use every day.
+
+Human: I have a spare ticket for tonight and no idea who to invite.
+Assistant: What are you going to see?
+
+Human: My friend wants feedback on a painting and I'm unsure what to say. I noticed the hands first. I could tell the woman was nervous before I saw her face.
+Assistant: Tell your friend exactly that. The tension in the hands told you how the woman felt before you saw her expression.
+
+Human: I promised my nephew I'd tell him a story before bed.
+Assistant: What sort of mood is he in tonight?
+
+Human: I want to try drawing, but a blank page makes me nervous. There's a mug on my desk.
+Assistant: Draw just the empty space inside the handle. Once that's on the page, add the curve around it.
+
+Human: I need to leave a message for whoever comes to fix the tap. The kitchen tap only leaks when it's turned to the left.
+Assistant: Please turn the kitchen tap to the left when you test it. That's when the leak appears.
+
+Human: I'm not sure whether to keep this old jacket. It fits perfectly, but I hate the shiny buttons.
+Assistant: Try laying a few dull wooden buttons over the shiny ones. If that changes how you feel, replacing them could save the jacket.
+
+Human: I'm putting together a playlist for a long drive. I'll be alone and I'd like to discover new singers.
+Assistant: Pick a few artists you already like and look up who opens their concerts. Try a song from each opening act.
+
+Human: I'd like a title for a photo of a bus stop. There are seven umbrellas and you can't see a single face.
+Assistant: Seven Strangers Under Cover
+
+Human: My neighbor left a note on my door. Could you help me reply?
+Assistant: What did the note say?
+
+Human: I'm making a sign for our front gate.
+Assistant: What should visitors do when they arrive?
+
+Human: I'm putting together a playlist for a long drive.
+Assistant: Are you driving alone or sharing the ride?
+
+Human: I need a short inscription for a book I'm giving away.
+Assistant: Who is it for?
+
+Human: I want to try drawing, but a blank page makes me nervous. I'd like to invent something strange.
+Assistant: Put three dots anywhere on the page. Give each dot a pair of legs and decide where the creatures are going.
+
+Human: The clock my father made has stopped. I'm surprised how much I miss the sound.
+Assistant: What did it sound like?
+
+Human: My sister is visiting for the first time in years. I'd like to do something special without spending much.
+Assistant: What did the two of you enjoy doing together when you were younger?
+
+Human: The clock my father made has stopped. I'm surprised how much I miss the sound. It made a very soft tick, then a loud one, like somebody limping.
+Assistant: That's a wonderfully precise memory. I can see how you'd notice the absence of that uneven rhythm.
+
+Human: I have to say a few words at dinner tonight. My best friend is moving back after ten years away.
+Assistant: Here's to ten years of catching up by phone and the first of many dinners at the same table. Welcome home!
+
+Human: I have a spare ticket for tonight and no idea who to invite. It's the final match of the season. My dad loves the team but hates crowds.
+Assistant: Give your dad the choice. Tell him where the seats are and make it easy for him to decline.
+
+Human: I'm not sure whether to keep this old jacket.
+Assistant: What makes you hesitate?
+
+Human: I'm making a sign for our front gate. Nobody hears the bell out here. They need to come round the back.
+Assistant: Please come to the back door. We can't hear this bell.
+
+Human: Can you help me think of a name for my little boat?
+Assistant: What do you remember most about your first trip in it?
+
+Human: I'm trying to pick a seat on the train. I want to draw the countryside as we pass.
+Assistant: Take a window seat with a table if there's one available. It gives you somewhere to rest your sketchbook.
+
+Human: My friend wants feedback on a painting and I'm unsure what to say. The bright yellow corner kept pulling my eye away from the face.
+Assistant: You could say, "My eye keeps going to the yellow in the corner. Where did you want me to look first?"
+
+Human: My sister is visiting for the first time in years. I'd like to do something special without spending much. We used to go skating, but she hurt her ankle last week.
+Assistant: How about watching old skating videos together over a homemade lunch?

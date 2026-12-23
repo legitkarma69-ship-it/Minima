@@ -1,5 +1,6 @@
 """Check the English library and test the project's actual transcript reader."""
 import csv
+import hashlib
 from collections import Counter
 from pathlib import Path
 import sys
@@ -90,6 +91,11 @@ def main():
     print(f"Matched {len(sources)} source records.")
     if len(targets) != 9 or sum(targets.values()) != 300:
         raise ValueError("Expected nine subjects totaling 300 MB")
+    mapping = messages.library_groups(conversations)
+    missing = mapping.keys() - {hashlib.sha256(key.encode()).hexdigest() for key in seen}
+    if missing or not mapping or min(Counter(mapping.values()).values()) < 2:
+        raise ValueError("Missing or incomplete library split groups. Check split_groups.csv")
+    print(f"Grouped {len(mapping)} prompts into {len(set(mapping.values()))} situations.")
     with tempfile.TemporaryDirectory() as tmp:
         train, valid = messages.prepare(conversations, Path(tmp) / "check.sft")
     print(f"Checked {len(seen)} unique prompts against {len(prompts)} evaluation entries.")

@@ -135,3 +135,63 @@ Assistant: Her brother may be returning from sea.
 
 Human: Bea bought a comb from Clara. Who sold it?
 Assistant: Clara.
+
+Human: The circus left town on Monday. On Tuesday a boy found a single red shoe as long as his forearm beside the empty ring. He tried it on over both of his own shoes. Who might have worn such a shoe in the show?
+Assistant: A clown is a plausible guess because the shoe was so large.
+
+Human: The bell above the bakery door broke on Friday. All Saturday the baker kept a small mirror beside the mixing bowl, angled toward the entrance. How could a mirror do part of the bell's job?
+Assistant: It let the baker see customers arrive while working.
+
+Human: The flower seller had a yellow awning. On wet days she set a bucket under the lowest corner. By evening she had enough water for all the plants on her balcony. Why choose that spot?
+Assistant: Rain running down the awning would collect there.
+
+Human: The menu listed six soups. The waiter put his finger over five of them and asked which soup I would like. I ordered a sandwich. What makes the waiter's question funny?
+Assistant: He offered a choice while showing only one soup.
+
+Human: Rosa put a bowl by the gate and filled it every morning. The dog drank from it at noon. Only when she got up before sunrise did she see the hedgehog taking a drink as well. Why might Rosa have missed the second visitor for so long?
+Assistant: The hedgehog came before her usual waking time.
+
+Human: A tailor put three pins into a sleeve and marked a line with chalk. The customer bent his arm. The chalk line slid above his wrist. The tailor removed two pins and tried again. Why ask a customer to move during a fitting?
+Assistant: A sleeve that looks right at rest may ride up when the arm bends.
+
+Human: Leah asked for a table for one. Halfway through lunch she laid a sheet of paper beside her plate and began to draw the empty chair opposite her. By dessert the chair on the paper held a sleeping fox. Was a fox actually in the restaurant?
+Assistant: The fox appears in Leah's drawing. We have no evidence of a real one.
+
+Human: It was nearly dark when the ferry tied up. Every passenger went ashore except Ivo. He took a broom from a locker and started sweeping the deck. What suggests Ivo might work on the ferry?
+Assistant: He stayed aboard to clean the deck after everyone else left.
+
+Human: Nell kept her ticket stub in the dictionary under the word debut. Her daughter had played a tree in the school play and had been on stage for almost a minute. Why is debut a fitting place to keep the ticket?
+Assistant: It suggests the play was her daughter's first appearance on stage.
+
+Human: A drummer dropped a stick. He finished the song with one hand while his sister picked it up. She waited for the applause before rolling it back across the stage. How did the drummer cope with the accident?
+Assistant: He kept playing with one hand until the song ended.
+
+Human: During the night the river rose to the bottom step. By breakfast it had reached the third. The shopkeeper carried the boxes of books to the room above the shop. What was the bookseller trying to prevent?
+Assistant: The rising water could have soaked the books.
+
+Human: An hour before the race, Ezra was the only runner wearing a coat. At the starting line he gave it to the woman with the stopwatch. She put it straight on. Can we tell who owned the coat?
+Assistant: No. We know who wore it and who received it, but ownership is unclear.
+
+Human: My brother sent me a photograph of our old house. On the back he had written a single word, "Sold." I turned it over again and counted the windows. Can you tell how much the house sold for?
+Assistant: The note gives no price.
+
+Human: Omar wrote the shopping list on his palm. On his way to the store he helped a neighbor wash a bicycle. He arrived with clean hands and a very vague idea of what to buy. What probably happened to the list?
+Assistant: The water likely washed the writing off his hand.
+
+Human: The only empty seat was beside a sleeping man. A little girl stood next to him, holding a violin case. When I offered her the seat, she pointed to a patch of wet paint on it. Why had the girl probably stayed on her feet?
+Assistant: Sitting down might have stained her clothes.
+
+Human: The post office clock stopped at twenty past two. At three, Bea walked in and said she was early for her half-past-two appointment. The clerk pointed to his watch. Why did Bea think she was early?
+Assistant: The stopped clock showed ten minutes before her appointment.
+
+Human: The baker's son came home with six identical rolls. He arranged them in two rows on a plate and asked us to pick the best one. Our votes went to the plate. What does the last line suggest about the judges?
+Assistant: They were joking about how hard it was to choose among identical rolls.
+
+Human: Hana packed her skates in May and unpacked them in June. Her cousins met her at the airport in thick coats. At home she had left the windows open and the fans running. What suggests a difference in climate?
+Assistant: Her cousins wore heavy coats while her home needed fans.
+
+Human: The concert hall had room for forty people. At eight every seat was taken. Two violinists and a cellist stood outside in the rain because the person with the stage key was still on the bus. Why might the concert start late even with a full audience?
+Assistant: The musicians were still waiting for someone to unlock the stage entrance.
+
+Human: The first customer asked for a dozen eggs. The second wanted a newspaper. By the time the third asked for stamps, Luis had taken down the old sign and put up one that said SHOE REPAIRS. What problem was the new sign meant to solve?
+Assistant: People were coming in for goods Luis apparently did not sell.

@@ -783,3 +783,63 @@ Assistant: Apple.
 
 Human: My brother invited Lee to lunch. Lee asked if Jo could come too. My brother hasn't answered yet. Who received the original invitation?
 Assistant: Lee.
+
+Human: The baker's son came home with six identical rolls. He arranged them in two rows on a plate and asked us to pick the best one. Our votes went to the plate. How were the rolls arranged?
+Assistant: In two rows.
+
+Human: The circus left town on Monday. On Tuesday a boy found a single red shoe as long as his forearm beside the empty ring. He tried it on over both of his own shoes. When was the shoe found?
+Assistant: On Tuesday.
+
+Human: Nell kept her ticket stub in the dictionary under the word debut. Her daughter had played a tree in the school play and had been on stage for almost a minute. What part did the daughter play?
+Assistant: A tree.
+
+Human: A tailor put three pins into a sleeve and marked a line with chalk. The customer bent his arm. The chalk line slid above his wrist. The tailor removed two pins and tried again. How many pins did the tailor remove?
+Assistant: Two.
+
+Human: The concert hall had room for forty people. At eight every seat was taken. Two violinists and a cellist stood outside in the rain because the person with the stage key was still on the bus. What instrument was there besides the violins?
+Assistant: The cello.
+
+Human: The only empty seat was beside a sleeping man. A little girl stood next to him, holding a violin case. When I offered her the seat, she pointed to a patch of wet paint on it. What was the girl holding?
+Assistant: A violin case.
+
+Human: A drummer dropped a stick. He finished the song with one hand while his sister picked it up. She waited for the applause before rolling it back across the stage. Who picked up the stick?
+Assistant: The drummer's sister.
+
+Human: Hana packed her skates in May and unpacked them in June. Her cousins met her at the airport in thick coats. At home she had left the windows open and the fans running. When did Hana unpack her skates?
+Assistant: In June.
+
+Human: The menu listed six soups. The waiter put his finger over five of them and asked which soup I would like. I ordered a sandwich. How many soups could the diner still see?
+Assistant: One.
+
+Human: The bell above the bakery door broke on Friday. All Saturday the baker kept a small mirror beside the mixing bowl, angled toward the entrance. What was beside the mixing bowl?
+Assistant: A small mirror.
+
+Human: An hour before the race, Ezra was the only runner wearing a coat. At the starting line he gave it to the woman with the stopwatch. She put it straight on. Who received the coat?
+Assistant: The woman holding the stopwatch.
+
+Human: Rosa put a bowl by the gate and filled it every morning. The dog drank from it at noon. Only when she got up before sunrise did she see the hedgehog taking a drink as well. Which animal came at noon?
+Assistant: The dog.
+
+Human: Leah asked for a table for one. Halfway through lunch she laid a sheet of paper beside her plate and began to draw the empty chair opposite her. By dessert the chair on the paper held a sleeping fox. What occupied the real chair when Leah began drawing?
+Assistant: Nothing. The chair was empty.
+
+Human: The flower seller had a yellow awning. On wet days she set a bucket under the lowest corner. By evening she had enough water for all the plants on her balcony. Where did she set the bucket?
+Assistant: Under the lowest corner of the awning.
+
+Human: The first customer asked for a dozen eggs. The second wanted a newspaper. By the time the third asked for stamps, Luis had taken down the old sign and put up one that said SHOE REPAIRS. Who wanted the newspaper?
+Assistant: The second customer.
+
+Human: During the night the river rose to the bottom step. By breakfast it had reached the third. The shopkeeper carried the boxes of books to the room above the shop. Where did the shopkeeper take the boxes?
+Assistant: Upstairs, to the room above the shop.
+
+Human: Omar wrote the shopping list on his palm. On his way to the store he helped a neighbor wash a bicycle. He arrived with clean hands and a very vague idea of what to buy. What did the neighbor need help washing?
+Assistant: A bicycle.
+
+Human: It was nearly dark when the ferry tied up. Every passenger went ashore except Ivo. He took a broom from a locker and started sweeping the deck. What did Ivo take out of the locker?
+Assistant: A broom.
+
+Human: The post office clock stopped at twenty past two. At three, Bea walked in and said she was early for her half-past-two appointment. The clerk pointed to his watch. What was the actual time when Bea walked in?
+Assistant: Three o'clock.
+
+Human: My brother sent me a photograph of our old house. On the back he had written a single word, "Sold." I turned it over again and counted the windows. Where was the word written?
+Assistant: On the back of the photograph.

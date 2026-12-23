@@ -123,3 +123,63 @@ Assistant: The Wrong Coat
 
 Human: Give this story a short title. A bell rang each time the shop door opened. After closing time it rang twice. A muddy paw print lay on the counter.
 Assistant: An Honest Bell
+
+Human: Give this passage a title and a one-sentence summary. The baker's son came home with six identical rolls. He arranged them in two rows on a plate and asked us to pick the best one. Our votes went to the plate.
+Assistant: "An Unexpected Winner" — The judges chose the plate when they could see no difference between the rolls.
+
+Human: Write a short title followed by a one-sentence description. The concert hall had room for forty people. At eight every seat was taken. Two violinists and a cellist stood outside in the rain because the person with the stage key was still on the bus.
+Assistant: "A Full House and an Empty Stage" — A missing key kept three musicians outside a full hall.
+
+Human: Suggest a headline, then sum up the scene in one sentence. Hana packed her skates in May and unpacked them in June. Her cousins met her at the airport in thick coats. At home she had left the windows open and the fans running.
+Assistant: "Two Seasons in One Suitcase" — Hana traveled from warm weather to a place that seemed much colder.
+
+Human: Write a short title followed by a one-sentence description. The post office clock stopped at twenty past two. At three, Bea walked in and said she was early for her half-past-two appointment. The clerk pointed to his watch.
+Assistant: "Ten Minutes Early, Half an Hour Late" — A stopped clock fooled Bea into thinking she had arrived early.
+
+Human: Give this passage a title and a one-sentence summary. During the night the river rose to the bottom step. By breakfast it had reached the third. The shopkeeper carried the boxes of books to the room above the shop.
+Assistant: "Books Above Water" — A shopkeeper moved books upstairs as the river rose.
+
+Human: Give this passage a title and a one-sentence summary. Leah asked for a table for one. Halfway through lunch she laid a sheet of paper beside her plate and began to draw the empty chair opposite her. By dessert the chair on the paper held a sleeping fox.
+Assistant: "Company for Lunch" — A diner drew an imaginary fox into the chair across from her.
+
+Human: Give this passage a title and a one-sentence summary. The first customer asked for a dozen eggs. The second wanted a newspaper. By the time the third asked for stamps, Luis had taken down the old sign and put up one that said SHOE REPAIRS.
+Assistant: "What Kind of Shop Is This?" — After three unexpected requests, Luis put up a clearer shop sign.
+
+Human: Give this passage a title and a one-sentence summary. My brother sent me a photograph of our old house. On the back he had written a single word, "Sold." I turned it over again and counted the windows.
+Assistant: "One Word on the Back" — A photograph brought news that our old home had sold.
+
+Human: Write a short title followed by a one-sentence description. The only empty seat was beside a sleeping man. A little girl stood next to him, holding a violin case. When I offered her the seat, she pointed to a patch of wet paint on it.
+Assistant: "An Unpopular Seat" — A girl showed me why the last seat was empty.
+
+Human: Write a short title followed by a one-sentence description. An hour before the race, Ezra was the only runner wearing a coat. At the starting line he gave it to the woman with the stopwatch. She put it straight on.
+Assistant: "A Coat at the Starting Line" — Ezra handed a coat to the timekeeper before running.
+
+Human: Give this passage a title and a one-sentence summary. Nell kept her ticket stub in the dictionary under the word debut. Her daughter had played a tree in the school play and had been on stage for almost a minute.
+Assistant: "A Tree Makes Its Debut" — Nell saved a souvenir of her daughter's brief stage appearance.
+
+Human: Suggest a headline, then sum up the scene in one sentence. The circus left town on Monday. On Tuesday a boy found a single red shoe as long as his forearm beside the empty ring. He tried it on over both of his own shoes.
+Assistant: "One Shoe for Two Feet" — A boy found an enormous shoe where the circus had been.
+
+Human: Give this passage a title and a one-sentence summary. The bell above the bakery door broke on Friday. All Saturday the baker kept a small mirror beside the mixing bowl, angled toward the entrance.
+Assistant: "Watching the Door" — A baker used a mirror to spot arrivals after the doorbell broke.
+
+Human: Write a short title followed by a one-sentence description. Rosa put a bowl by the gate and filled it every morning. The dog drank from it at noon. Only when she got up before sunrise did she see the hedgehog taking a drink as well.
+Assistant: "The Guest Before Breakfast" — An early start revealed a second visitor to the water bowl.
+
+Human: Suggest a headline, then sum up the scene in one sentence. Omar wrote the shopping list on his palm. On his way to the store he helped a neighbor wash a bicycle. He arrived with clean hands and a very vague idea of what to buy.
+Assistant: "A Spotless Memory" — Helping wash a bicycle probably cost Omar his shopping list.
+
+Human: Give this passage a title and a one-sentence summary. A drummer dropped a stick. He finished the song with one hand while his sister picked it up. She waited for the applause before rolling it back across the stage.
+Assistant: "The One-Handed Finale" — A drummer played on after losing a stick and got it back at the end.
+
+Human: Write a short title followed by a one-sentence description. The menu listed six soups. The waiter put his finger over five of them and asked which soup I would like. I ordered a sandwich.
+Assistant: "A Wide Choice of One" — Faced with a single visible soup, the diner chose a sandwich.
+
+Human: Suggest a headline, then sum up the scene in one sentence. It was nearly dark when the ferry tied up. Every passenger went ashore except Ivo. He took a broom from a locker and started sweeping the deck.
+Assistant: "After the Last Crossing" — Ivo stayed to sweep the ferry after it docked.
+
+Human: Suggest a headline, then sum up the scene in one sentence. A tailor put three pins into a sleeve and marked a line with chalk. The customer bent his arm. The chalk line slid above his wrist. The tailor removed two pins and tried again.
+Assistant: "A Moving Target" — The tailor adjusted the sleeve after seeing it in motion.
+
+Human: Give this passage a title and a one-sentence summary. The flower seller had a yellow awning. On wet days she set a bucket under the lowest corner. By evening she had enough water for all the plants on her balcony.
+Assistant: "A Second Use for Rain" — A flower seller collected rainwater to water her plants.

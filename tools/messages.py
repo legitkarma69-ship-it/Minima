@@ -1,5 +1,7 @@
 """Version 1 chat transcripts. Keep the engine's existing SFT1 binary transport."""
+import csv
 import hashlib
+from pathlib import Path
 import json
 import struct
 
@@ -60,7 +62,33 @@ def read_records(path):
         raise ValueError("Missing final answer")
 
 
+def library_groups(paths):
+    """Only bundled library inputs opt into the curated situation split."""
+    root = Path(__file__).resolve().parents[1] / "MinimaCorpus"
+    if not any(root in Path(path).resolve().parents for path in paths):
+        return {}
+    mapping = {}
+    with (root / "split_groups.csv").open(encoding="utf-8", newline="") as stream:
+        for row in csv.DictReader(stream):
+            digest, group = row["prompt_sha256"], row["group"]
+            if not group or not digest or digest in mapping:
+                raise ValueError("Invalid or repeated library split assignment")
+            mapping[digest] = group
+    return mapping
+
+
+def split_key(opening, mapping):
+    key = normalize(opening)
+    if mapping:
+        group = mapping.get(hashlib.sha256(key.encode()).hexdigest())
+        if group:
+            return "\0library/" + group
+    return key
+
+
 def prepare(paths, output):
+    paths = list(paths)
+    mapping = library_groups(paths)
     # Group branches sharing an opening user message before splitting.
     groups = {}
     answers = {}
@@ -68,7 +96,7 @@ def prepare(paths, output):
         for record in read_records(path):
             pairs = list(examples(record))
             opening = next(m["content"] for m in record["messages"] if m["role"]=="user")
-            group = groups.setdefault(normalize(opening), [])
+            group = groups.setdefault(split_key(opening, mapping), [])
             for prompt, answer in pairs:
                 key = normalize(prompt)
                 if key in answers:
@@ -101,12 +129,13 @@ def curriculum(paths, folder, steps, seed):
         raise ValueError("Use at least two stage files and one update per stage")
     groups={}
     answers={}
+    mapping = library_groups(paths)
     stages=[]
     for path in paths:
         stage={}
         for record in read_records(path):
             pairs=list(examples(record))
-            opening=normalize(next(m["content"] for m in record["messages"] if m["role"]=="user"))
+            opening=split_key(next(m["content"] for m in record["messages"] if m["role"]=="user"), mapping)
             for prompt,reply in pairs:
                 key=normalize(prompt)
                 if answers.setdefault(key,reply)!=reply:
