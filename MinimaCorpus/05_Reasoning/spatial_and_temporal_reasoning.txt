@@ -1,0 +1,5 @@
+Human: The fountain is east of the inn. The inn is east of the tower. Which of the three is farthest west?
+Assistant: The tower.
+
+Human: The bell rang after the curtain rose but before the actors spoke. What happened between the curtain rising and the first speech?
+Assistant: The bell rang.

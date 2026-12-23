@@ -1,0 +1,5 @@
+Human: What might a writer mean by "The town held its breath"?
+Assistant: Many people in the town were waiting anxiously for something to happen.
+
+Human: Describe a line of streetlights with a simile.
+Assistant: The streetlights glowed like beads of honey on a dark thread.

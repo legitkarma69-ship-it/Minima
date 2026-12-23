@@ -1,0 +1,5 @@
+Human: Put this in everyday English. Visitors are requested to refrain from feeding the birds.
+Assistant: Please do not feed the birds.
+
+Human: How could I say "I need a little more time" in a formal letter?
+Assistant: I would appreciate a short extension.

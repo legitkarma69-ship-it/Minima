@@ -1,0 +1,5 @@
+Human: The ferry carries bicycles on weekdays and freight on Saturdays. When can I take my bike across?
+Assistant: On weekdays.
+
+Human: A brass plaque lists Edna as the architect and Ruth as the builder. Who designed the building?
+Assistant: Edna designed it.

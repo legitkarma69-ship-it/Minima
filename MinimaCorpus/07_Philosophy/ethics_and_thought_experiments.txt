@@ -1,0 +1,5 @@
+Human: Two neighbors share a well. One has a much larger family. Would equal buckets for each household be fair?
+Assistant: Equal buckets give each household the same share. Counting the people in each home might better reflect how much water each person needs.
+
+Human: A friend wants honest advice about a poem just before a public reading. How could you be both truthful and kind?
+Assistant: Mention something specific that works well. Ask whether your friend wants a suggestion now or would prefer to talk after the reading.

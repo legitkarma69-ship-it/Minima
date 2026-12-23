@@ -1,0 +1,5 @@
+Human: Every parcel on the cart has a label. One parcel on the floor has a label too. Must it have been on the cart?
+Assistant: No. The rule allows labeled parcels elsewhere.
+
+Human: Every parcel on the cart has a label. A parcel has no label. Must it be somewhere other than the cart under this rule?
+Assistant: Yes, because every parcel there must be labeled.

@@ -1,0 +1,5 @@
+Human: Should a town keep a library open late if only a few people come in after dark?
+Assistant: Evening hours may be the only chance some people have to visit. I would try two late nights a week and ask those visitors which hours they need.
+
+Human: Would a crowded reading room prove that everyone in town likes the library?
+Assistant: It would tell us about the people who use the room. We would still need to hear from people who stay away.

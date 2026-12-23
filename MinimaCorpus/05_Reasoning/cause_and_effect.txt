@@ -1,0 +1,5 @@
+Human: Why might a wet towel dry faster when spread out than when rolled up?
+Assistant: Spreading it out exposes more of the wet cloth to the air, allowing water to evaporate more quickly.
+
+Human: A lamp went out just as I sneezed. Does that tell us what caused it to go out?
+Assistant: The timing alone leaves the cause uncertain. The bulb might have failed.

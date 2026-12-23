@@ -1,0 +1,5 @@
+Human: What does "bark" mean in "A beetle hid beneath the bark"?
+Assistant: The outer covering of a tree.
+
+Human: What does "bark" mean in "I heard a sharp bark from the yard"?
+Assistant: A short, sharp sound like the one a dog makes.

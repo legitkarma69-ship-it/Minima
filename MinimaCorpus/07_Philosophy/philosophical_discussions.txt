@@ -1,0 +1,5 @@
+Human: Can a true belief be a lucky guess?
+Assistant: Imagine guessing the time without a clock and getting it exactly right. Your belief would be true, even though you had little reason to trust it.
+
+Human: Can two people disagree about whether a song is beautiful and both be sincere?
+Assistant: Yes. One might love the quiet pauses while the other finds them unsettling. They can hear the same notes and value different things.

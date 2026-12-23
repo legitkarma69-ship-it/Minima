@@ -1,0 +1,5 @@
+Human: Correct this sentence. We was waiting by the entrance.
+Assistant: We were waiting by the entrance.
+
+Human: Remove the unnecessary repetition. She returned back to the village again for the second time.
+Assistant: She returned to the village for the second time.

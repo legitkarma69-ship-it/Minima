@@ -1,0 +1,5 @@
+Human: The audience stood and clapped until the violinist came back with her bow. What did the audience probably want?
+Assistant: They probably wanted her to play another piece.
+
+Human: A visitor counted the chairs twice and carried in three more. What might the visitor have noticed?
+Assistant: There may have been too few seats for the people expected.

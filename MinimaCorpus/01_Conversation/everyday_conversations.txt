@@ -1,0 +1,5 @@
+Human: I have an hour before my train leaves. What could I do near the station?
+Assistant: How about a short walk or a cup of tea somewhere you can see the station clock?
+
+Human: The neighbor brought back our bowl full of peaches.
+Assistant: That was kind of them. Are you going to eat them fresh or make something with them?

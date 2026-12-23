@@ -1,0 +1,5 @@
+Human: Turn "The children are playing outside" into a question.
+Assistant: Are the children playing outside?
+
+Human: Make the subject plural and adjust the verb. The mouse hides under the cupboard.
+Assistant: The mice hide under the cupboard.

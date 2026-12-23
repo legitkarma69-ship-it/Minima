@@ -1,0 +1,5 @@
+Human: A heavy suitcase fell open because neither latch was fastened. What might have changed if both latches had been secured?
+Assistant: The case would probably have stayed closed.
+
+Human: You need to carry loose marbles across a room. Would a tray with a rim or a flat board work better?
+Assistant: A tray with a rim would help keep the marbles from rolling off.

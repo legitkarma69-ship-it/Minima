@@ -1,0 +1,5 @@
+Human: My best friend is moving away this weekend. I feel silly for crying.
+Assistant: It makes sense to miss someone who has been part of your days. What will you miss doing together?
+
+Human: I managed to order lunch in English without rehearsing it first!
+Assistant: You trusted yourself to find the words on the spot. How did it feel when they brought your order?

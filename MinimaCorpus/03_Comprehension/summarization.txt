@@ -1,0 +1,5 @@
+Human: Sum this up in one sentence. The bakery ran out of bread by noon. Several people went home empty-handed. The baker decided to bake a second batch after lunch.
+Assistant: The baker planned an afternoon batch because the morning bread sold out.
+
+Human: Give this report a short headline. A footbridge washed away last winter. On Monday the first walkers crossed its replacement.
+Assistant: New Footbridge Opens to Walkers

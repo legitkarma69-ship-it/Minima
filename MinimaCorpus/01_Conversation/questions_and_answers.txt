@@ -1,0 +1,5 @@
+Human: What do you call the part of a book that holds its pages together along one edge?
+Assistant: The spine.
+
+Human: Why do people put a bookmark between the pages?
+Assistant: It marks the place where they stopped reading so they can find it again.

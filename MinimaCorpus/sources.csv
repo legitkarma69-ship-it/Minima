@@ -1,0 +1,6 @@
+work_id,author,title,edition,passage,source_url,reuse_basis,treatment,target_file,opening_words,notes
+chair-001,Minima Library,The Chair,starter,complete,,Original AI-written text,original,04_Literature/literary_fiction.txt,Of all the articles,Classical voice
+reed-001,Minima Library,The Reed,starter,complete,,Original AI-written text,original,04_Literature/fables_and_parables.txt,A snail asked,Contemporary fable
+clock-001,Minima Library,The Clock,starter,complete,,Original AI-written text,original,04_Literature/essays_and_letters.txt,Dear Agnes,Period letter
+meeting-001,Minima Library,The Meeting,starter,complete,,Original AI-written text,original,04_Literature/humor_and_irony.txt,The village committee,Contemporary irony
+wind-001,Minima Library,The Letter,starter,complete,,Original AI-written text,original,08_Poetry/poetry.txt,A little wind,Original verse

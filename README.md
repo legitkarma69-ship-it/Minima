@@ -2,6 +2,8 @@
 
 A CPU-first model-training application and experimentation environment, written primarily in C. Its eventual model target is **Minima**.
 
+[The Minima Library](MinimaCorpus/README.md) organizes English pretraining and fine-tuning texts by subject, with a file catalog and an import check.
+
 [Run the recovery tests, reproduce the behavioral baseline, fine-tune a copy or start a six-hour benchmark](docs/experiments.md).
 
 The [learning experiments guide](docs/experiments.md#learning-rates-and-paired-english-probes) covers WSD, matched rate searches, SFT controls, paired scoring and curriculum replay. [Verify a screen on fresh seeds](docs/experiments.md#verify-on-fresh-seeds) before adopting a new setting.
