@@ -1023,3 +1023,75 @@ Assistant: Sean did not choose a seat near the aisle yesterday.
 
 Human: Rewrite this as an action happening right now. Ida buys a loaf at the market.
 Assistant: Ida is buying a loaf at the market.
+
+Human: Start with "I washed the bowls and cups." Rewrite it to make both kinds of dishes blue.
+Assistant: I washed the blue bowls and the blue cups.
+
+Human: Consider "The old man the boats." Which word acts as a verb in this unusual sentence?
+Assistant: The word "man" means to crew or operate.
+
+Human: The line reads, "While I was sewing the curtains fell." Make the curtains the thing being sewn and have a pin fall instead.
+Assistant: While I was sewing the curtains, a pin fell.
+
+Human: The sentence is "I saw a woman with binoculars." Make it clear that I used the binoculars.
+Assistant: Through my binoculars, I saw a woman.
+
+Human: A sign says "Watch the children with flags." Rewrite it so the children are carrying the flags.
+Assistant: Watch the children who are carrying flags.
+
+Human: The note reads, "Sam thanked Robin because she had stayed late." Rewrite it so Sam is clearly the one who stayed.
+Assistant: Having stayed late herself, Sam thanked Robin.
+
+Human: Start with "I washed the bowls and cups." Rewrite the sentence to make it clear that only the bowls were blue.
+Assistant: I washed the bowls and cups. Only the bowls were blue.
+
+Human: Consider the sentence "Only Mira lent Lee a pen." Who else lent Lee a pen, according to that sentence?
+Assistant: Nobody else did.
+
+Human: A sign says "Watch the children with flags." Rewrite it so the watchers carry the flags.
+Assistant: Carry your flags while you watch the children.
+
+Human: Consider "The old man the boats." Rewrite the sentence so a younger reader can understand it.
+Assistant: The older people operate the boats.
+
+Human: The sentence is "The teacher said on Monday we would leave." Rewrite it so Monday is definitely the day of departure.
+Assistant: The teacher said that we would leave on Monday.
+
+Human: The note reads, "Sam thanked Robin because she had stayed late." Rewrite it so Robin is clearly the one who stayed.
+Assistant: Sam thanked Robin for staying late.
+
+Human: A report reads, "The crew will repair the roof." Keep the crew as the subject and move the work into the past.
+Assistant: The crew repaired the roof.
+
+Human: Start with "The bell rang. The children ran outside." Join them so the running happens first.
+Assistant: The children ran outside before the bell rang.
+
+Human: Start with "Marta was packing when Leo called." Which action was already in progress?
+Assistant: Marta was packing.
+
+Human: The line reads, "While I was sewing the curtains fell." Punctuate it so the curtains are what fell.
+Assistant: While I was sewing, the curtains fell.
+
+Human: Start with "Marta was packing when Leo called." Change the sentence to show that Marta had finished packing before the call.
+Assistant: Marta had packed everything by the time Leo called.
+
+Human: The sentence is "I saw a woman with binoculars." Make it clear that the woman carried them.
+Assistant: I saw a woman carrying binoculars.
+
+Human: The sentence is "The teacher said on Monday we would leave." Rewrite it so Monday is definitely the day the teacher spoke.
+Assistant: On Monday, the teacher told us we would leave.
+
+Human: Start with "The bell rang. The children ran outside." Join the sentences so the bell rings first.
+Assistant: After the bell rang, the children ran outside.
+
+Human: Begin with "My friend owns a bakery." Turn it into a question about one friend.
+Assistant: Does my friend own a bakery?
+
+Human: Consider the sentence "Only Mira lent Lee a pen." Move "only" so it limits what Mira lent Lee.
+Assistant: Mira lent Lee only a pen.
+
+Human: A report reads, "The crew will repair the roof." Make the roof the subject and keep the future tense.
+Assistant: The roof will be repaired by the crew.
+
+Human: Begin with "My friend owns a bakery." Turn it into a question about several friends who own the bakery together.
+Assistant: Do my friends own a bakery together?

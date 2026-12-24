@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parent
 
 def main():
     sys.path.insert(0, str(ROOT.parent / "tools"))
+    sys.path.insert(0, str(ROOT.parent))
+    from MinimaCorpus import prepare_pretraining
     import messages
 
     with (ROOT / "catalog.csv").open(encoding="utf-8", newline="") as stream:
@@ -100,6 +102,8 @@ def main():
     print(f"Grouped {len(mapping)} prompts into {len(set(mapping.values()))} situations.")
     with tempfile.TemporaryDirectory() as tmp:
         train, valid = messages.prepare(conversations, Path(tmp) / "check.sft")
+        base, held, count = prepare_pretraining.prepare(Path(tmp) / "prose.txt", ROOT)
+    print(f"Prepared {base:,} training bytes and {held:,} validation bytes in {count} held-out works.")
     print(f"Checked {len(seen)} unique prompts against {len(prompts)} evaluation entries.")
     evaluate_logic.show_patterns("Assistant targets", evaluate_logic.patterns(answers))
     for name in sorted(targets):

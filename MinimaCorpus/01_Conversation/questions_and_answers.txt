@@ -435,3 +435,387 @@ Assistant: The upstairs room.
 
 Human: On my third trip to the cake stand my friend said, "I see you're making a thorough study of the menu." Give me a playful answer.
 Assistant: I still have to compare the two ends of the chocolate cake.
+
+Human: Otto made a cake using a recipe invented by Irene. Who came up with the recipe?
+Assistant: Irene invented the recipe.
+
+Human: The prize went to Jasper after Ida read out the results. Who won the prize?
+Assistant: Jasper.
+
+Human: Who is pictured in the portrait? The portrait of Lena was painted by Quinn.
+Assistant: Lena.
+
+Human: The boat belongs to Vera. Today Sylvie is at the wheel. Name the owner.
+Assistant: Vera.
+
+Human: Who gave the hint? Yara whispered a clue to Leon, who solved the riddle.
+Assistant: Yara gave the clue.
+
+Human: Who found the scarf? A note reads, "Dear Sofia, I found your scarf. Love, Liam."
+Assistant: Liam.
+
+Human: Who sent the postcard? The postcard reached Eden on Friday, three days after Rui mailed it.
+Assistant: Rui mailed it.
+
+Human: Who was hearing it for the first time? The tune was familiar to Arlo, but Neve had never heard it before.
+Assistant: It was new to Neve.
+
+Human: The library called Wes to pass on a message from Gail. Who left the message?
+Assistant: Gail left the message.
+
+Human: Who performed the song? A song composed by Jill won a prize when Owen performed it.
+Assistant: Owen performed it.
+
+Human: Stella had a flat tire. Pavel lent a pump to help. Who needed air in a tire?
+Assistant: Stella had the flat tire.
+
+Human: Who was meant to wear the cap? Nina knitted a cap for Toby.
+Assistant: Toby.
+
+Human: Pavel had a flat tire. Stella lent a pump to help. Who needed air in a tire?
+Assistant: Pavel had the flat tire.
+
+Human: Who was the buyer? Meg bought a basket from Vincent at the market.
+Assistant: Meg.
+
+Human: For the school concert, Una borrowed a drum from Henry. Who should get the drum back?
+Assistant: Henry.
+
+Human: Who was being interviewed? On the radio, Ronan answered questions put by Hazel.
+Assistant: Ronan.
+
+Human: The prize went to Ida after Jasper read out the results. Who announced the results?
+Assistant: Jasper.
+
+Human: Who waved? The photograph shows Esther waving at the camera held by Luca.
+Assistant: Esther.
+
+Human: Who found the scarf? A note reads, "Dear Liam, I found your scarf. Love, Sofia."
+Assistant: Sofia.
+
+Human: At the pool, Faye timed the laps that Silas swam. Who was swimming?
+Assistant: Silas.
+
+Human: Felix asked for directions and Mary drew a map on a napkin. Who needed directions?
+Assistant: Felix needed them.
+
+Human: The audience saw Asha on stage and heard Perry singing behind the curtain. Whose voice came from behind the curtain?
+Assistant: Perry's voice.
+
+Human: Who sent the postcard? The postcard reached Rui on Friday, three days after Eden mailed it.
+Assistant: Eden mailed it.
+
+Human: Felix asked for directions and Mary drew a map on a napkin. Who drew the map?
+Assistant: Mary drew it.
+
+Human: Who waved? The photograph shows Luca waving at the camera held by Esther.
+Assistant: Luca.
+
+Human: On the radio, Hazel answered questions put by Ronan. Who was the interviewer?
+Assistant: Ronan.
+
+Human: The audience saw Perry on stage and heard Asha singing behind the curtain. Whose voice came from behind the curtain?
+Assistant: Asha's voice.
+
+Human: Edgar thanked Cleo for lending a bicycle. Who borrowed the bicycle?
+Assistant: Edgar.
+
+Human: Leila delivered flowers that Glen had arranged in a vase. Who made the delivery?
+Assistant: Leila delivered them.
+
+Human: Who lent the bicycle? Edgar thanked Cleo for lending a bicycle.
+Assistant: Cleo.
+
+Human: Eliza caught a ball thrown by Gus. Who threw the ball?
+Assistant: Gus.
+
+Human: Who was being interviewed? On the radio, Hazel answered questions put by Ronan.
+Assistant: Hazel.
+
+Human: The audience saw Asha on stage and heard Perry singing behind the curtain. Who was visible to the audience?
+Assistant: Asha was on stage.
+
+Human: The story that Wade translated was originally written by Inez. Who did the translating?
+Assistant: Wade translated the story.
+
+Human: A song composed by Owen won a prize when Jill performed it. Who wrote the song?
+Assistant: Owen wrote it.
+
+Human: Who baked the cake this time? Otto made a cake using a recipe invented by Irene.
+Assistant: Otto baked the cake.
+
+Human: Dawn asked Louis to look after a pet rabbit for the weekend. Louis agreed. Who asked for a favor?
+Assistant: Dawn asked.
+
+Human: Whose work was the arrangement? Leila delivered flowers that Glen had arranged in a vase.
+Assistant: Glen arranged the flowers.
+
+Human: Who got the call? The library called Gail to pass on a message from Wes.
+Assistant: Gail got the call.
+
+Human: Louis asked Dawn to look after a pet rabbit for the weekend. Dawn agreed. Who asked for a favor?
+Assistant: Louis asked.
+
+Human: A sketch made by Hugh appeared on the cover of a book by Orla. Who wrote the book?
+Assistant: Orla.
+
+Human: Who caught it? Gus caught a ball thrown by Eliza.
+Assistant: Gus.
+
+Human: At the pool, Faye timed the laps that Silas swam. Who kept track of the time?
+Assistant: Faye.
+
+Human: Whose signature was on the letter? The last letter in the box was addressed to Joel and signed by Harriet.
+Assistant: Harriet's signature.
+
+Human: Mary asked for directions and Felix drew a map on a napkin. Who needed directions?
+Assistant: Mary needed them.
+
+Human: Leon whispered a clue to Yara, who solved the riddle. Who found the solution?
+Assistant: Yara solved it.
+
+Human: A song composed by Jill won a prize when Owen performed it. Who wrote the song?
+Assistant: Jill wrote it.
+
+Human: Who got a ride home? Gabriel gave Holly a lift home in a van.
+Assistant: Holly got the lift.
+
+Human: Dawn asked Louis to look after a pet rabbit for the weekend. Louis agreed. Who agreed to care for the rabbit?
+Assistant: Louis agreed.
+
+Human: Who performed the song? A song composed by Owen won a prize when Jill performed it.
+Assistant: Jill performed it.
+
+Human: Holly gave Gabriel a lift home in a van. Who drove the van?
+Assistant: Holly drove.
+
+Human: The postcard reached Rui on Friday, three days after Eden mailed it. Who received it on Friday?
+Assistant: Rui received it.
+
+Human: The photograph shows Luca waving at the camera held by Esther. Who held the camera?
+Assistant: Esther.
+
+Human: Who was hearing it for the first time? The tune was familiar to Neve, but Arlo had never heard it before.
+Assistant: It was new to Arlo.
+
+Human: At the pool, Silas timed the laps that Faye swam. Who kept track of the time?
+Assistant: Silas.
+
+Human: The tune was familiar to Neve, but Arlo had never heard it before. Who recognized the music?
+Assistant: Neve knew the tune.
+
+Human: Who played the music? Emil played the tune while Doris turned the pages.
+Assistant: Emil played it.
+
+Human: For the school concert, Henry borrowed a drum from Una. Who should get the drum back?
+Assistant: Una.
+
+Human: At the spelling contest, Jack asked Elsa to spell the word "harvest." Who set the challenge?
+Assistant: Jack.
+
+Human: At the spelling contest, Elsa asked Jack to spell the word "harvest." Who had to spell the word?
+Assistant: Jack.
+
+Human: The library called Gail to pass on a message from Wes. Who left the message?
+Assistant: Wes left the message.
+
+Human: The audience saw Perry on stage and heard Asha singing behind the curtain. Who was visible to the audience?
+Assistant: Perry was on stage.
+
+Human: Nina knitted a cap for Toby. Who did the knitting?
+Assistant: Nina.
+
+Human: Who held the frame? While Frank held the frame steady, Zoe marked the wall with a pencil.
+Assistant: Frank.
+
+Human: Who drew the cover illustration? A sketch made by Hugh appeared on the cover of a book by Orla.
+Assistant: Hugh.
+
+Human: On the radio, Ronan answered questions put by Hazel. Who was the interviewer?
+Assistant: Hazel.
+
+Human: The story that Wade translated was originally written by Inez. Whose words were translated?
+Assistant: Inez's words.
+
+Human: The last letter in the box was addressed to Harriet and signed by Joel. Whose name belonged on the front of the envelope as the recipient?
+Assistant: Harriet's name.
+
+Human: Stella had a flat tire. Pavel lent a pump to help. Who supplied the pump?
+Assistant: Pavel lent the pump.
+
+Human: A sketch made by Orla appeared on the cover of a book by Hugh. Who wrote the book?
+Assistant: Hugh.
+
+Human: Who should return the drum afterward? For the school concert, Una borrowed a drum from Henry.
+Assistant: Una.
+
+Human: The photograph shows Esther waving at the camera held by Luca. Who held the camera?
+Assistant: Luca.
+
+Human: Who baked the cake this time? Irene made a cake using a recipe invented by Otto.
+Assistant: Irene baked the cake.
+
+Human: Emil played the tune while Doris turned the pages. Who helped with the sheet music?
+Assistant: Doris turned the pages.
+
+Human: Jonah wrote a review of a play directed by Ari. Who wrote about the performance?
+Assistant: Jonah reviewed it.
+
+Human: Who held the frame? While Zoe held the frame steady, Frank marked the wall with a pencil.
+Assistant: Zoe.
+
+Human: Vincent bought a basket from Meg at the market. Who was the seller?
+Assistant: Meg.
+
+Human: Doris played the tune while Emil turned the pages. Who helped with the sheet music?
+Assistant: Emil turned the pages.
+
+Human: Hester taught Kian a new dance step. Name the teacher.
+Assistant: Hester.
+
+Human: Kian taught Hester a new dance step. Name the teacher.
+Assistant: Kian.
+
+Human: Who was meant to wear the cap? Toby knitted a cap for Nina.
+Assistant: Nina.
+
+Human: Who got the call? The library called Wes to pass on a message from Gail.
+Assistant: Wes got the call.
+
+Human: Who played the music? Doris played the tune while Emil turned the pages.
+Assistant: Doris played it.
+
+Human: Meg bought a basket from Vincent at the market. Who was the seller?
+Assistant: Vincent.
+
+Human: Ari wrote a review of a play directed by Jonah. Who wrote about the performance?
+Assistant: Ari reviewed it.
+
+Human: Who drew the cover illustration? A sketch made by Orla appeared on the cover of a book by Hugh.
+Assistant: Orla.
+
+Human: Who was the buyer? Vincent bought a basket from Meg at the market.
+Assistant: Vincent.
+
+Human: At the spelling contest, Jack asked Elsa to spell the word "harvest." Who had to spell the word?
+Assistant: Elsa.
+
+Human: Who got a ride home? Holly gave Gabriel a lift home in a van.
+Assistant: Gabriel got the lift.
+
+Human: The prize went to Ida after Jasper read out the results. Who won the prize?
+Assistant: Ida.
+
+Human: Pavel had a flat tire. Stella lent a pump to help. Who supplied the pump?
+Assistant: Stella lent the pump.
+
+Human: The boat belongs to Sylvie. Today Vera is at the wheel. Name the person steering today.
+Assistant: Vera.
+
+Human: Who directed the play? Jonah wrote a review of a play directed by Ari.
+Assistant: Ari was the director.
+
+Human: Who is pictured in the portrait? The portrait of Quinn was painted by Lena.
+Assistant: Quinn.
+
+Human: The postcard reached Eden on Friday, three days after Rui mailed it. Who received it on Friday?
+Assistant: Eden received it.
+
+Human: The last letter in the box was addressed to Joel and signed by Harriet. Whose name belonged on the front of the envelope as the recipient?
+Assistant: Joel's name.
+
+Human: Who gave the hint? Leon whispered a clue to Yara, who solved the riddle.
+Assistant: Leon gave the clue.
+
+Human: The portrait of Quinn was painted by Lena. Name the painter.
+Assistant: Lena.
+
+Human: At the pool, Silas timed the laps that Faye swam. Who was swimming?
+Assistant: Faye.
+
+Human: While Zoe held the frame steady, Frank marked the wall with a pencil. Who used the pencil?
+Assistant: Frank.
+
+Human: Mary asked for directions and Felix drew a map on a napkin. Who drew the map?
+Assistant: Felix drew it.
+
+Human: The boat belongs to Vera. Today Sylvie is at the wheel. Name the person steering today.
+Assistant: Sylvie.
+
+Human: The story that Inez translated was originally written by Wade. Whose words were translated?
+Assistant: Wade's words.
+
+Human: Whose signature was on the letter? The last letter in the box was addressed to Harriet and signed by Joel.
+Assistant: Joel's signature.
+
+Human: Who should return the drum afterward? For the school concert, Henry borrowed a drum from Una.
+Assistant: Henry.
+
+Human: The prize went to Jasper after Ida read out the results. Who announced the results?
+Assistant: Ida.
+
+Human: Irene made a cake using a recipe invented by Otto. Who came up with the recipe?
+Assistant: Otto invented the recipe.
+
+Human: Who caught it? Eliza caught a ball thrown by Gus.
+Assistant: Eliza.
+
+Human: Yara whispered a clue to Leon, who solved the riddle. Who found the solution?
+Assistant: Leon solved it.
+
+Human: Kian taught Hester a new dance step. Name the learner.
+Assistant: Hester.
+
+Human: Louis asked Dawn to look after a pet rabbit for the weekend. Dawn agreed. Who agreed to care for the rabbit?
+Assistant: Dawn agreed.
+
+Human: While Frank held the frame steady, Zoe marked the wall with a pencil. Who used the pencil?
+Assistant: Zoe.
+
+Human: The portrait of Lena was painted by Quinn. Name the painter.
+Assistant: Quinn.
+
+Human: The story that Inez translated was originally written by Wade. Who did the translating?
+Assistant: Inez translated the story.
+
+Human: A note reads, "Dear Liam, I found your scarf. Love, Sofia." Whose scarf was missing?
+Assistant: Liam's.
+
+Human: Who directed the play? Ari wrote a review of a play directed by Jonah.
+Assistant: Jonah was the director.
+
+Human: Who lent the bicycle? Cleo thanked Edgar for lending a bicycle.
+Assistant: Edgar.
+
+Human: Cleo thanked Edgar for lending a bicycle. Who borrowed the bicycle?
+Assistant: Cleo.
+
+Human: Glen delivered flowers that Leila had arranged in a vase. Who made the delivery?
+Assistant: Glen delivered them.
+
+Human: Whose work was the arrangement? Glen delivered flowers that Leila had arranged in a vase.
+Assistant: Leila arranged the flowers.
+
+Human: The tune was familiar to Arlo, but Neve had never heard it before. Who recognized the music?
+Assistant: Arlo knew the tune.
+
+Human: Hester taught Kian a new dance step. Name the learner.
+Assistant: Kian.
+
+Human: Toby knitted a cap for Nina. Who did the knitting?
+Assistant: Toby.
+
+Human: The boat belongs to Sylvie. Today Vera is at the wheel. Name the owner.
+Assistant: Sylvie.
+
+Human: Gabriel gave Holly a lift home in a van. Who drove the van?
+Assistant: Gabriel drove.
+
+Human: At the spelling contest, Elsa asked Jack to spell the word "harvest." Who set the challenge?
+Assistant: Elsa.
+
+Human: A note reads, "Dear Sofia, I found your scarf. Love, Liam." Whose scarf was missing?
+Assistant: Sofia's.
+
+Human: Gus caught a ball thrown by Eliza. Who threw the ball?
+Assistant: Eliza.

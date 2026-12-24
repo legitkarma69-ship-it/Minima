@@ -399,3 +399,291 @@ Assistant: Last.
 
 Human: The garden stands north of the library. Which way from the garden to the library?
 Assistant: South.
+
+Human: The silver medal went into the top drawer. The gold medal went into the drawer below it. Which medal is in the lower drawer?
+Assistant: The gold one.
+
+Human: Which dish can I take without lifting the other one first? I put the bowl down on the table and balanced the plate on top of it.
+Assistant: The plate.
+
+Human: I packed a layer of cotton, then covered it completely with a layer of wool. Which layer would I lift off first?
+Assistant: The wool layer.
+
+Human: The clock chimed in the dining room. I heard it from the hallway. Where was the clock?
+Assistant: In the dining room.
+
+Human: The fish stall opens at dawn. The flower stall opens at noon. At what time does the flower stall open?
+Assistant: At noon.
+
+Human: For years we kept all the suitcases in the attic. Yesterday we moved every one of them into the cellar. Where did we put them yesterday?
+Assistant: In the cellar.
+
+Human: Where did the chase begin? From the kitchen, a cat followed a moth into the hall and fell asleep there.
+Assistant: In the kitchen.
+
+Human: When can I learn to weave? The pottery workshop runs every Monday. The weaving class meets every Thursday.
+Assistant: On Thursday.
+
+Human: A short song opened the festival. After the speeches, a dance closed it. What ended the festival?
+Assistant: A dance.
+
+Human: The ruler is between the notebook and the pen. Which object is in the middle?
+Assistant: The ruler.
+
+Human: Walking north from the farm, you pass the orchard and then the pond. Which landmark comes first on the way north?
+Assistant: The orchard.
+
+Human: For years we kept all the suitcases in the cellar. Yesterday we moved every one of them into the attic. Where were the suitcases last week?
+Assistant: In the cellar.
+
+Human: Which comes first on the same route back to the farm? Walking north from the farm, you pass the orchard and then the pond.
+Assistant: The pond.
+
+Human: What shape goes on the right? Draw a square on the left of the page and a triangle on the right.
+Assistant: A triangle.
+
+Human: Our parade ended an hour before the picnic began. What had already finished when the second event started?
+Assistant: The parade.
+
+Human: What shape goes on the right? Draw a triangle on the left of the page and a square on the right.
+Assistant: A square.
+
+Human: Which comes first on the same route back to the farm? Walking north from the farm, you pass the pond and then the orchard.
+Assistant: The orchard.
+
+Human: The fish stall opens at noon. The flower stall opens at dawn. At what time does the flower stall open?
+Assistant: At dawn.
+
+Human: What will I find in the star tin? The tin marked with a star holds seeds. The tin marked with a crescent holds tools.
+Assistant: It holds seeds.
+
+Human: From the hall, a cat followed a moth into the kitchen and fell asleep there. Where is the cat sleeping?
+Assistant: In the kitchen.
+
+Human: In which direction would I travel from the well on the first path? The first path runs due east from the well. The second runs due west.
+Assistant: Due east.
+
+Human: The pottery workshop runs every Monday. The weaving class meets every Thursday. What day should I come to make a bowl?
+Assistant: On Monday.
+
+Human: The first path runs due east from the well. The second runs due west. In which direction would I return to the well along the first path?
+Assistant: Due west.
+
+Human: Which fruit came afterward? I took one bite of the peach, washed my hands, then tasted the plum.
+Assistant: The plum.
+
+Human: A child carried the basket in her left hand and the lantern in her right. She set down only the object in her right hand. What did she put down?
+Assistant: The lantern.
+
+Human: Which dish can I take without lifting the other one first? I put the plate down on the table and balanced the bowl on top of it.
+Assistant: The bowl.
+
+Human: The clock chimed in the hallway. I heard it from the dining room. Where was the clock?
+Assistant: In the hallway.
+
+Human: Where was the listener? The clock chimed in the hallway. I heard it from the dining room.
+Assistant: In the dining room.
+
+Human: The white kitten stepped through the door just ahead of the black kitten. Which kitten went in first?
+Assistant: The white one.
+
+Human: The pen is between the notebook and the ruler. Which object is in the middle?
+Assistant: The pen.
+
+Human: The pottery workshop runs every Thursday. The weaving class meets every Monday. What day should I come to make a bowl?
+Assistant: On Thursday.
+
+Human: What is at the opposite end from the notebook? The pen is between the notebook and the ruler.
+Assistant: The ruler.
+
+Human: Which layer went in first? I packed a layer of cotton, then covered it completely with a layer of wool.
+Assistant: The cotton layer.
+
+Human: In what month was it made? The print was made in April and framed the following year in July.
+Assistant: April.
+
+Human: Two pairs stood by the door. The shoes were inside the house and the boots were on the porch. Which pair was indoors?
+Assistant: The shoes.
+
+Human: Walking north from the farm, you pass the pond and then the orchard. Which landmark comes first on the way north?
+Assistant: The pond.
+
+Human: In what month was it made? The print was made in July and framed the following year in April.
+Assistant: July.
+
+Human: The white kitten stepped through the door just ahead of the black kitten. Which kitten followed?
+Assistant: The black one.
+
+Human: A child carried the lantern in her left hand and the basket in her right. She set down only the object in her right hand. What did she put down?
+Assistant: The basket.
+
+Human: Where was the listener? The clock chimed in the dining room. I heard it from the hallway.
+Assistant: In the hallway.
+
+Human: Draw a triangle on the left of the page and a square on the right. What shape goes on the left?
+Assistant: A triangle.
+
+Human: The print was made in April and framed the following year in July. Which month saw it put into a frame?
+Assistant: July.
+
+Human: The first path runs due west from the well. The second runs due east. In which direction would I return to the well along the first path?
+Assistant: Due east.
+
+Human: From the kitchen, a cat followed a moth into the hall and fell asleep there. Where is the cat sleeping?
+Assistant: In the hall.
+
+Human: A child carried the basket in her left hand and the lantern in her right. She set down only the object in her right hand. What did she keep holding?
+Assistant: The basket.
+
+Human: The gold medal went into the top drawer. The silver medal went into the drawer below it. Which medal is in the lower drawer?
+Assistant: The silver one.
+
+Human: The black kitten stepped through the door just ahead of the white kitten. Which kitten followed?
+Assistant: The white one.
+
+Human: The green flag hangs directly above the red flag. Which one is lower?
+Assistant: The red flag.
+
+Human: The print was made in July and framed the following year in April. Which month saw it put into a frame?
+Assistant: April.
+
+Human: Which medal will I find in the top drawer? The gold medal went into the top drawer. The silver medal went into the drawer below it.
+Assistant: The gold one.
+
+Human: The tin marked with a star holds seeds. The tin marked with a crescent holds tools. What does the crescent tin contain?
+Assistant: It contains tools.
+
+Human: What was the original day of the lesson? A message says, "The lesson originally booked for Friday has moved to Tuesday."
+Assistant: Friday.
+
+Human: I packed a layer of wool, then covered it completely with a layer of cotton. Which layer would I lift off first?
+Assistant: The cotton layer.
+
+Human: Our picnic ended an hour before the parade began. What had already finished when the second event started?
+Assistant: The picnic.
+
+Human: Which pair was out on the porch? Two pairs stood by the door. The shoes were inside the house and the boots were on the porch.
+Assistant: The boots.
+
+Human: Which instrument begins earlier? The flute comes in two bars before the drum.
+Assistant: The flute starts first.
+
+Human: Facing north in the town square, I see the station on my left and the museum on my right. Which building lies east of me?
+Assistant: The museum.
+
+Human: Facing north in the town square, I see the station on my left and the museum on my right. Which building lies west of me?
+Assistant: The station.
+
+Human: Facing north in the town square, I see the museum on my left and the station on my right. Which building lies west of me?
+Assistant: The museum.
+
+Human: Where did the chase begin? From the hall, a cat followed a moth into the kitchen and fell asleep there.
+Assistant: In the hall.
+
+Human: Our picnic ended an hour before the parade began. Which event began after an hour's break?
+Assistant: The parade.
+
+Human: I took one bite of the plum, washed my hands, then tasted the peach. Which fruit did I try before washing my hands?
+Assistant: The plum.
+
+Human: Two pairs stood by the door. The boots were inside the house and the shoes were on the porch. Which pair was indoors?
+Assistant: The boots.
+
+Human: What is at the opposite end from the notebook? The ruler is between the notebook and the pen.
+Assistant: The pen.
+
+Human: I put the bowl down on the table and balanced the plate on top of it. Which dish rests directly on the table?
+Assistant: The bowl.
+
+Human: Facing north in the town square, I see the museum on my left and the station on my right. Which building lies east of me?
+Assistant: The station.
+
+Human: In which direction would I travel from the well on the first path? The first path runs due west from the well. The second runs due east.
+Assistant: Due west.
+
+Human: I put the plate down on the table and balanced the bowl on top of it. Which dish rests directly on the table?
+Assistant: The plate.
+
+Human: The black kitten stepped through the door just ahead of the white kitten. Which kitten went in first?
+Assistant: The black one.
+
+Human: The fish stall opens at noon. The flower stall opens at dawn. When can the fish seller start trading?
+Assistant: At noon.
+
+Human: A message says, "The lesson originally booked for Friday has moved to Tuesday." Which day should I attend now?
+Assistant: Tuesday.
+
+Human: A child carried the lantern in her left hand and the basket in her right. She set down only the object in her right hand. What did she keep holding?
+Assistant: The lantern.
+
+Human: A message says, "The lesson originally booked for Tuesday has moved to Friday." Which day should I attend now?
+Assistant: Friday.
+
+Human: A short dance opened the festival. After the speeches, a song closed it. What ended the festival?
+Assistant: A song.
+
+Human: The red flag hangs directly above the green flag. Which one is lower?
+Assistant: The green flag.
+
+Human: When can I learn to weave? The pottery workshop runs every Thursday. The weaving class meets every Monday.
+Assistant: On Monday.
+
+Human: Draw a square on the left of the page and a triangle on the right. What shape goes on the left?
+Assistant: A square.
+
+Human: For years we kept all the suitcases in the attic. Yesterday we moved every one of them into the cellar. Where were the suitcases last week?
+Assistant: In the attic.
+
+Human: A short song opened the festival. After the speeches, a dance closed it. What came before the speeches?
+Assistant: A song.
+
+Human: The fish stall opens at dawn. The flower stall opens at noon. When can the fish seller start trading?
+Assistant: At dawn.
+
+Human: Which layer went in first? I packed a layer of wool, then covered it completely with a layer of cotton.
+Assistant: The wool layer.
+
+Human: Which pair was out on the porch? Two pairs stood by the door. The boots were inside the house and the shoes were on the porch.
+Assistant: The shoes.
+
+Human: What will I find in the star tin? The tin marked with a star holds tools. The tin marked with a crescent holds seeds.
+Assistant: It holds tools.
+
+Human: What was the original day of the lesson? A message says, "The lesson originally booked for Tuesday has moved to Friday."
+Assistant: Tuesday.
+
+Human: The red flag hangs directly above the green flag. Which flag is higher?
+Assistant: The red flag.
+
+Human: The green flag hangs directly above the red flag. Which flag is higher?
+Assistant: The green flag.
+
+Human: The flute comes in two bars before the drum. Which instrument enters later?
+Assistant: The drum comes in later.
+
+Human: A short dance opened the festival. After the speeches, a song closed it. What came before the speeches?
+Assistant: A dance.
+
+Human: The drum comes in two bars before the flute. Which instrument enters later?
+Assistant: The flute comes in later.
+
+Human: Which fruit came afterward? I took one bite of the plum, washed my hands, then tasted the peach.
+Assistant: The peach.
+
+Human: Our parade ended an hour before the picnic began. Which event began after an hour's break?
+Assistant: The picnic.
+
+Human: Which medal will I find in the top drawer? The silver medal went into the top drawer. The gold medal went into the drawer below it.
+Assistant: The silver one.
+
+Human: Which instrument begins earlier? The drum comes in two bars before the flute.
+Assistant: The drum starts first.
+
+Human: The tin marked with a star holds tools. The tin marked with a crescent holds seeds. What does the crescent tin contain?
+Assistant: It contains seeds.
+
+Human: For years we kept all the suitcases in the cellar. Yesterday we moved every one of them into the attic. Where did we put them yesterday?
+Assistant: In the attic.
+
+Human: I took one bite of the peach, washed my hands, then tasted the plum. Which fruit did I try before washing my hands?
+Assistant: The peach.

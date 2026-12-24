@@ -159,3 +159,123 @@ Assistant: Keep the route clear and look for a way to level the table elsewhere.
 
 Human: A judge in a pie contest recognizes her brother's recipe by the unusual spice in the filling. Should she announce her guess to the other judges?
 Assistant: She should tell the organizer privately about the possible conflict. Naming the baker to the panel could influence everyone else's scores.
+
+Human: I won a small prize in a puzzle contest. I found the answer sheet before the contest and used it. The rules required independent work. What now?
+Assistant: Tell the organizer what happened and offer to return the prize so the result can be corrected.
+
+Human: A cook has one bowl of stew left at a community supper. One guest has eaten twice. The other arrived late after serving everyone else and has had nothing. Who has the stronger claim?
+Assistant: The person who has yet to eat. Giving them a first serving also recognizes the work that delayed their meal.
+
+Human: Three friends agree to take turns washing dishes after supper. The friend whose turn it is cooked the entire meal as a surprise. What could the others propose?
+Assistant: They could offer to do the dishes together tonight in thanks for the cooking.
+
+Human: A teacher promised to display every finished drawing. The wall has room for only half the class. How could she keep the promise?
+Assistant: Show the drawings in two rounds of equal length and tell everyone when their work will go up.
+
+Human: A librarian learns that a popular ending is missing from the only copy of a story. She decides to write her own ending on the last page and sign the author's name. What's wrong with that?
+Assistant: Readers would have no way to distinguish the librarian's invention from the author's words. She could offer a clearly labeled alternative on a separate sheet.
+
+Human: A group collects money to buy blankets for a shelter. The shelter asks for pillowcases too. How could the group proceed openly?
+Assistant: Tell donors about the request and check whether the remaining funds may be used for pillowcases.
+
+Human: A museum visitor sees a handwritten label with the wrong date. She has a reliable record of the correct date. How can she help?
+Assistant: Show the record to a staff member and explain the discrepancy so they can check it.
+
+Human: I won a small prize in a puzzle contest. A friend helped me solve the hardest clue. The rules allow teams. How can I give proper credit?
+Assistant: Tell the organizer you worked together and ask your friend how to share the prize.
+
+Human: I heard a moving story from a stranger on a long train ride. Can I put her full name and story in my newsletter just because she told me?
+Assistant: A conversation on a train gives you little reason to assume she wants an audience. Seek her permission before publishing personal details.
+
+Human: A group collects money to buy blankets for a shelter. They have money left after buying all the blankets requested. May they spend it on a party for themselves?
+Assistant: Donors gave for a particular purpose. Explain the surplus and seek agreement about another use that serves the shelter.
+
+Human: Two friends decided to take a shortcut through a field. A sign at the gate invites walkers to use the marked path. Where should they walk?
+Assistant: Follow the marked path and leave the rest of the field undisturbed.
+
+Human: Our band has one spare ticket for a show. Two friends have asked for it. Neither has a prior claim. Suggest a fair way to decide.
+Assistant: Ask whether they'd both be happy to draw lots for the ticket.
+
+Human: A choir is choosing a soloist for a public concert. Her son turns down the solo after being selected. Should the director make him perform to prove the choice was fair?
+Assistant: Respect his decision and offer the part to another willing singer. A fair audition leaves room to decline.
+
+Human: A village is deciding where to plant its last shade tree. One spot is near a bench used daily by people waiting for a bus. Another is in a locked garden. What favors the bench?
+Assistant: Many people could use the shade while they wait, including those who cannot enter the garden.
+
+Human: A neighbor asked me to water her garden while she was away. She left a note inviting me to take as many fallen peaches as I could use. May I pick the best fruit off the tree?
+Assistant: Her invitation covers fallen peaches. Leave the fruit on the branches unless she extends the offer.
+
+Human: A librarian learns that a popular ending is missing from the only copy of a story. A reader asks what happens. May she tell the reader the ending from memory?
+Assistant: She can share what she remembers and make clear where she's unsure of the details.
+
+Human: A neighbor asked me to water her garden while she was away. I found a ripe peach on the ground. Did she give me permission to take fruit?
+Assistant: She asked you to water the garden. Check with her before taking any peaches.
+
+Human: Three friends agree to take turns washing dishes after supper. The friend whose turn it is regularly disappears as the meal ends. How might the others raise the problem?
+Assistant: Tell them which evenings they missed and ask for a turn they can reliably cover. The others have been doing extra work.
+
+Human: Two friends decided to take a shortcut through a field. The gate is open because the farmer is moving equipment. Does that alone invite them through?
+Assistant: An open gate may be for the farmer's use. Ask before entering or stay on the public route.
+
+Human: A student keeps a spare pencil in her bag for anyone who needs one. Someone borrows it daily and never brings it back. May she set a limit?
+Assistant: It's reasonable to ask for the pencil back before the end of class or to stop lending it.
+
+Human: A boy borrowed his sister's bicycle and found a scratch on the frame when he returned it. He saw the scratch before he rode it. What should he tell her?
+Assistant: Mention that he noticed the mark before he set out. He can describe where it is without guessing who caused it.
+
+Human: Our band has one spare ticket for a show. Two friends have asked for it. I promised the ticket to one of them last week and forgot. Does a random draw still make sense?
+Assistant: Honor the promise and explain the mistake to the other friend. A draw would put an existing commitment at risk.
+
+Human: A coach wants every child to play during a friendly match. One child asks to sit out because the crowd is overwhelming. Would forcing equal minutes help?
+Assistant: Offer a quieter place to watch and a chance to join later. A fair opportunity can include the choice to decline.
+
+Human: A village is deciding where to plant its last shade tree. A gardener explains that the soil by the bench cannot support the tree. How should that affect the choice?
+Assistant: Check whether another accessible site could support it. Shade depends on the tree surviving long enough to grow.
+
+Human: A boy borrowed his sister's bicycle and found a scratch on the frame when he returned it. He scraped the frame on a post while riding. What should he do?
+Assistant: Tell her how the scratch happened, apologize and offer to help put it right.
+
+Human: A choir is choosing a soloist for a public concert. The director wants her own son to get a fair hearing. How could she protect the other singers' chance too?
+Assistant: Let other musicians judge the auditions using the same criteria for everyone.
+
+Human: A student keeps a spare pencil in her bag for anyone who needs one. Someone asks quietly for a pencil because they cannot afford one. How could she help without embarrassing them?
+Assistant: Offer the pencil privately and let the student know whether they may keep it.
+
+Human: A child confides that he knocked a neighbor's ball into a ditch. He asks me to tell the neighbor that the ball blew away. How can I support him without lying?
+Assistant: Offer to go with him while he explains what happened and asks how he can help recover the ball.
+
+Human: A family agrees to sell an old piano and share the proceeds. The piano actually belongs to an aunt who left it in their care. What needs to happen first?
+Assistant: Ask the aunt what she wants done with her piano. The family's agreement alone cannot settle that.
+
+Human: A museum visitor sees a handwritten label with the wrong date. She is unsure of the right date and wants to cross out the printed one. What would you suggest?
+Assistant: Leave the label in place and ask a staff member about the date. A question is more useful than an uncertain correction.
+
+Human: A teacher promised to display every finished drawing. The wall has room for only half the class. One child asks to keep a very personal drawing private. Must she display it anyway?
+Assistant: Respect the child's request. Offer space for a different drawing if the child wants to take part.
+
+Human: An actor hears another actor forget a line during a play. Afterward a reporter credits the first actor with improvising the entire scene. How should the actor respond?
+Assistant: Explain that the scene was rehearsed and that both actors helped it along. There's no need to single out the missed line.
+
+Human: I heard a moving story from a stranger on a long train ride. She asked me to print the story under a chosen name. What detail might still give her away?
+Assistant: A rare job, a precise address or an unusual event could identify her. Check those details with her too.
+
+Human: A family agrees to sell an old piano and share the proceeds. One member paid for recent repairs with everyone's approval. What should they discuss before dividing the money?
+Assistant: Check whether the family understood the repair cost as a gift or an expense to repay.
+
+Human: An actor hears another actor forget a line during a play. What might be a generous response on stage?
+Assistant: Give a cue in character that helps the scene continue without drawing attention to the slip.
+
+Human: A cook has one bowl of stew left at a community supper. Two guests are equally hungry and both have eaten a full meal. Suggest a solution.
+Assistant: Offer to divide the bowl if both would like a little more.
+
+Human: A friend asks for an honest opinion of a song five minutes before going on stage. The guitar is out of tune and can be tuned quickly. What should I say?
+Assistant: The guitar sounds a little flat. Shall we check the tuning while there's time?
+
+Human: A child confides that he knocked a neighbor's ball into a ditch. He wants to tell the neighbor himself and asks me to wait nearby. What should I do?
+Assistant: Give him room to speak for himself and stay close enough to help if he asks.
+
+Human: A coach wants every child to play during a friendly match. What is a simple way to share time fairly?
+Assistant: Plan short rotations in advance and keep track of how long each child plays.
+
+Human: A friend asks for an honest opinion of a song five minutes before going on stage. I think the entire chorus needs rewriting. Would this be a good moment for a long critique?
+Assistant: Ask whether they'd like to discuss the writing after the show. Right now they have little time to use detailed advice.

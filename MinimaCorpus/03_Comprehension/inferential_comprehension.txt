@@ -267,3 +267,75 @@ Assistant: It suggests that the impulse to paint survived even after she put her
 
 Human: Every morning the old man set a saucer of milk on the step. Every morning it was still there at noon. On Friday his daughter took the saucer away. He put out a little bowl of water instead. Can we be sure there used to be a cat in the house?
 Assistant: A cat would explain the milk, but the passage never identifies the intended visitor.
+
+Human: A tiny inn had only one guest that night. The keeper set two places by the fire. When the guest came down, the keeper was pulling a second chair up to the table. Who might the second place be for?
+Assistant: Perhaps the keeper planned to eat with the guest.
+
+Human: June borrowed a coat for the school play. When she returned it, the pocket held a little envelope containing every button that had fallen off and a spool of matching thread. What suggests June expected the coat to be mended?
+Assistant: She saved the buttons and supplied thread that matched.
+
+Human: The porter had only one free hand. He held the door with his foot while a woman wheeled a cello case through. On the far side she waited to hold the next door for him. Why might she have waited at the next door?
+Assistant: She had a chance to return the porter's kindness.
+
+Human: Why did one cup fail to cast its own shadow? A glassblower lined up six blue cups. Five cast little blue shadows on the white shelf. The sixth was a picture of a cup painted on the wall behind the shelf.
+Assistant: It was a flat image on the wall.
+
+Human: Why might Remy have decided against knocking? The shop sign said CLOSED. Through the glass, Remy saw the owner on a ladder painting the ceiling. He slipped his order through the letter slot and went home.
+Assistant: The shop was closed and the owner was busy working overhead.
+
+Human: A boy left half his sandwich on a bench and ran to join a game. A crow landed nearby. When the boy came back, the bench held two crumbs and a black feather. Is it certain that the crow ate the sandwich?
+Assistant: The crow is a likely visitor, but nobody in the story saw what happened to the sandwich.
+
+Human: Why might Eva have singled him out? At the end of the concert, Eva laid her violin on a chair and applauded the man turning pages for the pianist. All evening he had been catching loose sheets in the breeze.
+Assistant: He kept the music in order despite a breeze that kept lifting the pages.
+
+Human: Two boys made a long ramp for their toy cars. The first car rolled under the sofa. Before the second race, they put a rolled towel across the gap beneath it. Why put the towel there?
+Assistant: To stop the next car from rolling out of reach under the sofa.
+
+Human: Otis practiced a song until he could play it with his eyes closed. At the recital his little sister began singing a verse early. Otis skipped ahead, and they finished together. How did Otis help the performance continue?
+Assistant: He moved to the part she was singing so they could stay together.
+
+Human: The postman brought a package wrapped in a map. Inside was an empty picture frame. Rosa cut out the part of the map showing her hometown and put it behind the glass. How did Rosa make use of something many people would throw away?
+Assistant: She turned part of the wrapping into a picture of her hometown.
+
+Human: Ivy spent the winter repairing a rowboat. On launch day she invited the old owner to take the oars first. He rowed far enough to turn and wave to his wife on the bank. What might Ivy have wanted him to enjoy?
+Assistant: A first turn in a familiar boat now ready for the water again.
+
+Human: Why choose that particular page? A boy saved the ticket from his first train journey. He tucked it into a book about mountains at the page showing the peak he had seen from the carriage.
+Assistant: The picture connected the ticket to a sight he remembered from the train.
+
+Human: What makes this discovery especially striking? Leah wrote the shopping list on the back of an old photograph. At the grocer's she turned it over to check the date and saw her father at the same counter forty years earlier.
+Assistant: She was standing at the very counter pictured in her father's old photograph.
+
+Human: When the rain began, the street artist covered his chalk dragon with a large sheet. A child drew a tiny dragon on the sheet with a finger dipped in rainwater. Why cover the original drawing?
+Assistant: Rain could wash away the chalk.
+
+Human: At the village dance, Dan took off his polished shoes, tied the laces together and hung them on a gate. A minute later he was up to his ankles in mud helping push a stranded cart. Why bother to remove them?
+Assistant: He was about to step into deep mud and likely wanted to keep them clean.
+
+Human: Before the race, Sal pinned a square of cloth inside his jacket. After crossing the line, he unfolded it and read a message in his daughter's handwriting. What could make the cloth worth carrying through the race?
+Assistant: It carried words from his daughter that may have meant a great deal to him.
+
+Human: A tailor kept a small stool by the window for children waiting for their parents. One afternoon he found a paper crown on it and a sign that read RESERVED FOR THE QUEEN. What game might a waiting child have invented?
+Assistant: The child may have turned the stool into a royal throne.
+
+Human: Every year a family measured the children against the kitchen door. Before they moved away, the eldest copied all the dates and lines onto a long strip of paper. Why might the strip be useful after the move?
+Assistant: It lets the family take a record of the children's growth to the new house.
+
+Human: Marta bought two cinema tickets. When her friend missed the train, she offered the spare seat to a woman who had just been turned away from the sold-out show. How could the woman get in after the show had sold out?
+Assistant: Marta already held a ticket that her friend could no longer use.
+
+Human: The boy tied a red thread to the handle of his black suitcase. On the platform he walked past six black cases and went straight to the one with the thread. Why was the color of the case little help?
+Assistant: Several cases were the same color.
+
+Human: Why would a new label help? A parcel arrived for Mrs. Pike at number thirty. The new tenant found her forwarding address inside a drawer, copied it onto a fresh label and carried the parcel to the post office.
+Assistant: It could direct the parcel to the place where Mrs. Pike now lives.
+
+Human: What problem were they likely trying to fix? The twins practiced a duet in separate rooms. When they finally played together, one reached the last note while the other still had two lines to go. They set a metronome between them.
+Assistant: They seemed to be playing at different speeds.
+
+Human: Every Thursday a baker put a loaf aside for a retired teacher. One Friday the teacher brought a jar of jam and two plates. They ate beside the warm oven. What might the two plates have signaled?
+Assistant: The teacher probably planned to share a meal with the baker.
+
+Human: How did her change save work in December? The little theater needed a beach for a summer scene but had only a backdrop of snowy hills. Tess turned it around, painted a beach on the plain side and kept the winter scene for December.
+Assistant: She preserved the snowy hills, so the theater could use them again.

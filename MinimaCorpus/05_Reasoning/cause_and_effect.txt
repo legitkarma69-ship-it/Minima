@@ -219,3 +219,99 @@ Assistant: If they leaned over the same side, their combined weight would shift 
 
 Human: A family hears scratching in the wall only on windy nights. They find a loose branch brushing the side of the house. What would you expect after the branch is tied clear of the wall if that was the only cause?
 Assistant: The scratching should stop even on another windy night.
+
+Human: A family replaced a dark lampshade with a pale one. The room seemed brighter. How could the shade affect the light?
+Assistant: The pale shade might let more light through or reflect more into the room.
+
+Human: A reader loses her place whenever she looks up from a page of closely spaced lines. How could a plain strip of card help?
+Assistant: She can slide it down the page to mark the line she's reading.
+
+Human: A small bell rings whenever the front door opens. A shop assistant hears the bell from the back room. Why might she come to the front?
+Assistant: She expects someone may have come in and need help.
+
+Human: Two people pull a sheet tight between them. Someone places an orange in the middle. One person lowers their end well below the other. Which way might the orange roll?
+Assistant: Toward the lower end, if the slope carries it out of the dip.
+
+Human: A boy pats a thin layer of flour onto a dark counter before rolling dough. Why can he see the shape of the dough after lifting it?
+Assistant: The dough disturbed the flour and may have picked some up, leaving an outline.
+
+Human: A musician stopped playing and a faint note continued. She was in a large empty hall. What could explain the lingering sound?
+Assistant: Reflections from hard surfaces can keep the sound audible for a short time.
+
+Human: Two people sit on opposite sides of a large vase. How could they test that idea without moving their chairs?
+Assistant: Turn the vase halfway around and ask who can see the bird now.
+
+Human: Two siblings planted seeds from the same packet in pots of the same size. One pot was left dry and the other was watered. What difference might that make?
+Assistant: The watered seeds have moisture to start germinating. The dry ones may stay dormant.
+
+Human: A reader loses her place whenever she looks up from a page of closely spaced lines. Why might a bookmark left at the start of the chapter be less helpful here?
+Assistant: It identifies the chapter but gives her no clue which line she just read.
+
+Human: A toy car always turns left on a wooden floor. I turned the car around and it still turned to its own left, toward the other wall. Where might the problem be?
+Assistant: A wheel or axle on the car may be uneven. The turn followed the car's orientation.
+
+Human: Two siblings planted seeds from the same packet in pots of the same size. The watered pot was also kept warmer. Why is the comparison harder to interpret?
+Assistant: Temperature can affect germination too. The results would reflect more than the watering.
+
+Human: Two cups stood on a windowsill all afternoon. One held water and the other was empty. A breeze blew only the empty paper cup away. What might explain the difference if the cups were otherwise identical?
+Assistant: The water added weight and made the full cup harder for the breeze to move.
+
+Human: A small bell rings whenever the front door opens. The door can swing open in the wind. Does the bell prove a customer arrived?
+Assistant: A gust could have opened the door. The bell alone cannot identify what moved it.
+
+Human: A sheet of paper keeps sliding off a tilted drawing board. Why might a clip at the top help?
+Assistant: It holds the edge in place so the sheet can't slide down the slope.
+
+Human: There is a streak on every page that comes out of a printer. The streak appears even when I print different documents. What does that suggest?
+Assistant: Something shared by all those print jobs, such as the printer, may be making the mark.
+
+Human: A tea towel hung over a chair dries faster than a similar damp towel left in a tight ball. What is different about the way the towels meet the air?
+Assistant: More of the spread towel is exposed to moving air, so water can evaporate from a larger area.
+
+Human: An artist leaves a wet blue brush on a white cloth. What might explain the growing blue patch?
+Assistant: The cloth draws in the colored water, which spreads among its fibers.
+
+Human: An artist leaves a wet blue brush on a white cloth. Why might a sheet of glass underneath the brush show a different pattern?
+Assistant: Glass does not soak up the water. The liquid can collect on its surface instead.
+
+Human: A toy car always turns left on a wooden floor. How could I check whether the floor slopes to one side?
+Assistant: Start the car from the opposite end facing back along the same path and see whether it drifts toward the same wall.
+
+Human: A boy pats a thin layer of flour onto a dark counter before rolling dough. How could he make the outline disappear without adding more flour?
+Assistant: Brush the remaining flour into an even layer or wipe the counter clean.
+
+Human: A sheet of paper keeps sliding off a tilted drawing board. The paper still slides with the clip attached only to the paper. What went wrong?
+Assistant: The clip needs to grip the board as well as the sheet. Otherwise they can slide together.
+
+Human: A musician stopped playing and a faint note continued. The note continued for a whole minute without getting softer. What else should we check?
+Assistant: Look for a continuing source, such as another instrument or a recording.
+
+Human: Drew gets home earlier after starting to take a different route. He leaves work at the same time each day. What might account for the change?
+Assistant: The new route may be shorter or have fewer delays.
+
+Human: There is a streak on every page that comes out of a printer. I can also see the streak on the document when I open it on screen. What should I examine first?
+Assistant: Check the original document for a line or image that could be printing as part of the page.
+
+Human: On Monday a shop moved its hats to the front window and sold twice as many as usual. Why might the new position help sales?
+Assistant: People passing the shop could see the hats without going inside.
+
+Human: Two cups stood on a windowsill all afternoon. One held water and the other was empty. One cup was paper and the other was thick stoneware. Can we attribute the difference to the water alone?
+Assistant: The cups themselves differed in weight and material. To isolate the water's effect, try two identical cups.
+
+Human: Two people pull a sheet tight between them. Someone places an orange in the middle. Why does the fabric dip under the orange?
+Assistant: The orange presses down on the flexible cloth.
+
+Human: Drew gets home earlier after starting to take a different route. He also started leaving work half an hour earlier. How could we tell whether the journey itself got faster?
+Assistant: Compare the elapsed travel time for both routes under similar conditions.
+
+Human: A family replaced a dark lampshade with a pale one. The room seemed brighter. They changed the bulb at the same time. What would be a better comparison?
+Assistant: Try each shade with the same bulb in the same position.
+
+Human: On Monday a shop moved its hats to the front window and sold twice as many as usual. Monday was also the first sunny day in weeks. Why does that matter?
+Assistant: Sunshine may have increased demand for hats. The display and the weather changed together.
+
+Human: Two people sit on opposite sides of a large vase. One can see a painted bird and the other cannot. How can that happen?
+Assistant: The bird may be painted on only one side of the vase.
+
+Human: A tea towel hung over a chair dries faster than a similar damp towel left in a tight ball. What should we keep the same if we want to compare the two arrangements fairly?
+Assistant: Use matching towels with the same starting dampness and put them in similar surroundings.

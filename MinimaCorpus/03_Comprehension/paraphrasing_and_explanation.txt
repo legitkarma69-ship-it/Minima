@@ -123,3 +123,147 @@ Assistant: A uneven road led to the farm.
 
 Human: We stood silent while the deer passed. Rewrite this using "quiet" in place of "silent".
 Assistant: We stood quiet while the deer passed.
+
+Human: A review says, "The last act more than made up for a slow beginning." Did the reviewer enjoy the ending?
+Assistant: Yes. The ending was good enough to outweigh the slow start.
+
+Human: "We were fortunate to secure the last two seats." What does "secure" mean in this sentence?
+Assistant: It means to obtain the seats.
+
+Human: "We were fortunate to secure the last two seats." Make this sound like excited news from a friend.
+Assistant: We got the last two seats! How lucky is that?
+
+Human: "I managed to put the shelf up all by myself," said Pearl. Report what Pearl did in a neutral voice.
+Assistant: Pearl put up the shelf on her own.
+
+Human: A sign by the pond says, "Children must be accompanied by an adult." Explain that to a young child.
+Assistant: A grown-up needs to go with you to the pond.
+
+Human: A review says, "The last act more than made up for a slow beginning." Rewrite the review in the first person.
+Assistant: I found the opening slow, but I enjoyed the last act so much that I forgave the delay.
+
+Human: My neighbor said, "I wouldn't say the room was small, exactly." What makes the comment sound hesitant?
+Assistant: The speaker avoids a firm description and adds "exactly" as a further qualification.
+
+Human: The shop advertises, "Buy one pair at full price and get a second pair for half price." Explain the offer without guessing a price.
+Assistant: Buy one pair and you can get another for half its usual price.
+
+Human: The invitation says, "A reply would be appreciated by Friday." Does it tell us which day the event takes place?
+Assistant: Friday is the reply deadline. The event date isn't given.
+
+Human: "Hardly a soul was stirring when we set out." Put the sentence in modern, simple English.
+Assistant: Hardly anyone was moving around when we left.
+
+Human: "That window could use a wash," said the shopkeeper. Turn the hint into a direct, polite request.
+Assistant: Would you wash that window, please?
+
+Human: The gardener wrote, "Water sparingly until new shoots appear." Explain the instruction in simpler words.
+Assistant: Give the plant only a little water until you see new growth.
+
+Human: The note on the library desk says, "Books left here will be returned to the shelves." What will happen to a book I leave on that desk?
+Assistant: Someone will put it back on its shelf.
+
+Human: The invitation says, "A reply would be appreciated by Friday." Rewrite it for a close friend.
+Assistant: Could you let me know by Friday if you're coming?
+
+Human: A friend writes, "I can make it by eight at the earliest." How would the meaning change if she wrote "by eight at the latest" instead?
+Assistant: Eight would become the latest time she expects to arrive. She might get there sooner.
+
+Human: "Your draft is twice as long as we agreed." Keep the meaning and soften the tone for a new writer.
+Assistant: There's a lot here to work with. We'll need to bring the draft down to the length we agreed on.
+
+Human: The note on the library desk says, "Books left here will be returned to the shelves." Change the sign to ask readers to put the books back themselves.
+Assistant: Please return books to their shelves when you finish reading.
+
+Human: "Your draft is twice as long as we agreed." Turn the complaint into a request for a shorter draft.
+Assistant: Could you cut the draft to half its current length?
+
+Human: Our guide said, "We may catch sight of seals if the tide is right." Which word shows that the guide is uncertain?
+Assistant: The word "may."
+
+Human: "We found the path a little on the steep side." What sort of path are they describing?
+Assistant: A path that climbs or drops rather sharply.
+
+Human: "There's no hurry, but I'd like it before the shop closes." What limit is hidden inside that relaxed request?
+Assistant: The task still needs to be finished before closing time.
+
+Human: My uncle said, "I could do with a cup of tea." Make his words into a friendly offer to someone else.
+Assistant: Would you like a cup of tea?
+
+Human: The note says, "Kindly refrain from feeding the ducks." Put that in everyday language.
+Assistant: Please don't feed the ducks.
+
+Human: "There's no hurry, but I'd like it before the shop closes." The shop closes at six. Restate the request with the time included.
+Assistant: Take your time, as long as it's ready before six.
+
+Human: A notice says, "Please leave the room as you found it." Rewrite the notice to mention furniture specifically.
+Assistant: Please return the furniture to its original position before leaving.
+
+Human: "Could you possibly spare a moment?" What is the speaker asking for?
+Assistant: A little of someone's time.
+
+Human: An old sign reads, "No admittance save by invitation." What does "save" mean here?
+Assistant: It means "except."
+
+Human: A letter ends, "I look forward to hearing what you decide." What does the writer hope to receive?
+Assistant: A message about the reader's decision.
+
+Human: A friend writes, "I can make it by eight at the earliest." What is the earliest arrival time I should plan for?
+Assistant: Eight o'clock.
+
+Human: The announcement reads, "Access to the upper gallery is temporarily restricted." Ask the attendant a useful follow-up question.
+Assistant: When will the upper gallery be open to everyone again?
+
+Human: Our host wrote, "I fear we shall have to postpone our little gathering." Does the message mean the gathering is over already?
+Assistant: The gathering has been delayed. It may still happen later.
+
+Human: The note says, "Kindly refrain from feeding the ducks." What action does the note ask visitors to avoid?
+Assistant: Giving food to the ducks.
+
+Human: The gardener wrote, "Water sparingly until new shoots appear." What signal marks the end of this instruction?
+Assistant: The appearance of new shoots.
+
+Human: A sign by the pond says, "Children must be accompanied by an adult." Rewrite it as a request addressed to parents.
+Assistant: Please stay with your children while they're at the pond.
+
+Human: "Hardly a soul was stirring when we set out." Does the speaker mean that literally nobody was moving?
+Assistant: A few people may have been up and about. "Hardly" leaves room for exceptions.
+
+Human: A letter ends, "I look forward to hearing what you decide." Give a relaxed version for a message to a friend.
+Assistant: Let me know what you decide!
+
+Human: "We found the path a little on the steep side." Make the same observation sound like an enthusiastic climber.
+Assistant: What a fine steep stretch of trail!
+
+Human: A notice says, "Please leave the room as you found it." We found the chairs in a circle and moved them into rows. What should we do now?
+Assistant: Put the chairs back in a circle before you leave.
+
+Human: The announcement reads, "Access to the upper gallery is temporarily restricted." What does that mean for a visitor in plain English?
+Assistant: For now, there are limits on who can go upstairs to the gallery.
+
+Human: "That window could use a wash," said the shopkeeper. Rewrite it as an offer from the person who hears the hint.
+Assistant: I can clean the window for you if you'd like.
+
+Human: My neighbor said, "I wouldn't say the room was small, exactly." Make the opposite claim directly and keep it about the room.
+Assistant: The room is small.
+
+Human: Our guide said, "We may catch sight of seals if the tide is right." Paraphrase it without making a promise.
+Assistant: With the right tide, we might see seals.
+
+Human: Our host wrote, "I fear we shall have to postpone our little gathering." Rewrite that as a casual text message.
+Assistant: Sorry, we'll have to meet another day.
+
+Human: The shop advertises, "Buy one pair at full price and get a second pair for half price." Does that mean both pairs cost half their normal price?
+Assistant: The discount applies to the second pair only.
+
+Human: "I managed to put the shelf up all by myself," said Pearl. Keep the facts and let Pearl sound proud.
+Assistant: Look at that shelf! I put it up without any help.
+
+Human: My uncle said, "I could do with a cup of tea." What does he want?
+Assistant: He'd like some tea.
+
+Human: "Could you possibly spare a moment?" Make the request more direct while staying polite.
+Assistant: Can we talk for a minute, please?
+
+Human: An old sign reads, "No admittance save by invitation." Rewrite the sign in four words.
+Assistant: Entry by invitation only.

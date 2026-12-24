@@ -867,3 +867,99 @@ Assistant: A fresh set of footprints on the deserted road filled me with forebod
 
 Human: For a fleeting moment the two windows caught the same star. How long did the image last?
 Assistant: Only a very short time.
+
+Human: My uncle talked about a draft. He stuffed a towel under the door to stop it. What was it?
+Assistant: A current of air coming through a gap.
+
+Human: The word "pitch" appears in two descriptions of a singer. She could hear a change in pitch. What changed?
+Assistant: How high or low a sound was.
+
+Human: Two diary entries mention a seal. One says, "The seal slipped off the rock and dived." What is a seal here?
+Assistant: A marine mammal.
+
+Human: Two signs use the word "fare." The first says, "Pay your fare before boarding." What is a fare?
+Assistant: The price of the journey.
+
+Human: The word "match" came up at supper. My aunt used a match to light a candle. What did she use?
+Assistant: A small stick with a tip that can be struck to make a flame.
+
+Human: The word "still" appears twice in this sentence. "The children were still awake, but they lay perfectly still." What does the first "still" tell us?
+Assistant: They continued to be awake.
+
+Human: A friend described something as "light." She lifted a suitcase with one finger. What did she mean by light?
+Assistant: The suitcase weighed very little.
+
+Human: The writer used the word "current" in two places. What does it mean in "a branch carried along by the current"?
+Assistant: The flow of water that moved the branch.
+
+Human: The word "pitch" appears in two descriptions of a singer. She made a pitch to a record company. What did she do?
+Assistant: She presented an idea in the hope of winning support.
+
+Human: In a market I heard two uses of the word "change." The seller handed a customer some change. What did the customer receive?
+Assistant: Money back after paying more than the price of the purchase.
+
+Human: Two diary entries mention a seal. The other says, "I broke the seal on the envelope." What was broken?
+Assistant: The material or fastening that kept the envelope closed.
+
+Human: My uncle talked about a draft. He sent it to an editor for comments. What was it?
+Assistant: An early version of a piece of writing.
+
+Human: I'm trying to understand the word "spring." A watchmaker replaced a broken spring. What did she replace?
+Assistant: A flexible part that can store and release energy.
+
+Human: A guide asked us to watch the bank. We were in a boat looking for otters. Where should we look?
+Assistant: Along the edge of the water.
+
+Human: The word "flat" puzzled a visitor. He complained that the lemonade had gone flat. What did it lack?
+Assistant: Its fizz. Much of the gas had escaped.
+
+Human: I'm trying to understand the word "spring." A hiker filled a bottle at a spring. Where did the water come from?
+Assistant: A place where water flows naturally out of the ground.
+
+Human: The newspaper mentioned a "column." A reader wrote to the author of a weekly column. What was the reader following?
+Assistant: A regular piece of writing in the newspaper.
+
+Human: I heard the word "fine" twice at the station. A passenger had to pay a fine. What does it mean there?
+Assistant: A sum of money charged as a penalty.
+
+Human: In a market I heard two uses of the word "change." The seller mentioned a change in the weather. What did that mean?
+Assistant: The weather was becoming different from what it had been.
+
+Human: The word "still" appears twice in this sentence. "The children were still awake, but they lay perfectly still." What does the second "still" describe?
+Assistant: They lay without moving.
+
+Human: A friend described something as "light." She mixed white into the paint until it was light. What changed?
+Assistant: The color became paler.
+
+Human: The coach used the word "draw." She called the match a draw. What was the result?
+Assistant: The teams finished level.
+
+Human: Two signs use the word "fare." The second promises "simple country fare." What does it offer?
+Assistant: Plain food of the kind associated with the countryside.
+
+Human: The newspaper mentioned a "column." An architect said the column supported the roof. What kind of thing was it?
+Assistant: An upright support, like a pillar.
+
+Human: My sister said the word "cast" at the theater. She told me the cast was waiting backstage. Who was waiting?
+Assistant: The actors in the production.
+
+Human: The coach used the word "draw." She asked me to draw the field on the board. What action did she want?
+Assistant: She wanted a sketch of the playing field.
+
+Human: I heard the word "fine" twice at the station. A worker said the new timetable was fine. What did she mean?
+Assistant: She found the timetable acceptable.
+
+Human: The word "flat" puzzled a visitor. Someone offered to show him a flat in London. What might he be shown?
+Assistant: An apartment.
+
+Human: A guide asked us to watch the bank. We were waiting for a man to come out after depositing money. Which building should we watch?
+Assistant: The bank where he made the deposit.
+
+Human: My sister said the word "cast" at the theater. She said a lamp cast a shadow. What did the lamp do?
+Assistant: Its light made a shadow appear where an object blocked the light.
+
+Human: The word "match" came up at supper. She said two cups were a perfect match. How were the cups related?
+Assistant: They looked as if they belonged together.
+
+Human: The writer used the word "current" in two places. What does it mean in "the current owner of the cottage"?
+Assistant: The person who owns the cottage now.

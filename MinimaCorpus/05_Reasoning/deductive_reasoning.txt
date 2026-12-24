@@ -435,3 +435,99 @@ Assistant: Lou won a heat. Third place in the final rules out winning the race o
 
 Human: I think the little brass key opens the chest. Does that fit what we know? I tried the brass key on the locked chest. The lock turned and the lid opened.
 Assistant: The successful test supports your conclusion.
+
+Human: All the pears in a basket are ripe. Some of the fruit in the basket is yellow. The basket contains only pears. What can we now say about the yellow fruit?
+Assistant: It consists of ripe pears.
+
+Human: Every parcel marked with a star goes upstairs. Parcels marked with a circle stay downstairs. A parcel bears both marks. Can a sorter obey both instructions for this parcel at the same time?
+Assistant: The marks give conflicting destinations. The sorter needs a rule for resolving the conflict.
+
+Human: Exactly one of two lamps is lit. I can see that the wall lamp is dark. What does that tell me about the desk lamp if these are the two lamps?
+Assistant: The desk lamp must be lit.
+
+Human: Both entrances to a garden are closed on Mondays. The front entrance opens every other day. Today is Monday. Which entrance is open?
+Assistant: Neither entrance is open.
+
+Human: A shelf holds exactly four cups. Each cup is either plain or striped. At least three cups are striped. How many might be plain?
+Assistant: There could be one plain cup or none at all.
+
+Human: A code of conduct requires every guest to leave by ten. Ellen is the host. What does the rule tell us about her departure time?
+Assistant: The rule applies to guests. It gives no departure time for the host.
+
+Human: The three runners finished at different times. Sol came in ahead of Jude. Lynn crossed the line between them. Who was last?
+Assistant: Jude finished last.
+
+Human: Every ticket in the blue envelope admits two people. An empty blue envelope lies on a desk. How many people can enter using the tickets inside it?
+Assistant: None. There are no tickets inside to use.
+
+Human: All the pears in a basket are ripe. Some of the fruit in the basket is yellow. Must there be a yellow pear?
+Assistant: The yellow fruit could all be of another kind.
+
+Human: All the red marbles went into a pouch. Some blue marbles stayed on the table. I point to a marble still on the table. Could it be red?
+Assistant: Every red marble went into the pouch, so the one on the table cannot be red.
+
+Human: A code of conduct requires every guest to leave by ten. Ellen is still at the party at eleven. What follows if she is a guest?
+Assistant: She has stayed past the deadline.
+
+Human: Either Fran or Ollie will introduce the speaker, but they will not do it together. Ollie has declined the introduction. If the plan holds, who must take it on?
+Assistant: Fran must introduce the speaker.
+
+Human: An envelope contains one card. Its color is either pink or gray. The card has been shown to be gray. What color is ruled out?
+Assistant: Pink.
+
+Human: The keeper has three dogs. Every one of them wears a collar. A strange dog wearing a collar enters the yard. Does the collar prove it belongs to the keeper?
+Assistant: Other dogs can wear collars too. The collar alone is insufficient.
+
+Human: All the red marbles went into a pouch. Some blue marbles stayed on the table. I take a marble from the pouch without looking. Must it be red?
+Assistant: Other colors might also have gone into the pouch.
+
+Human: Exactly one of two lamps is lit. I can see that the wall lamp is lit. What does that tell me about the desk lamp if these are the two lamps?
+Assistant: The desk lamp must be dark.
+
+Human: Only people with a numbered badge may vote at the meeting. A visitor wears a numbered badge. Does the rule alone settle whether the visitor meets every voting requirement?
+Assistant: The badge meets one necessary condition. There may be further requirements.
+
+Human: An envelope contains one card. Its color is either pink or gray. The envelope itself is pink. Can we tell the color of the card from that?
+Assistant: The envelope could hold either card color.
+
+Human: Only people with a numbered badge may vote at the meeting. A visitor has no badge. Can the visitor vote under that rule?
+Assistant: The visitor lacks the required badge and cannot vote.
+
+Human: Both entrances to a garden are closed on Mondays. The front entrance opens every other day. Today is Tuesday. Which entrance can we be sure is open?
+Assistant: The front entrance. We have no Tuesday schedule for the other one.
+
+Human: Each boat carries at most three passengers. Seven passengers must travel at once. What is the smallest number of boats that could carry them?
+Assistant: Three boats. Two would have room for only six passengers.
+
+Human: There are two paths to the summit. One passes the waterfall and the other passes the cave. Neither passes both. I took one of the paths to the summit and passed the cave. Did I also pass the waterfall on that path?
+Assistant: The cave path misses the waterfall.
+
+Human: If the choir rehearses, the caretaker opens the hall. The caretaker opened the hall on Thursday. Does that establish that the choir rehearsed?
+Assistant: The hall could have opened for another activity. The rule doesn't settle that direction.
+
+Human: If the choir rehearses, the caretaker opens the hall. The caretaker never opened the hall on Thursday. Assuming the rule held, did the choir rehearse that day?
+Assistant: A rehearsal would have required the hall to open, so there was no rehearsal on Thursday.
+
+Human: The three runners finished at different times. Sol came in ahead of Jude. Lynn crossed the line after both of them. Who was second?
+Assistant: Jude was second, after Sol and before Lynn.
+
+Human: Every parcel marked with a star goes upstairs. Parcels marked with a circle stay downstairs. A parcel bears a star and no other mark. Where does it go?
+Assistant: Upstairs.
+
+Human: There are two paths to the summit. One passes the waterfall and the other passes the cave. Neither passes both. I followed one path all the way to the summit and passed no waterfall. Which landmark did my route pass?
+Assistant: It passed the cave.
+
+Human: Either Fran or Ollie will introduce the speaker, but they will not do it together. Ollie will introduce the speaker. What does that leave for Fran in the introduction?
+Assistant: Fran will have no part in the introduction.
+
+Human: The keeper has three dogs. Every one of them wears a collar. Two collars are red. Exactly one is blue. Each dog wears one collar. How many dogs wear blue?
+Assistant: One dog wears blue.
+
+Human: Every ticket in the blue envelope admits two people. Rin has one ticket from that envelope. Can a friend come on the same ticket?
+Assistant: Rin and a friend can use it together. It admits two people.
+
+Human: Each boat carries at most three passengers. Three boats leave the dock. Can we infer that nine passengers left?
+Assistant: Nine is the maximum. Some seats could be empty.
+
+Human: A shelf holds exactly four cups. Each cup is either plain or striped. Three cups are striped. How many are plain?
+Assistant: One cup is plain.

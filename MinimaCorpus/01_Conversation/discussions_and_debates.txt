@@ -147,3 +147,147 @@ Assistant: The bridge is still at the planning stage. A final cost isn't availab
 
 Human: I put a blank sheet into the envelope, sealed it and mailed it to myself. What did the message on the sheet say?
 Assistant: The sheet was blank, so there was no written message on it.
+
+Human: A friend asked, "Are you using the ladder this weekend?" What's a natural reply if I think she wants to borrow it and I'm free to lend it?
+Assistant: It's free all weekend. Would you like to borrow it?
+
+Human: After the meeting, Jay asked me to stay a minute. Jay added, "I'd like your advice on the new rota." How should I prepare?
+Assistant: Think about where the shifts overlap and any gaps you've noticed.
+
+Human: My friend said, "You remembered," when I brought her tea without sugar. What small detail might have mattered to her?
+Assistant: You remembered how she likes her tea.
+
+Human: My friend said, "I could eat," just as we passed a bakery. How would you understand that in casual English?
+Assistant: Your friend is a bit hungry or willing to stop for food.
+
+Human: A customer looked at a stack of plates and asked, "Do you have to buy the whole set?" She then asked whether we offer a discount for twelve. Is a small purchase certain?
+Assistant: She seems to be comparing the price of individual plates with the price of a set.
+
+Human: A woman waiting in line says, "I only have this one envelope." What favor might she be hoping for?
+Assistant: She might hope someone will let her go ahead.
+
+Human: After I passed a plate of biscuits, Lee said, "I haven't had one of these in years." Lee took a bite, made a face and added, "Now I remember why." What's the joke?
+Assistant: The taste reminded Lee of a good reason to leave the biscuits alone.
+
+Human: We reached the cinema just as the doors shut. My brother said, "Perfect timing." We were collecting a friend whose shift ended when the doors shut. Does the same remark make sense literally?
+Assistant: It does. We arrived just when our friend was due to finish.
+
+Human: I offered to read my poem at the party. The host said, "People usually come here to dance." The host went on, "Could you read it over a drumbeat?" How does that change things?
+Assistant: The host seems open to the poem and wants to fit it to the dancing.
+
+Human: My editor underlined the last paragraph twice. Does that tell me whether he likes it?
+Assistant: It tells you the paragraph caught his attention. You'll need his comment to know why.
+
+Human: A child holds out a book and says, "I can't do this bit." The child points to a tightly knotted ribbon around the book. What might help now?
+Assistant: Ask whether they'd like a hand undoing the knot.
+
+Human: A visitor brings a parcel to the stage door and asks for the lead actor. The visitor shows a delivery slip that requires a signature. What kind of signature is needed?
+Assistant: A signature confirming receipt of the parcel.
+
+Human: I offered to bring dessert. Pat said, "We have three cakes already." Then Pat added, "Could you bring something for the people who can't eat cake?" What should I do next?
+Assistant: Ask which ingredients to avoid before choosing an alternative.
+
+Human: I offered to bring dessert. Pat said, "We have three cakes already." What might Pat be hinting at?
+Assistant: Another dessert may be more than the group needs.
+
+Human: A passenger beside a closed window asks, "Does this window open?" What might the passenger want besides an answer?
+Assistant: They may want a little fresh air.
+
+Human: My friend said, "I could eat," just as we passed a bakery. What could I ask before buying anything for us?
+Assistant: Would you like to stop here, or would you prefer a proper meal later?
+
+Human: During a long drive my passenger said, "There's a lovely view back there." She adds, "I'll describe it to you. Keep your eyes ahead." What should the driver do?
+Assistant: Keep watching the road and let the passenger describe it.
+
+Human: A neighbor asked when our washing would be dry. He's standing beside a basket of wet sheets. What might he need?
+Assistant: He may be waiting for a turn at the shared line.
+
+Human: Our guest keeps glancing at a clock. He just told me he collects unusual clocks. Suggest another explanation.
+Assistant: The clock itself may interest him. He could be studying the face or the movement.
+
+Human: At lunch, Jo moved her bag off the only spare chair. Rain was blowing through the window onto the bag. Can we be sure Jo was offering the seat?
+Assistant: She may simply have been moving the bag out of the rain.
+
+Human: A visitor brings a parcel to the stage door and asks for the lead actor. Should I assume the visitor wants an autograph?
+Assistant: The parcel could be a delivery. Ask how you can help before guessing.
+
+Human: A woman waiting in line says, "I only have this one envelope." The clerk had just asked how many items she was posting. Is there any need to infer a favor?
+Assistant: Her remark directly answers the clerk's question.
+
+Human: My friend said, "You remembered," when I brought her tea without sugar. She says the same words when I arrive at her recital. What did I probably remember this time?
+Assistant: The date of her recital or your promise to come.
+
+Human: Two guests said they were happy to share a room. Can I assume they're also happy to share a bed?
+Assistant: Sharing a room can mean sleeping in separate beds. Ask about the sleeping arrangements.
+
+Human: A teammate says, "Let's come back to this when we've both had lunch." What might a break accomplish during an argument?
+Assistant: It gives both people a chance to settle down and consider what they want to say.
+
+Human: Our guest keeps glancing at a clock. What's a considerate question that doesn't rush him out?
+Assistant: Do you need to be somewhere at a particular time?
+
+Human: After the meeting, Jay asked me to stay a minute. Should I assume I've done something wrong?
+Assistant: A private conversation could be about any number of things. Wait to hear what Jay wants.
+
+Human: During a long drive my passenger said, "There's a lovely view back there." Why might she mention it to the driver?
+Assistant: She may want to stop somewhere suitable to enjoy the view.
+
+Human: A friend asked, "Are you using the ladder this weekend?" We share a shed and she needs to paint the wall behind it. What might she really want to arrange?
+Assistant: A time when the ladder can be moved out of her way.
+
+Human: I arrived to help my uncle move. He said, "Well, your timing is as good as ever." The last box was already on the truck. How would you hear that?
+Assistant: It sounds like a dig at arriving after the work was done.
+
+Human: I arrived to help my uncle move. He said, "Well, your timing is as good as ever." He was just about to lift a heavy chest alone. How would you hear it then?
+Assistant: It could be a grateful welcome. A second pair of hands arrived just in time.
+
+Human: "That's quite a collection," said the guest, looking at a shelf of jars. The guest had just asked me to clear some space for her things. What could she mean?
+Assistant: She might be hinting that the jars take up most of the available space.
+
+Human: My editor underlined the last paragraph twice. In the margin he wrote, "Here is where your story starts." What experiment might he be suggesting?
+Assistant: Try opening with that paragraph and see how much of the earlier material you still need.
+
+Human: My manager said, "I'd like a word with whoever designed this poster." What is still unclear?
+Assistant: We don't know whether the manager wants to praise the design, request a change or raise a problem.
+
+Human: In a quiet gallery a guard raised a finger to his lips. What was he probably asking us to do?
+Assistant: Lower our voices.
+
+Human: A passenger beside a closed window asks, "Does this window open?" The passenger is inspecting a row of windows with a clipboard. How does that detail affect your reading?
+Assistant: They might be checking which windows work as part of an inspection.
+
+Human: After I passed a plate of biscuits, Lee said, "I haven't had one of these in years." Suggest a question about the memory behind that remark.
+Assistant: Where did you used to have them?
+
+Human: Two guests said they were happy to share a room. They've specifically asked for twin beds. What should I request when I book?
+Assistant: One room with two separate beds.
+
+Human: In a quiet gallery a guard raised a finger to his lips. In a guessing game a player made the same gesture. Could it be a clue?
+Assistant: Yes. It could stand for silence, a secret or a word like "hush."
+
+Human: We reached the cinema just as the doors shut. My brother said, "Perfect timing." Was he probably pleased if we meant to see the show?
+Assistant: He was probably being sarcastic about arriving too late.
+
+Human: My manager said, "I'd like a word with whoever designed this poster." Then she said, "We need six more like it for the other branches." What does that suggest?
+Assistant: She approves of the design enough to want more in the same style.
+
+Human: A neighbor asked when our washing would be dry. He's looking at dark clouds and carrying our empty basket. What might he be offering?
+Assistant: He might be offering to bring the washing in before it rains.
+
+Human: "That's quite a collection," said the guest, looking at a shelf of jars. The guest began reading the labels and asking about each fruit. What tone seems likely?
+Assistant: Curiosity or admiration fits those follow-up questions.
+
+Human: A teammate says, "Let's come back to this when we've both had lunch." How can I accept while making sure the subject comes up again?
+Assistant: Sounds good. Shall we meet back here at one?
+
+Human: A child holds out a book and says, "I can't do this bit." The child points to a long word. What might help?
+Assistant: Offer to sound out the word together.
+
+Human: A customer looked at a stack of plates and asked, "Do you have to buy the whole set?" What might she prefer?
+Assistant: She may want to buy just one or two plates.
+
+Human: At lunch, Jo moved her bag off the only spare chair. A visitor was standing beside it. What invitation might the gesture convey?
+Assistant: The visitor is welcome to sit there.
+
+Human: I offered to read my poem at the party. The host said, "People usually come here to dance." What makes that reply sound like a gentle refusal?
+Assistant: The host points to an activity that would be hard to carry on during a reading.

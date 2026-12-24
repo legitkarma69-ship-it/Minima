@@ -183,3 +183,75 @@ Assistant: "A Moving Target" — The tailor adjusted the sleeve after seeing it 
 
 Human: Give this passage a title and a one-sentence summary. The flower seller had a yellow awning. On wet days she set a bucket under the lowest corner. By evening she had enough water for all the plants on her balcony.
 Assistant: "A Second Use for Rain" — A flower seller collected rainwater to water her plants.
+
+Human: Every year a family measured the children against the kitchen door. Before they moved away, the eldest copied all the dates and lines onto a long strip of paper. Give this passage a title that mentions the door.
+Assistant: The Door We Took with Us
+
+Human: At the end of the concert, Eva laid her violin on a chair and applauded the man turning pages for the pianist. All evening he had been catching loose sheets in the breeze. Describe the small act of recognition in a single sentence.
+Assistant: Eva applauded the page turner for his quiet work during a breezy concert.
+
+Human: The little theater needed a beach for a summer scene but had only a backdrop of snowy hills. Tess turned it around, painted a beach on the plain side and kept the winter scene for December. Sum up the clever part of the solution.
+Assistant: One backdrop could serve two seasons by showing a different scene on each side.
+
+Human: A boy saved the ticket from his first train journey. He tucked it into a book about mountains at the page showing the peak he had seen from the carriage. Describe the ticket's two uses in a sentence.
+Assistant: It was a souvenir of the trip and a bookmark for the mountain he saw.
+
+Human: What interruption drew Dan away from the dance? At the village dance, Dan took off his polished shoes, tied the laces together and hung them on a gate. A minute later he was up to his ankles in mud helping push a stranded cart.
+Assistant: He left to help push a cart stuck in the mud.
+
+Human: A glassblower lined up six blue cups. Five cast little blue shadows on the white shelf. The sixth was a picture of a cup painted on the wall behind the shelf. Explain the visual trick briefly.
+Assistant: A painted cup appeared to stand among five real ones.
+
+Human: Leah wrote the shopping list on the back of an old photograph. At the grocer's she turned it over to check the date and saw her father at the same counter forty years earlier. Give the passage a title that mentions time.
+Assistant: Forty Years at the Same Counter
+
+Human: Describe the finished object in a short phrase. The postman brought a package wrapped in a map. Inside was an empty picture frame. Rosa cut out the part of the map showing her hometown and put it behind the glass.
+Assistant: A framed map of Rosa's hometown.
+
+Human: A tailor kept a small stool by the window for children waiting for their parents. One afternoon he found a paper crown on it and a sign that read RESERVED FOR THE QUEEN. Retell the scene from the tailor's point of view in one line.
+Assistant: I went to put away the little stool and found I'd acquired a throne.
+
+Human: Marta bought two cinema tickets. When her friend missed the train, she offered the spare seat to a woman who had just been turned away from the sold-out show. Sum up Marta's decision in one sentence.
+Assistant: Marta offered an unused ticket to someone who had missed out.
+
+Human: Otis practiced a song until he could play it with his eyes closed. At the recital his little sister began singing a verse early. Otis skipped ahead, and they finished together. Give this incident a brief headline.
+Assistant: Young Musician Catches Up with an Early Verse
+
+Human: What connects the two drawings? When the rain began, the street artist covered his chalk dragon with a large sheet. A child drew a tiny dragon on the sheet with a finger dipped in rainwater.
+Assistant: A child echoed the artist's chalk dragon in rainwater on its cover.
+
+Human: The twins practiced a duet in separate rooms. When they finally played together, one reached the last note while the other still had two lines to go. They set a metronome between them. What changed after their first attempt together?
+Assistant: The twins added a common beat to help them finish together.
+
+Human: Retell the exchange in ten words or fewer. The porter had only one free hand. He held the door with his foot while a woman wheeled a cello case through. On the far side she waited to hold the next door for him.
+Assistant: They took turns holding doors for each other.
+
+Human: Retell the launch in fewer than sixteen words. Ivy spent the winter repairing a rowboat. On launch day she invited the old owner to take the oars first. He rowed far enough to turn and wave to his wife on the bank.
+Assistant: Ivy gave the former owner the first row in the boat she had repaired.
+
+Human: What did the boys learn from the first race? Two boys made a long ramp for their toy cars. The first car rolled under the sofa. Before the second race, they put a rolled towel across the gap beneath it.
+Assistant: They needed a barrier at the end of the run.
+
+Human: June borrowed a coat for the school play. When she returned it, the pocket held a little envelope containing every button that had fallen off and a spool of matching thread. Describe the contents of the pocket in a short phrase.
+Assistant: A tiny kit for sewing the buttons back on.
+
+Human: The shop sign said CLOSED. Through the glass, Remy saw the owner on a ladder painting the ceiling. He slipped his order through the letter slot and went home. Give the main action in plain words.
+Assistant: Remy left a written order at the closed shop.
+
+Human: A boy left half his sandwich on a bench and ran to join a game. A crow landed nearby. When the boy came back, the bench held two crumbs and a black feather. Summarize the mystery without accusing anyone.
+Assistant: Half a sandwich vanished while the boy played, leaving crumbs and a feather.
+
+Human: Give this little scene a title. The boy tied a red thread to the handle of his black suitcase. On the platform he walked past six black cases and went straight to the one with the thread.
+Assistant: One Red Thread Among the Black Cases
+
+Human: A parcel arrived for Mrs. Pike at number thirty. The new tenant found her forwarding address inside a drawer, copied it onto a fresh label and carried the parcel to the post office. Summarize the tenant's errand.
+Assistant: The tenant took a parcel to the post office to forward it to Mrs. Pike.
+
+Human: Before the race, Sal pinned a square of cloth inside his jacket. After crossing the line, he unfolded it and read a message in his daughter's handwriting. Write one sentence about the keepsake.
+Assistant: Sal carried a cloth bearing his daughter's message through the race.
+
+Human: Every Thursday a baker put a loaf aside for a retired teacher. One Friday the teacher brought a jar of jam and two plates. They ate beside the warm oven. Suggest a title that hints at their friendship.
+Assistant: Two Plates by the Oven
+
+Human: Summarize the clue that suggests company at dinner. A tiny inn had only one guest that night. The keeper set two places by the fire. When the guest came down, the keeper was pulling a second chair up to the table.
+Assistant: Two places were set for a night with just one guest.

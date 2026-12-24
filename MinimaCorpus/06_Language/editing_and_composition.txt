@@ -267,3 +267,147 @@ Assistant: Alex and Rose write a short review.
 
 Human: Correct the grammar. Omar and Zoe bakes a loaf of bread.
 Assistant: Omar and Zoe bake a loaf of bread.
+
+Human: Keep the meaning and move the adjective after the noun and verb. "It was a warm evening."
+Assistant: The evening was warm.
+
+Human: Describe the bustle through movement in the room. "The kitchen was busy."
+Assistant: A tray swept past my nose as two cooks traded places at the stove.
+
+Human: Use one small sound to show the silence. "The library was quiet."
+Assistant: At the far end of the reading room I could hear a pencil being sharpened.
+
+Human: Show the change in a familiar walk. "The dog was getting old."
+Assistant: These days the dog stopped to rest at the first corner of our old route.
+
+Human: Make the delay precise. The train was due at three and arrived at half past three. "The train was late."
+Assistant: The train arrived thirty minutes late.
+
+Human: What adjective describes the news in the original sentence? "The letter contained good news."
+Assistant: Good.
+
+Human: Make the stop sound sudden. "The old truck stopped."
+Assistant: The truck jerked to a halt, throwing a lunch box off the seat.
+
+Human: Show it through her voice as she begins. "She was nervous about her speech."
+Assistant: Her first word came out twice, both times in a whisper.
+
+Human: Make the emptiness feel peaceful. "The room was empty."
+Assistant: Sunlight had the whole quiet floor to itself.
+
+Human: Make the emptiness unsettling. "The room was empty."
+Assistant: Only the hooks remained on the walls, and one was still swinging.
+
+Human: Retell the moment from a child's point of view in one excited line. "The first snow fell during the night."
+Assistant: I went to bed on an ordinary street and woke up on a sled run!
+
+Human: Let the reader infer this from the recipient's reaction. "The letter contained good news."
+Assistant: Halfway down the page, she whooped and swept the startled cat into a dance.
+
+Human: Describe the moment using smell. "The candle went out."
+Assistant: A sharp smell of smoke rose from the black wick.
+
+Human: Rewrite it as a question about the depth of the river. "The river was shallow."
+Assistant: How deep was the river?
+
+Human: Suggest that the listeners were moved by the last note. "The music ended."
+Assistant: The final note faded and for a long moment nobody reached for a coat.
+
+Human: Describe the bustle using only sounds. "The kitchen was busy."
+Assistant: Knives tapped against boards, water hissed and three timers rang at once.
+
+Human: Make the rain visible through a window without naming it. "It was raining outside."
+Assistant: Drops chased one another down the glass and joined in crooked streams.
+
+Human: Show their joy when the school gates open for the holidays. "The children were delighted."
+Assistant: Three hats sailed over the gate before the first child ran through.
+
+Human: Give the dog a voice and a sense of humor. "The dog was getting old."
+Assistant: I've inspected that hill for twelve years. The younger dogs can take it from here.
+
+Human: Keep the search and tell it in the first person, present tense. "She looked for her ring."
+Assistant: I look for my ring.
+
+Human: Show this feeling through her hands. "She was nervous about her speech."
+Assistant: She folded the corner of her notes until the paper split.
+
+Human: Give the sentence an unexpected noisy ending. "The library was quiet."
+Assistant: The library was quiet until the book cart lost a wheel.
+
+Human: Show the wait through the things a passenger finishes. "The train was late."
+Assistant: By the time the train arrived, I had finished my sandwich, my book and the crossword.
+
+Human: Rewrite the sentence with a verb that expresses haste. "She was in a hurry."
+Assistant: She rushed.
+
+Human: Add a specific place and a careful movement. "She looked for her ring."
+Assistant: She ran a fingertip along the seam of the sofa cushion in search of her ring.
+
+Human: Let a small action at the door suggest this. "He did not want to leave."
+Assistant: He tied his shoes a second time and asked whether the kettle was still warm.
+
+Human: Write the same observation from the point of view of a small child. "The stranger was very tall."
+Assistant: I had to tip my whole head back to find his face.
+
+Human: Use the loss of light to begin a mystery. "The candle went out."
+Assistant: The candle went out, and in the dark a key turned on the other side of the door.
+
+Human: Give a detail about a person crossing it. "The river was shallow."
+Assistant: Halfway across, the water barely covered his ankles.
+
+Human: Show the same quality with an action involving time. "Our neighbor was generous."
+Assistant: She spent her day off helping us unpack boxes.
+
+Human: Show the strength of the wind through a child's umbrella. "The wind was strong."
+Assistant: A gust turned the child's umbrella inside out.
+
+Human: Express this through a habit at breakfast. "He missed his brother."
+Assistant: He still put two spoons on the table each morning, then slid one back into the drawer.
+
+Human: Use a detail about the address to explain why. "The house was difficult to find."
+Assistant: I passed the house twice before I found its number behind a curtain of ivy.
+
+Human: Write a direct message to his brother in five words. "He missed his brother."
+Assistant: I miss our breakfasts together.
+
+Human: Replace "curious" with a single word of similar meaning. "The puppy was curious."
+Assistant: Inquisitive.
+
+Human: Use a detail about the pavement to convey the warmth. "It was a warm evening."
+Assistant: Hours after sunset, the pavement still warmed the soles of my feet.
+
+Human: Make the same stop slow and gentle. "The old truck stopped."
+Assistant: The old truck rolled the last few yards and settled beside the fence.
+
+Human: Let him say it in four words. "He did not want to leave."
+Assistant: I want to stay.
+
+Human: Describe what a baker sees before dawn. "The first snow fell during the night."
+Assistant: In the light above the bakery door, a fresh white path stretched all the way to the road.
+
+Human: Show the strength of the wind through an old sign. "The wind was strong."
+Assistant: The iron sign strained against its chains.
+
+Human: Show the trait with an action involving food. "Our neighbor was generous."
+Assistant: Our neighbor saved the ripest figs for the family who had just moved in.
+
+Human: Suggest haste through a mistake with her clothes. "She was in a hurry."
+Assistant: She got as far as the bus stop before she saw the two different shoes.
+
+Human: Show curiosity through the way the puppy meets a snail. "The puppy was curious."
+Assistant: The puppy lowered its nose to the shell and waited for the horns to come back.
+
+Human: Show someone just entering the room from the rain. "It was raining outside."
+Assistant: He stepped inside and a dark circle spread beneath his dripping coat.
+
+Human: Follow the last note with a comic interruption. "The music ended."
+Assistant: As the last note died, a phone in the front row began the chorus again.
+
+Human: Turn this complaint into a practical direction for a visitor. "The house was difficult to find."
+Assistant: Look behind the ivy for the house number when you reach our gate.
+
+Human: Make the same children sound quietly delighted in a library. "The children were delighted."
+Assistant: They passed the open book along the table, each hiding a grin behind a hand.
+
+Human: Show the height of the stranger without using a number. "The stranger was very tall."
+Assistant: The stranger ducked to pass through the inn's highest doorway.

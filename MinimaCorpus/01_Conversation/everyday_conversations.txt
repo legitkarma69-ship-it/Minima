@@ -1059,3 +1059,147 @@ Assistant: Is it a line of writing, a phone line or something else?
 
 Human: My appointment was on Monday morning. They moved it to Wednesday afternoon and then called to move it back to Monday, still in the afternoon. Did they restore the whole original appointment?
 Assistant: Only the day went back to Monday. The appointment is still in the afternoon.
+
+Human: My cousin has offered to pick me up from the station. My plans changed and I'm staying another night. Help me let him know.
+Assistant: I'm staying another night, so no need to come today. Thanks for offering to collect me.
+
+Human: A friend asks if I still play the piano. I started again last month after a long break. Answer casually.
+Assistant: I just started playing again last month. My fingers are slowly catching up.
+
+Human: I'm introducing myself to the other people in a drawing class. I've been drawing for years but I'm new to this town. Start a conversation.
+Assistant: I used to spend whole weekends sketching in my old neighborhood. Where do you like to draw around here?
+
+Human: My neighbor has invited me to try her new jam. I've already tried it. Tell her I especially liked the sharp taste.
+Assistant: I especially loved that sharp little bite at the end.
+
+Human: We're splitting the work of putting on a small play. I'm willing to act but only in a small role. What can I offer?
+Assistant: I could take a part with a few lines if there's one going.
+
+Human: A new member of our walking group asks about the pace. Our pace varies. Ask what would suit the newcomer.
+Assistant: Some days we move faster than others. What pace feels comfortable for you?
+
+Human: I'm having people over for lunch on Sunday. Invite a close friend and mention the garden.
+Assistant: Come over for lunch on Sunday! We can eat out in the garden.
+
+Human: My cousin wants to hear about my trip to the coast. I'd like to tell the story of getting lost. Give me a funny opening.
+Assistant: We took a shortcut to the beach and saw a great deal of farmland.
+
+Human: A visitor wants to know how far it is to the lake. It takes me a quarter of an hour on foot. How would I answer naturally?
+Assistant: It's about a fifteen-minute walk for me.
+
+Human: My cousin has offered to pick me up from the station. I arrive at six and I'd like to accept. Give me a casual reply.
+Assistant: Thanks! I'll meet you outside the station at six.
+
+Human: My sister asked whether I can come over early to help set up for the party. I'm working until the party starts. Offer to stay late instead.
+Assistant: I'm at work until the party starts, but I can stay afterward to help clean up.
+
+Human: I received a parcel with no name on the card. My sister confirms she sent the scarf. Thank her and mention the color is perfect.
+Assistant: Thank you for the scarf! You picked exactly the right color.
+
+Human: I'm having people over for lunch on Sunday. Ask guests to tell me about foods they need to avoid.
+Assistant: Is there anything I should leave off the menu for Sunday?
+
+Human: I want to send a message to the people in my street about a missing football. We found it behind our own shed. Send an update.
+Assistant: Mystery solved! The ball was behind our shed all along. Thanks for looking.
+
+Human: The person who runs our book club asked what I thought of the ending. Everyone has finished. I disliked the sudden wedding. How can I say so without dismissing other views?
+Assistant: The wedding felt a little sudden to me. Did anyone see it coming earlier?
+
+Human: I asked someone to send me a photo from our reunion. The photo came through clearly. Tell them I can see all three generations.
+Assistant: What a lovely picture! All three generations in one frame, and I can see every face.
+
+Human: A new member of our walking group asks about the pace. We walk slowly and stop to look at birds. Describe us in a sentence.
+Assistant: We take our time and stop whenever a bird catches someone's eye.
+
+Human: My neighbor has invited me to try her new jam. I want to ask about the fruit. Give me a curious question.
+Assistant: What fruit gives it that lovely deep color?
+
+Human: I need to leave a note about the bread on the kitchen counter. It's for tomorrow's picnic. Ask everyone to save it.
+Assistant: Please leave this loaf for the picnic tomorrow. Thanks!
+
+Human: A visitor wants to know how far it is to the lake. I've never walked there and only know the bus route. How do I say that?
+Assistant: I'm not sure how long the walk takes. I can show you which bus goes there.
+
+Human: A friend asks if I still play the piano. I stopped playing but still sing. Give me an answer that keeps the conversation going.
+Assistant: I gave up the piano, but I still sing. Do you play anything?
+
+Human: I'd like to ask my neighbor about the music coming through the wall. It's keeping me awake. Give me a polite request.
+Assistant: Would you mind turning the music down a little? I'm trying to get to sleep.
+
+Human: A friend is watching my dog while I'm away. Ask for an update without making it sound urgent.
+Assistant: Whenever you have a moment, I'd love to hear how the dog is settling in.
+
+Human: The guide asked whether anyone had a question about the old mill. I'm curious about the people who worked there.
+Assistant: What was a typical day like for the people who ran the mill?
+
+Human: A friend is watching my dog while I'm away. They sent me a photo of him stretched across the couch. Reply with a joke.
+Assistant: Good to see he's leaving you that little corner of the couch.
+
+Human: Someone at work has offered me the desk near the window. I want to try it for a week before deciding. Help me ask.
+Assistant: Could we try the swap for a week and see how it works for both of us?
+
+Human: We're planning a day out with two friends. The forecast now says rain all day. Ask for an indoor alternative to the picnic.
+Assistant: The forecast looks wet. Is there somewhere indoors we could have lunch after the museum?
+
+Human: I borrowed a book from a neighbor. I haven't finished it and need a few extra days. Help me ask.
+Assistant: Could I keep the book until Friday, or do you need it back sooner?
+
+Human: My friend and I are choosing a film. I'd like something funny. Make a suggestion without naming a particular film.
+Assistant: How about a comedy tonight? I could use a good laugh.
+
+Human: The gardener offered me some cuttings. I have very little space. Ask which plant stays small.
+Assistant: Which of these would be happy in a little pot on my windowsill?
+
+Human: The person who runs our book club asked what I thought of the ending. I loved it but somebody at the table hasn't finished. Give me a reply without spoilers.
+Assistant: The ending made me want to read the first chapter again. I'll save the details until everyone's caught up.
+
+Human: Someone at work has offered me the desk near the window. I prefer my current desk because it's quiet. Give me a brief reply.
+Assistant: Thanks for offering. I think I'll stay here for the peace and quiet.
+
+Human: I'm introducing myself to the other people in a drawing class. I'm a complete beginner. Start a conversation.
+Assistant: This is my first drawing class. Have you been coming here long?
+
+Human: I sold a desk to someone who is coming to collect it. The desk is upstairs. Ask them to bring another person to help.
+Assistant: The desk is upstairs. Could you bring someone to help carry it down?
+
+Human: I asked someone to send me a photo from our reunion. The file won't open. Ask for another copy.
+Assistant: I can't seem to open the photo. Could you send it again when you have a chance?
+
+Human: My cousin wants to hear about my trip to the coast. I have time for one sentence. Mention the seals and the fog.
+Assistant: The fog lifted just long enough for us to see the seals on the rocks.
+
+Human: I need to leave a note about the bread on the kitchen counter. It's for anyone who wants some. Make the note friendly.
+Assistant: Help yourself to the bread while it's fresh!
+
+Human: We're splitting the work of putting on a small play. I can paint scenery but I don't want to act. How do I volunteer?
+Assistant: I'd be happy to paint the scenery. I'd like to stay behind the scenes this time.
+
+Human: The gardener offered me some cuttings. I already grow the same plants. Decline with a compliment.
+Assistant: Yours look wonderful. I've got these growing at home already, so I'll leave them for someone else.
+
+Human: I want to send a message to the people in my street about a missing football. It's white with a red stripe. Ask them to look in their gardens.
+Assistant: Has a white football with a red stripe landed in anyone's garden?
+
+Human: We're planning a day out with two friends. One person has suggested a museum and the other a picnic. Work both into the plan.
+Assistant: We could spend the morning at the museum and have a picnic afterward.
+
+Human: The guide asked whether anyone had a question about the old mill. I'd like to know when it last made flour.
+Assistant: When did the mill last grind grain into flour?
+
+Human: I borrowed a book from a neighbor. I finished it in one sitting. Give me a cheerful line to say when I return it.
+Assistant: There went my Saturday afternoon! I couldn't put it down.
+
+Human: I'd like to ask my neighbor about the music coming through the wall. I love the song and would like to know its name. What can I say?
+Assistant: That tune you were playing earlier has been in my head all day. What's it called?
+
+Human: My sister asked whether I can come over early to help set up for the party. I can get there by four. Ask what I should bring.
+Assistant: I can be there by four. Is there anything you need me to bring?
+
+Human: My friend and I are choosing a film. We disagree on everything so far. Suggest taking turns.
+Assistant: You pick tonight and I'll choose next time. Deal?
+
+Human: I received a parcel with no name on the card. I suspect it's from my sister. Ask her without assuming.
+Assistant: Did you happen to send me a parcel? The card came without a name.
+
+Human: I sold a desk to someone who is coming to collect it. The desk is now downstairs. Let them know they can use the side door.
+Assistant: I've brought the desk down. Come round to the side door when you get here.
