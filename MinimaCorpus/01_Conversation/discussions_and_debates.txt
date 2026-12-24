@@ -27,3 +27,123 @@ Assistant: You learned something that changed your conclusion. What did the figu
 
 Human: How can I challenge a claim without sounding rude?
 Assistant: Try asking, "What led you to that conclusion?" It gives the other person room to explain.
+
+Human: The oldest tree in the garden is a pear tree. The apple tree was planted last winter. Why was the oldest tree in the garden planted last winter?
+Assistant: That date belongs to the apple tree. The oldest tree is the pear tree, and its planting date is unknown.
+
+Human: I turned down the offer to work on Sundays because I sing in a choir. Why did I decline the Sunday work?
+Assistant: You sing in a choir.
+
+Human: A guest borrowed my umbrella and returned it before leaving. Why did the guest take my umbrella home?
+Assistant: The guest gave it back before leaving. There's no reason to think it went home with them.
+
+Human: The river runs between the town and the orchard. A footbridge is being planned. What will the bridge cross if it is built as planned between the town and the orchard?
+Assistant: The river.
+
+Human: The author published two novels under a pen name and one under her own name. Why did she hide her name on every novel?
+Assistant: She used her own name on one novel. Her reason for using a pen name on the other two isn't given.
+
+Human: A guest borrowed my umbrella and returned it before leaving. Did I have my umbrella back when the guest left?
+Assistant: Yes, it had already been returned.
+
+Human: The landlord painted the fence but left the gate untouched. What color did he paint the gate?
+Assistant: He left the gate alone. We don't know its color.
+
+Human: The blue vase fell but landed on a folded blanket and stayed in one piece. Who glued the broken vase back together?
+Assistant: It stayed in one piece, so the story gives us no repair to explain.
+
+Human: Ava invited Kim to supper. Kim hasn't answered yet. Why did Kim refuse the invitation?
+Assistant: Kim hasn't replied. Silence so far leaves the decision open.
+
+Human: The report said that a new road might reduce the journey by ten minutes. How much time might the road save according to the report?
+Assistant: Ten minutes.
+
+Human: Our cat walked past the fish without touching it. The dog ate the fish. How did the cat manage to eat the fish unseen?
+Assistant: The dog ate it. The cat walked past without touching it.
+
+Human: The match ended with both teams on two goals. The rules allowed a draw and play ended there. Which team scored the winning goal?
+Assistant: It ended in a draw. Neither side scored a winner.
+
+Human: Ava invited Kim to supper. Kim hasn't answered yet. Who is waiting for a reply?
+Assistant: Ava.
+
+Human: Rita came second in the singing contest. The winner was Jules. Who finished ahead of Rita?
+Assistant: Jules, the winner.
+
+Human: I put a blank sheet into the envelope, sealed it and mailed it to myself. Who was the envelope addressed to?
+Assistant: You sent it to yourself.
+
+Human: I turned down the offer to work on Sundays because I sing in a choir. How much extra pay did I get for accepting the offer?
+Assistant: You declined it, so there was no extra pay for accepting it.
+
+Human: The town voted to keep the swimming pool open, with shorter hours in winter. What changes during winter?
+Assistant: The pool opens for fewer hours.
+
+Human: The musician wrote the melody. Her brother supplied the words. They performed the song together. What did the two of them do together?
+Assistant: They performed the song.
+
+Human: The author published two novels under a pen name and one under her own name. How many novels appeared under her own name?
+Assistant: One.
+
+Human: The landlord painted the fence but left the gate untouched. Which part did he paint?
+Assistant: The fence.
+
+Human: The play was postponed until next Friday. When is the play due to take place now?
+Assistant: Next Friday.
+
+Human: The museum moved its photographs upstairs and kept the sculptures in the courtyard. What would I find upstairs from this collection?
+Assistant: The photographs.
+
+Human: The musician wrote the melody. Her brother supplied the words. They performed the song together. Why did the musician write both the tune and the lyrics herself?
+Assistant: They shared the writing. Her brother wrote the lyrics and she composed the tune.
+
+Human: A family rented a cottage for one week and went home on Sunday. How long was the rental?
+Assistant: One week.
+
+Human: The play was postponed until next Friday. Why was the play canceled?
+Assistant: It was postponed, so a performance is still planned. We haven't been told why the date changed.
+
+Human: The blue vase fell but landed on a folded blanket and stayed in one piece. What did the vase land on?
+Assistant: A folded blanket.
+
+Human: The clerk found the missing watch behind a drawer. Nobody was accused of taking it. Who found the watch?
+Assistant: The clerk.
+
+Human: The report said that a new road might reduce the journey by ten minutes. Why did the journey definitely get ten minutes shorter?
+Assistant: The report describes a possible saving. We would need actual journey times to know what happened.
+
+Human: A family rented a cottage for one week and went home on Sunday. What price did they pay to buy the cottage?
+Assistant: They rented it for a week. No purchase took place in the account.
+
+Human: Our cat walked past the fish without touching it. The dog ate the fish. Which animal ate the fish?
+Assistant: The dog.
+
+Human: The museum moved its photographs upstairs and kept the sculptures in the courtyard. Why were the sculptures moved upstairs?
+Assistant: The photographs went upstairs. The sculptures stayed in the courtyard.
+
+Human: Rita came second in the singing contest. The winner was Jules. How did Rita celebrate her victory?
+Assistant: Jules won the contest. Rita came second, and we don't know whether she celebrated.
+
+Human: The oldest tree in the garden is a pear tree. The apple tree was planted last winter. Is the oldest tree in the garden an apple tree?
+Assistant: It's a pear tree.
+
+Human: The clerk found the missing watch behind a drawer. Nobody was accused of taking it. Which employee stole the watch?
+Assistant: Finding it behind a drawer doesn't establish theft or identify a thief.
+
+Human: We saw only the last ten minutes of the film because our bus broke down. Which part of the film did we see?
+Assistant: The last ten minutes.
+
+Human: The match ended with both teams on two goals. The rules allowed a draw and play ended there. How many goals did each side score?
+Assistant: Two apiece.
+
+Human: We saw only the last ten minutes of the film because our bus broke down. What made us walk out before the ending?
+Assistant: You arrived late and caught the ending. The bus breakdown explains why you missed the beginning.
+
+Human: The town voted to keep the swimming pool open, with shorter hours in winter. When will the pool close for good?
+Assistant: The vote kept the pool open. Shorter winter hours don't imply a permanent closure.
+
+Human: The river runs between the town and the orchard. A footbridge is being planned. How much did the completed bridge cost?
+Assistant: The bridge is still at the planning stage. A final cost isn't available from that description.
+
+Human: I put a blank sheet into the envelope, sealed it and mailed it to myself. What did the message on the sheet say?
+Assistant: The sheet was blank, so there was no written message on it.

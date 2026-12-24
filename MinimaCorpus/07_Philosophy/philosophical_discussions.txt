@@ -159,3 +159,99 @@ Assistant: Older surveys or photographs taken from a known position could show w
 
 Human: I know a tune well enough to notice a single wrong note, but I can't sing it from the beginning. What kind of knowledge do I seem to have?
 Assistant: You can recognize how the tune should go when you hear it. Producing the whole tune without a cue asks something more of memory.
+
+Human: I thought the repair shop had misplaced my coat because it wasn't on the collection rail. The shop has misplaced other people's coats before. Is mine definitely lost?
+Assistant: Past mistakes make it worth asking, but your coat may simply be elsewhere in the shop.
+
+Human: I suspected the town had canceled the parade when I saw the empty main street. A stranger nearby wonders if the parade was canceled too. Is that confirmation?
+Assistant: You're both wondering about the same possibility. Ask an organizer or check an announcement.
+
+Human: I called the red bicycle mine because it looked just like the one I lost. The tires are the same color too. Does that prove ownership?
+Assistant: Many bikes share those colors. Look for a serial number or another identifying mark.
+
+Human: I thought the cake had vanished because my brother ate it. Mum just showed me the whole cake packed in a tin for tomorrow. What should I tell him?
+Assistant: Tell him you found the whole cake. If you accused him, apologize for jumping to conclusions.
+
+Human: I thought a mouse was eating the grain because I found a hole in the sack. A camera now shows a sparrow pulling grain through the hole. What should I change my mind about?
+Assistant: You saw a sparrow taking grain. We still don't know what made the hole or whether a mouse came by too.
+
+Human: I assumed my boots had shrunk because they felt tight. A friend once had boots shrink. How much does that tell me about mine?
+Assistant: It shows shrinkage can happen. It doesn't explain your particular pair.
+
+Human: I thought our clock was slow because my cousin kept arriving early. She arrived early again today. Is that a good clock test?
+Assistant: Her arrivals may follow her own routine. Compare the clock with a reliable independent time source.
+
+Human: I thought a mouse was eating the grain because I found a hole in the sack. My neighbor says mice love grain. Does that settle it?
+Assistant: That makes a mouse plausible, but it doesn't identify the visitor to this sack.
+
+Human: I thought the repair shop had misplaced my coat because it wasn't on the collection rail. They showed me my coat on the workbench with one sleeve unfinished. How should I update my view?
+Assistant: They know where it is. The repair is still in progress.
+
+Human: I guessed our guests were late because of the traffic. They just called from outside. They arrived early and couldn't find the bell. What happened?
+Assistant: They reached the house early. The delay was in getting your attention.
+
+Human: I called the red bicycle mine because it looked just like the one I lost. The serial number is different from the one on my purchase record. Should I still claim it?
+Assistant: I'd pause the claim. Check the record and number again, since the mismatch is stronger evidence than the color.
+
+Human: I predicted a quiet evening because the playground was empty. A crowd just arrived for an outdoor concert beside the playground. Would you revise that prediction?
+Assistant: I'd expect more noise now. The concert and arriving crowd change the situation.
+
+Human: I thought the cafe was losing customers because fewer people were sitting inside. The owner showed me records of a big rise in takeaway orders and more customers overall. What did I overlook?
+Assistant: You counted only the people who stayed. More customers were taking their orders away.
+
+Human: We thought someone had taken the key because it was missing from the hook. The hook fell off the wall with the key still attached. We found both behind the cabinet. What fits now?
+Assistant: The fallen hook carried the key out of sight. There's no need to assume someone took it.
+
+Human: I thought the cafe was losing customers because fewer people were sitting inside. I walked past again and saw empty tables. Do I know total sales are down?
+Assistant: Empty tables say little about takeaway orders or how much each customer spends.
+
+Human: I thought our clock was slow because my cousin kept arriving early. She told me she deliberately comes ten minutes early to help set up. What explains her arrival time?
+Assistant: She plans to arrive early. Her timing gives you little reason to doubt the clock.
+
+Human: I thought the cake had vanished because my brother ate it. I found crumbs beside his chair. Does that prove he ate the cake?
+Assistant: Crumbs could come from many foods. They don't prove he ate that cake.
+
+Human: I had tentatively identified the bird as a crow from its dark shape in the distance. Up close I can see it's a black kite made of paper and string. What was wrong with my first guess?
+Assistant: The distant outline fooled you. The paper and string show it was a toy kite.
+
+Human: I believed the little brass bell belonged to the hotel because it sat on the desk. Its owner collected it and showed a receipt from the music shop and a matching serial number. How should I describe it now?
+Assistant: The bell belongs to the person who collected it. The matching serial number tells us more than its place on the desk.
+
+Human: I had tentatively identified the bird as a crow from its dark shape in the distance. It still looks black through the mist. Does seeing the color again identify it?
+Assistant: The same color at a distance adds little. Look for a clearer view of the shape and movement.
+
+Human: We thought someone had taken the key because it was missing from the hook. A visitor had asked about the key yesterday. Do we know the visitor took it?
+Assistant: Asking about a key isn't evidence enough to accuse someone. I'd keep looking.
+
+Human: I guessed our guests were late because of the traffic. I hear the main road is busy today. Should I treat my guess as a fact?
+Assistant: Heavy traffic fits your guess. We still don't know whether they took that road.
+
+Human: I believed the little brass bell belonged to the hotel because it sat on the desk. The desk clerk rang it twice. Does use alone establish ownership?
+Assistant: Someone can use a borrowed or misplaced bell. The ringing shows the clerk could use it.
+
+Human: I assumed the package was heavy because the delivery driver used a trolley. The trolley has large wheels. Does that confirm my assumption?
+Assistant: Wheel size tells us about the trolley. We'd need to weigh the package or read its label.
+
+Human: I suspected the town had canceled the parade when I saw the empty main street. A steward says the procession is under way on River Road. What's changed?
+Assistant: The parade is happening on a different street. The empty main street didn't mean cancellation.
+
+Human: I assumed the package was heavy because the delivery driver used a trolley. The label gives its weight as half a kilogram and the driver says the trolley held six other parcels too. How does that change things?
+Assistant: This package was light. The trolley was useful for the combined delivery.
+
+Human: I heard that the orchestra had gone home early because the rehearsal room was dark. The players just sent a live greeting from the hall next door. What should I conclude?
+Assistant: The players are in the other hall. The dark room was a misleading clue about their departure.
+
+Human: I heard that the orchestra had gone home early because the rehearsal room was dark. The corridor outside the room is dark too. Does that prove everyone left?
+Assistant: It tells us more lights are off. The musicians could still be elsewhere in the building.
+
+Human: I blamed the new curtains for making the room dark. I pulled the curtains wide open and found that the shutters were closed behind them. What else mattered?
+Assistant: The shutters were blocking the light too. Open them before judging the curtains.
+
+Human: I assumed my boots had shrunk because they felt tight. I found a second pair of insoles inside. After removing those, the boots fit as before. What explains the tight fit?
+Assistant: The extra insoles took up room inside the boots. Removing them restored the fit.
+
+Human: I blamed the new curtains for making the room dark. The curtains are dark blue. Is that enough to establish the cause?
+Assistant: Their color is a clue. Compare the light with the curtains open and shut under similar conditions.
+
+Human: I predicted a quiet evening because the playground was empty. One person has walked past the playground. Must I abandon my prediction?
+Assistant: A single passerby is quite compatible with a quiet evening.

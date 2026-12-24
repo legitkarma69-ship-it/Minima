@@ -1,4 +1,5 @@
 """Test corpus batch admission without changing any project data."""
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -46,6 +47,18 @@ class BatchReview(unittest.TestCase):
 
     def test_reserved_question(self):
         self.put(self.chat, "Human: What is the opposite of wet?\nAssistant: Dry.")
+        self.reject("Evaluation overlap")
+
+    def test_evidence_exam(self):
+        path = ROOT / "data/evaluation/evidence18.jsonl"
+        cases = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(len(cases), 18)
+        self.assertEqual(len({case["prompt"] for case in cases}), 18)
+        for n in range(1, 7):
+            group = [c for c in cases if c["id"].startswith(f"E{n:02}")]
+            self.assertEqual({c["id"] for c in group}, {f"E{n:02}{s}" for s in "abc"})
+            self.assertEqual({c["category"] for c in group}, {"supported", "contradicted", "undetermined"})
+        self.put(self.chat, f"Human: {cases[0]['prompt']}\nAssistant: Test answer.")
         self.reject("Evaluation overlap")
 
     def test_patch_and_existing_output(self):

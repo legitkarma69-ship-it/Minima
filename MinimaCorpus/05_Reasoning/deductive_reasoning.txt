@@ -255,3 +255,183 @@ Assistant: Blue.
 
 Human: Yara and Leila are the only guests. Leila left. Who stayed?
 Assistant: Yara.
+
+Human: I think Anna arrived before Neil. Can we say that? Both Anna and Neil arrived before Bea.
+Assistant: We know Bea came later than both of them. Their order relative to each other is still open.
+
+Human: The top five letters have stamps. The box holds more underneath. I say every letter in the box has a stamp. What does the evidence tell us?
+Assistant: The five you checked fit the claim. The rest still need checking.
+
+Human: My friend says none of the paintings are signed. Should I believe that? I couldn't see any signatures from the doorway.
+Assistant: A small signature might be hard to see from there. I'd look more closely before deciding.
+
+Human: My guess is that nobody used the front door today. Can we tell whether I'm right? I watched the front door for twenty minutes this afternoon and saw nobody use it.
+Assistant: That fits the twenty minutes you watched. Someone could still have used the door earlier or later.
+
+Human: I think the hall is big enough to seat our entire choir. Am I right? The choir has thirty singers and the hall has twenty-eight available seats.
+Assistant: You're two seats short.
+
+Human: I believe the poem was written by Kit. Is that justified? The poem was found inside Kit's notebook in someone else's handwriting.
+Assistant: The notebook connects Kit to the poem, but either a writer or a reader could have kept a copy.
+
+Human: The ferry was due at noon and arrived at twelve fifteen. I say the ferry arrived late. What do you think?
+Assistant: It arrived fifteen minutes late.
+
+Human: There are five jars. I checked two and found honey in both. I make that three empty jars. Have I counted correctly?
+Assistant: Three jars are still unchecked. Any number of those three could be empty.
+
+Human: I think the hall is big enough to seat our entire choir. Am I right? The choir has thirty singers and the hall has thirty-five available seats.
+Assistant: There are five seats to spare for a choir of thirty.
+
+Human: Only the younger sister went to the fair. The elder stayed at work. I believe both sisters went to the fair. Is that supported?
+Assistant: Just the younger sister went. The elder was working.
+
+Human: One envelope in the box holds a letter with no stamp anywhere on it or its envelope. I say every letter in the box has a stamp. What does the evidence tell us?
+Assistant: That unstamped letter is enough to disprove the claim.
+
+Human: The gardener saw the dog run through the gate and dig beside the roses in the garden. I'm convinced the dog went into the garden. Does the account bear that out?
+Assistant: The gardener saw the dog inside the garden, right by the roses.
+
+Human: All twelve letters in the box were checked and each had a stamp. I say every letter in the box has a stamp. What does the evidence tell us?
+Assistant: The check covered every letter and found a stamp on each.
+
+Human: The dog stayed inside the house the entire afternoon. We're discussing that afternoon only. I'm convinced the dog went into the garden. Does the account bear that out?
+Assistant: It stayed indoors throughout the period in question, so it didn't enter the garden then.
+
+Human: There are five jars. Two contain honey and the rest are empty. I make that three empty jars. Have I counted correctly?
+Assistant: Yes. Two of the five contain honey, leaving three empty.
+
+Human: There are eight chairs in the room and someone is sitting in each one. Surely all the chairs are occupied. Am I right?
+Assistant: Every chair has someone in it, so you're right.
+
+Human: The ferry was due at noon and tied up at eleven fifty. I say the ferry arrived late. What do you think?
+Assistant: It arrived ten minutes early.
+
+Human: I think the little brass key opens the chest. Does that fit what we know? The iron key alone opens the chest.
+Assistant: That rules out the brass key. You need the iron one.
+
+Human: There are five jars. Three contain honey and the rest are empty. I make that three empty jars. Have I counted correctly?
+Assistant: Two jars are empty. Three is the number containing honey.
+
+Human: I believe the poem was written by Kit. Is that justified? The author of the poem is identified in the publisher's records as Kit.
+Assistant: Kit is the credited author according to those records.
+
+Human: Seven of the eight chairs have people in them. The last chair is empty. Surely all the chairs are occupied. Am I right?
+Assistant: There's still one free chair.
+
+Human: The pass says it covers six days this week. I can't read the list of days. I'm pretty sure this pass is good on Sunday. Is it?
+Assistant: One day is excluded, and we don't yet know which one.
+
+Human: The blue ribbon is a meter long. The red ribbon has been folded in half. I've decided the blue ribbon is longer. Do the measurements agree?
+Assistant: We need a length for the red ribbon too. Knowing it's folded doesn't give us one.
+
+Human: I think Anna arrived before Neil. Can we say that? Neil arrived after Bea, and Bea arrived after Anna.
+Assistant: Anna came first of the three, so she arrived before Neil.
+
+Human: The pass is valid only from Monday through Saturday. I'm pretty sure this pass is good on Sunday. Is it?
+Assistant: Sunday falls outside the listed days.
+
+Human: My neighbor insists the small dog is older than the big dog. Is she right? The two dogs came from the same litter, and the big dog was born first.
+Assistant: The big dog was born first, so it's the older one.
+
+Human: I think the little brass key opens the chest. Does that fit what we know? The brass key was hanging on a hook above the chest.
+Assistant: It might belong to the chest, but its location alone doesn't establish that it fits.
+
+Human: The label says number twelve. The driver confirmed leaving it at number twenty on the same street by mistake. I'm sure the package went to the wrong house. Is there evidence for that?
+Assistant: The driver's account puts the package at twenty instead of twelve.
+
+Human: The sisters entered the fair together and bought tickets at the gate. I believe both sisters went to the fair. Is that supported?
+Assistant: Both of them went in together.
+
+Human: It looks to me as if the cafe sold out of bread. Would you agree? The baker had three unsold loaves behind the counter at closing time.
+Assistant: Three loaves remained unsold, so the cafe hadn't sold out.
+
+Human: I think the pianist gave an encore. What do you make of that? The audience stood and clapped for several minutes after the final scheduled piece.
+Assistant: The applause suggests they wanted more. It doesn't tell us whether the pianist played again.
+
+Human: I'm certain Lou won the race. Does the evidence support me? Lou was first across the finish line and was declared the winner.
+Assistant: It does. The official result names Lou as the winner.
+
+Human: The gate stood open. There were paw prints on the path outside. I'm convinced the dog went into the garden. Does the account bear that out?
+Assistant: An open gate gave the dog a way in. The prints outside don't show whether it took it.
+
+Human: The timetable names the first and last stops only. The mill is halfway between them. I think the bus makes a stop at the old mill. Is that correct?
+Assistant: The endpoints don't tell us which places the bus serves along the way.
+
+Human: The current list of bus stops puts the old mill between the school and the square. I think the bus makes a stop at the old mill. Is that correct?
+Assistant: The old mill is a listed stop.
+
+Human: Eight people came into the room, which has eight chairs. Surely all the chairs are occupied. Am I right?
+Assistant: There are enough people to fill the chairs. We don't know how many sat down.
+
+Human: The blue ribbon is a meter long and the red one is a hundred centimeters long. I've decided the blue ribbon is longer. Do the measurements agree?
+Assistant: They're the same length. A meter is a hundred centimeters.
+
+Human: My guess is that nobody used the front door today. Can we tell whether I'm right? The front door stayed locked and sealed all day. Nobody passed through it.
+Assistant: Yes. The door stayed sealed and nobody went through.
+
+Human: The blue ribbon is a meter long and the red ribbon is eighty centimeters long. I've decided the blue ribbon is longer. Do the measurements agree?
+Assistant: The blue ribbon is longer by twenty centimeters.
+
+Human: My friend says none of the paintings are signed. Should I believe that? The artist confirmed leaving all the paintings unsigned, and an inspection found no signatures.
+Assistant: The artist's account and the inspection agree that they're unsigned.
+
+Human: It looks to me as if the cafe sold out of bread. Would you agree? At closing time the bread shelf in the window was bare.
+Assistant: The display was empty. The cafe might still have had bread elsewhere.
+
+Human: I'm certain Lou won the race. Does the evidence support me? Lou was ahead when the runners disappeared round the last bend.
+Assistant: Lou was leading at the bend. We still need the finishing order.
+
+Human: The route passes the old mill without stopping there. I think the bus makes a stop at the old mill. Is that correct?
+Assistant: It goes past the mill, but passengers can't get off there on this route.
+
+Human: My neighbor insists the small dog is older than the big dog. Is she right? The small dog joined the family three years before the big dog.
+Assistant: An earlier arrival in the family doesn't settle age. Either dog could have been adopted as an adult.
+
+Human: I think the pianist gave an encore. What do you make of that? After the scheduled music ended, the pianist returned and played an extra piece in response to applause.
+Assistant: That extra performance was an encore.
+
+Human: The ferry arrived at twelve fifteen. The timetable had been taken down. I say the ferry arrived late. What do you think?
+Assistant: We know the arrival time. We'd need the scheduled time to judge whether it was late.
+
+Human: I believe the poem was written by Kit. Is that justified? Kit illustrated the poem. Rae wrote it alone.
+Assistant: Rae wrote the poem. Kit supplied the illustration.
+
+Human: The tracking page says delivered, but the package isn't on my step. I'm sure the package went to the wrong house. Is there evidence for that?
+Assistant: A wrong address is one possibility. The tracking entry alone doesn't tell us where it was left.
+
+Human: My guess is that nobody used the front door today. Can we tell whether I'm right? At ten this morning the postman walked in through the front door.
+Assistant: The postman used it at ten, so at least one person went through.
+
+Human: I think the hall is big enough to seat our entire choir. Am I right? The choir has thirty singers. The hall has six rows of seats.
+Assistant: Six rows might be enough. How many available seats are there in each row?
+
+Human: My neighbor insists the small dog is older than the big dog. Is she right? The small dog is nine years old. The big dog is six.
+Assistant: She's right. The small dog is three years older.
+
+Human: The driver handed the package to me at my own front door, exactly as the address label instructed. I'm sure the package went to the wrong house. Is there evidence for that?
+Assistant: It reached the intended address and recipient.
+
+Human: The pass is valid every day of this week, including the weekend. I'm pretty sure this pass is good on Sunday. Is it?
+Assistant: Sunday is covered by the pass this week.
+
+Human: I think the pianist gave an encore. What do you make of that? The pianist left after the final scheduled piece and played nothing more.
+Assistant: There was no extra performance, so there was no encore.
+
+Human: I think Anna arrived before Neil. Can we say that? Bea arrived before Anna but after Neil.
+Assistant: Neil was there before Bea, who arrived before Anna. Neil came earlier.
+
+Human: The younger sister sent the elder a photograph from the fair. I believe both sisters went to the fair. Is that supported?
+Assistant: The photo could have reached the elder sister anywhere. We don't know whether she went to the fair.
+
+Human: My friend says none of the paintings are signed. Should I believe that? I found the artist's signature in the corner of one painting.
+Assistant: At least one is signed. That settles the claim about none of them.
+
+Human: It looks to me as if the cafe sold out of bread. Would you agree? The baker sold the last loaf at ten and had none left to offer.
+Assistant: Yes. Every loaf had been sold by ten.
+
+Human: I'm certain Lou won the race. Does the evidence support me? Lou came first in the heats but finished third in the final.
+Assistant: Lou won a heat. Third place in the final rules out winning the race overall.
+
+Human: I think the little brass key opens the chest. Does that fit what we know? I tried the brass key on the locked chest. The lock turned and the lid opened.
+Assistant: The successful test supports your conclusion.

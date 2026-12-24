@@ -723,3 +723,147 @@ Assistant: Some light passed through, but the shape behind it was unclear.
 
 Human: A slender column held up one end of the roof. Put the meaning of "slender" in simple terms.
 Assistant: The column was long and thin.
+
+Human: A resolute voice on the other end of the line asked for the captain. How does the speaker sound?
+Assistant: Determined and unlikely to be put off easily.
+
+Human: The lamp gave a fitful light. Would the light be steady enough for easy reading?
+Assistant: Probably not. A fitful light comes and goes irregularly.
+
+Human: Give me a sentence about a traveler leaving home that includes the word "wistful".
+Assistant: At the bend in the road he turned for one wistful look at the kitchen window.
+
+Human: Use "subdued" to describe a celebration after a difficult week.
+Assistant: It was a subdued celebration, with a shared cake and a few quiet words.
+
+Human: Give me a sentence about the first steps of a foal that includes the word "tentative".
+Assistant: The foal took a tentative step and leaned against its mother.
+
+Human: The rattle of cups broke his reverie. What was interrupted?
+Assistant: A stretch of dreamy thought or daydreaming.
+
+Human: With a wry smile he accepted the prize for being late. Why is "wry" a fitting word?
+Assistant: He seems amused by the awkwardness of winning a prize for a fault.
+
+Human: He looked rueful as he swept up the last pieces of his model. What does "rueful" add to the scene?
+Assistant: It suggests regret about what happened and perhaps his own part in it.
+
+Human: She cast a furtive glance at the folded note. Why might a glance be described as furtive?
+Assistant: She seems to be trying to look without anyone noticing.
+
+Human: Use "haughty" to describe a cat refusing a cushion.
+Assistant: With a haughty flick of her tail the cat passed the cushion and took the velvet chair.
+
+Human: With a solemn nod the boy accepted the key to the shed. Does "solemn" mean he was unhappy?
+Assistant: He was taking the moment seriously. He might also have been very proud.
+
+Human: A tentative knock came just as the argument ended. What might a tentative knock sound like?
+Assistant: Light and hesitant, as if the visitor is unsure about coming in.
+
+Human: She gave the empty dance floor a wistful glance. What feeling does "wistful" suggest?
+Assistant: A gentle sadness mixed with longing, perhaps for a dance she remembers.
+
+Human: Give me a sentence about someone saying goodbye that includes the word "reluctant".
+Assistant: She was the last to leave, reluctant to let the evening end.
+
+Human: The boy was so intent on the chessboard that his ice cream melted. What held the boy's attention?
+Assistant: He was concentrating on the chessboard and barely noticed anything else.
+
+Human: Give me a sentence about a performer in a quiet scene that includes the word "restraint".
+Assistant: She played the scene with such restraint that a single tremor in her voice filled the hall.
+
+Human: Use "luminous" to describe a clock in a dark room.
+Assistant: The luminous hands of the clock hung in the dark like two green needles.
+
+Human: The path ended on a barren ridge. What sort of landscape should I picture?
+Assistant: A bare, exposed stretch of high ground with little growing on it.
+
+Human: As the last boat left, a sense of foreboding came over me. What does the narrator expect?
+Assistant: The narrator suspects something bad may happen, though the danger remains unclear.
+
+Human: Write a line about a passenger on a long journey using "drowsy".
+Assistant: The drowsy passenger nodded in time with the wheels.
+
+Human: A gilded frame surrounded the plain little portrait. What does "gilded" tell us about the frame?
+Assistant: Its surface is covered in a thin layer of gold or a gold-colored finish.
+
+Human: Use "intent" to describe a bird hunting in shallow water.
+Assistant: Intent on the silver shape below, the heron let a leaf settle on its back.
+
+Human: Use "respite" to describe a pause in heavy rain.
+Assistant: A brief respite in the downpour gave us time to reach the next porch.
+
+Human: Write a line about a gardener who forgot to water the flowers using "rueful".
+Assistant: The gardener cast a rueful glance at the drooping roses and went to fetch the hose.
+
+Human: The reluctant guide stopped twice before opening the door. What does "reluctant" imply?
+Assistant: The guide would rather avoid what comes next.
+
+Human: The storyteller described the farewell with great restraint. How might that affect the writing?
+Assistant: A few chosen gestures may carry the emotion without a long account of everyone's feelings.
+
+Human: The sailor ran a hand over the weathered rail. What caused the look of the rail?
+Assistant: Long exposure to the elements has worn or changed its surface.
+
+Human: The usually noisy street was subdued after the news. How has the mood of the street changed?
+Assistant: People seem quieter and more restrained than usual.
+
+Human: A plaintive tune drifted from the upstairs room. What mood does "plaintive" create?
+Assistant: The tune sounds sad and a little pleading.
+
+Human: Write a line about sleep on a noisy night using "fitful".
+Assistant: After a night of fitful sleep, he could still name every hour the church clock had struck.
+
+Human: Give me a sentence about an island viewed from a boat that includes the word "barren".
+Assistant: From the deck we could see one pale house on the barren island.
+
+Human: A drowsy hum rose from the orchard in the heat. Is the orchard literally falling asleep?
+Assistant: The slow hum suggests the sleepy feeling of a hot afternoon.
+
+Human: He gave the muddy little inn a haughty look. What does "haughty" tell us about his attitude?
+Assistant: He seems to consider the inn beneath him.
+
+Human: Use "weathered" to describe a gate near the sea.
+Assistant: A weathered gate leaned inland, gray with years of salt and sun.
+
+Human: Even in defeat she gave the crowd a defiant wave. What does the wave express?
+Assistant: She wants the crowd to see that the defeat hasn't broken her spirit.
+
+Human: Write a line about a child defending a drawing using "defiant".
+Assistant: He held the paper high and gave a defiant little shake of his head when they laughed.
+
+Human: A luminous band marked the horizon before sunrise. What would that band look like?
+Assistant: A strip of light glowing against the darker sky.
+
+Human: Use "fleeting" to describe a face seen from a train.
+Assistant: I caught a fleeting glimpse of my mother's face between two pillars.
+
+Human: Use "reverie" to describe a train passenger.
+Assistant: The conductor's call drew me out of a reverie about the house we had just passed.
+
+Human: The little patch of shade offered a welcome respite. What does "respite" suggest about the relief?
+Assistant: It is a break from discomfort that may last only a short while.
+
+Human: Use "resolute" to describe a march uphill.
+Assistant: With small but resolute steps, the child climbed to the top of the lane.
+
+Human: Use "furtive" to describe a dog eyeing a sandwich.
+Assistant: The dog took a furtive look at the sandwich and another at the sleeping cook.
+
+Human: Use "plaintive" to describe a lost lamb.
+Assistant: At the lost lamb's plaintive cry, the ewe turned toward the ditch.
+
+Human: Give me a sentence about a ceremony held by children that includes the word "solemn".
+Assistant: In a solemn ceremony beneath the stairs, the children made the dog their captain.
+
+Human: Give me a sentence about a cook who burns supper that includes the word "wry".
+Assistant: The cook gave the smoking pan a wry look and asked who was hungry for toast.
+
+Human: Give me a sentence about a mirror in a shabby hotel that includes the word "gilded".
+Assistant: The gilded mirror caught the morning light above a row of broken tiles.
+
+Human: Give me a sentence about a deserted road that includes the word "foreboding".
+Assistant: A fresh set of footprints on the deserted road filled me with foreboding.
+
+Human: For a fleeting moment the two windows caught the same star. How long did the image last?
+Assistant: Only a very short time.
