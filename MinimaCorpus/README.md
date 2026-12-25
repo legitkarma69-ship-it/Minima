@@ -6,24 +6,28 @@ This is the starter collection. The [catalog](catalog.csv) lists the 30 English 
 
 The library is separate from the default data folder. Nothing here is automatically selected. This collection is a small pilot for testing imports and behavior. Its subject proportions are provisional.
 
-## Tenth expansion toward V0.1
+## Eleventh expansion toward V0.1
 
-The 30 text files now contain 840,169 UTF-8 bytes with LF line endings, about 16.8% of the first 5 MB milestone. This installment adds 104 original reading pieces and 840 supervised exchanges across all nine subjects. The catalog budgets are long-term targets. The pilot still has a higher proportion of grammar exercises and short answers than the intended collection.
+The 30 text files now contain 963,799 UTF-8 bytes with LF line endings, about 19.3% of the first 5 MB milestone. This reading-only installment adds 17 complete original works (24,154 words, 123,630 bytes including separators) across five existing sources, bringing the source register to 172 records. The 3,280 supervised questions and their groups are unchanged. The catalog budgets are long-term targets; the collection remains a pilot.
+
+The new material comprises eight extended dialogues, three contemporary stories, one mystery, three literary stories and two comic pieces. Several are over 2,000 words. They use sustained narrative, speaker continuity, natural disagreements, implied intentions and different literary voices instead of adding near-duplicate short exercises. Titles include *Lot Forty*, *The House of the White Flag*, *The Short Season* and *Twenty Eight Girls in White*.
+
+The tenth expansion added 104 original reading pieces and 840 supervised exchanges across all nine subjects. Its exercise breakdown remains below for reference.
 
 ### Reading material
 
-The new works include 24 poems, 14 extended conversations and 24 short explanations. In *The Sound Between Stations*, a family sorts through the recordings of a radio station after it closes. *A Seat Upon the Committee* tells the story of two benches in a more classical comic voice. The shorter stories include *The Late Game*, in which a boy shows his mother how he meant a basketball game to end.
+The tenth expansion included 24 poems, 14 extended conversations and 24 short explanations. In *The Sound Between Stations*, a family sorts through the recordings of a radio station after it closes. *A Seat Upon the Committee* tells the story of two benches in a more classical comic voice. The shorter stories include *The Late Game*, in which a boy shows his mother how he meant a basketball game to end.
 
 For a reproducible base-training split, run these commands from the repository root with a fresh output filename.
 
 ```sh
 python MinimaCorpus/check.py
-python MinimaCorpus/prepare_pretraining.py runs/research/library-10/prose.txt
+python MinimaCorpus/prepare_pretraining.py runs/research/library-11/prose.txt
 ```
 
-Select the resulting **prose.txt alone** for tokenizer fitting and base training. The helper combines the 12 reading files and writes the engine's MINIMA1 text header. Leave the file and its line endings unchanged. The native reader skips the header, fits the tokenizer on 273,072 training bytes and reserves 14,456 bytes (5.03%) for validation. The output adds a final blank separator to each source. Combining sources makes them a single input for sampling, so per-file mixing weights no longer apply.
+Select the resulting **prose.txt alone** for tokenizer fitting and base training. The helper combines the 12 reading files and writes the engine's MINIMA1 text header. Leave the file and its line endings unchanged. The native reader skips the header, fits the tokenizer on 390,876 training bytes and reserves 20,282 bytes (4.93%) for validation. The output adds a final blank separator to each source. Combining sources makes them a single input for sampling, so per-file mixing weights no longer apply.
 
-The [holdout list](pretraining_holdout.csv) reserves 17 complete works. Every reading file contributes to both partitions. Only the prepared output uses this list. Directly loading the 12 files can cut through a story, and the general document preparation tool can reserve an entire subject file. A checkpoint or tokenizer that has seen the reserved works cannot give an independent result on them.
+The [holdout list](pretraining_holdout.csv) reserves 18 complete works, including the unchanged 17 from version ten and *The Last Stop Before Home*. Every reading file contributes to both partitions. Only the prepared output uses this list. Directly loading the 12 files can cut through a story, and the general document preparation tool can reserve an entire subject file. A checkpoint or tokenizer that has seen the reserved works cannot give an independent result on them.
 
 Use a single blank-line-delimited block for each holdout work. Its SHA-256 covers the UTF-8 text with LF line endings, excluding the trailing newlines. The helper rejects missing, altered or repeated blocks. Revisit the proportion as the collection grows. Keep related works together, including Margaret and Esther's letters, the three Aesop selections, and *The Other Column* with Sal and Mo's ferry story. When making other splits, also keep the scenes of *Number Seventeen* and *Twelve Feet of Blue* together within each story.
 
@@ -31,7 +35,7 @@ Use a single blank-line-delimited block for each holdout work. Its SHA-256 cover
 
 The 18 supervised files contain 3,280 unique questions, including the previous Minima-English-1000 collection. Avoid loading that standalone file alongside these texts. Use **Fine-tune a copy** with the files marked **sft** in the catalog.
 
-| New exercises | Exchanges |
+| Exercises added in version ten | Exchanges |
 | --- | ---: |
 | Listening, everyday conversation and speaker intent | 160 |
 | Philosophy and everyday ethical decisions | 80 |
@@ -44,13 +48,13 @@ The 18 supervised files contain 3,280 unique questions, including the previous M
 
 For instance, one speaker wants help searching for a lost notebook of songs. Another wants a friend to understand what the loss means. The role exercises ask who lent an object and who borrowed it, then swap the names and ask again. Each set stays together even when the questions appear in different files.
 
-The [split register](split_groups.csv) assigns 3,087 prompts to 1,197 groups. The other 193 prompts use the ordinary opening-message split. Selecting all 18 files yields 2,944 training examples and 336 validation examples. Of the 340 new groups, 299 go to training and 41 to validation. The split can change with the selection of files or the addition of groups. Keep independent exams for comparing checkpoints across library versions.
+The [split register](split_groups.csv) assigns 3,087 prompts to 1,197 groups. The other 193 prompts use the ordinary opening-message split. Selecting all 18 files yields 2,944 training examples and 336 validation examples. Of the 340 groups added in version ten, 299 go to training and 41 to validation. The split can change with the selection of files or the addition of groups. Keep independent exams for comparing checkpoints across library versions.
 
 This grouping applies to assistant preparation and curriculum comparisons that include files under the repository's MinimaCorpus directory. Standalone copies elsewhere retain the standard prompt split. To register a group, use one stable group name and one row per question. Hash the question alone after messages.normalize with SHA-256 over UTF-8 bytes. Update these entries when editing the corresponding prompts. Run `python tests/library_split_test.py` to check the resulting SFT files.
 
 ### Checks and source notes
 
-A disposable model accepted the prepared input with a 4,096-entry vocabulary, 512-token context and 512-token training sequences. A second test loaded the 12 raw files with a 280-entry vocabulary and 128-token sequences. Both ran four base steps and 100 assistant updates. These checks cover the input pipeline. Use [Conversation 20](#conversation-20) and [Evidence 18](#evidence-18) to assess behavior separately.
+For version eleven, the batch review, inventory check, grouped split tests, pretraining export tests and batch tests passed. A disposable Linux model accepted the prepared input with a 4,096-entry vocabulary, 512-token context and 512-token training sequences, completed four base updates and passed the training, validation, persistence and generation checks. The supervised files did not change. These checks cover the input pipeline, not language or reasoning performance. Use [Conversation 20](#conversation-20) and [Evidence 18](#evidence-18) to assess behavior separately.
 
 The first borrowed passages come from [George Fyler Townsend’s translation of Aesop](https://www.gutenberg.org/ebooks/21). The fables file contains a short classical ending and two modern retellings. Keep the three selections together when assigning works to splits. The checker requires an edition and reuse basis for registered passages, a URL for adaptations and excerpts, and one matching opening line per record. It cannot verify permission or the accuracy of an adaptation.
 
@@ -63,7 +67,7 @@ The checker rejects duplicate supervised prompts and full-line matches with Evid
 
 ## Growing the collection
 
-The new passages in this installment are original AI-written examples. Keep the literary fiction sample in its classical voice. For future book selections, record each edition and its reuse basis in [sources.csv](sources.csv) before adding text. Choose public-domain editions or material with appropriate permission. Check translations separately. Keep required attribution with the collection.
+The passages added in the eleventh expansion are original AI-written examples. Keep the literary fiction sample in its classical voice. For future book selections, record each edition and its reuse basis in [sources.csv](sources.csv) before adding text. Choose public-domain editions or material with appropriate permission. Check translations separately. Keep required attribution with the collection.
 
 Use a stable work ID for all excerpts from one book. Record the chapter or passage, source URL, target file, opening words and treatment for each selection. Use **classical** for a passage retaining the edition's language, **modernized** for a light adaptation, or **original** for newly written material. When modernizing, preserve the speaker, events and imagery. Note meaningful edits. Keep editorial labels outside the training files.
 
